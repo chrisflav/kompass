@@ -373,11 +373,15 @@ def relations(cells, suppressed, lines):
     return found
 
 
-def bounds(cells, suppressed, keys, lines):
+def bounds(cells, suppressed, targets, lines, k):
     """``((value, key), (smallest, largest))`` that :func:`relations` allow for
-    the values of the cells ``keys``, one after the other (``None`` if unbounded)."""
-    targets = [(value, key) for key in keys for value in values_of(cells[key])]
-    return lp.ranges(relations(cells, suppressed, lines), targets)
+    the ``targets``, one after the other (``None`` if unbounded); a largest
+    ``k`` or more above the smallest is only known to be reached."""
+    return lp.ranges(relations(cells, suppressed, lines), targets, enough=k)
+
+
+def targets_of(cells, keys):
+    return [(value, key) for key in keys for value in values_of(cells[key])]
 
 
 def width(low, high):
@@ -420,7 +424,7 @@ def suppress(new_cells, fixed_cells, previous, k, revision=False):
     # What suppressing every new cell gives: no cell can be protected more,
     # and a new cell it still pins is as good as published.
     keys = sorted((key for key in suppressed | new if cells[key].has_events), key=cell_order)
-    best = dict(bounds(cells, suppressed | new, keys, every_line))
+    best = dict(bounds(cells, suppressed | new, targets_of(cells, keys), every_line, k))
     derived = {
         key
         for key in new
@@ -441,6 +445,8 @@ def suppress(new_cells, fixed_cells, previous, k, revision=False):
     def smallest(keys):
         return min(keys, key=lambda key: (cells[key].persons, cell_order(key)))
 
+    safe = set()
+
     while True:
         failing = next(
             (
@@ -454,14 +460,15 @@ def suppress(new_cells, fixed_cells, previous, k, revision=False):
             suppressed.add(smallest(candidates((*failing.cells, failing.total))))
             continue
         hidden = sorted((key for key in suppressed if cells[key].has_events), key=cell_order)
-        unsafe = next(
-            (
-                key
-                for target, found in bounds(cells, suppressed, hidden, every_line)
-                if width(*found) < min(k, width(*best[target]))
-            ),
-            None,
-        )
+        unsafe = None
+        # Suppressing one more cell only widens what is allowed: a value
+        # once wide enough stays so, and is not bounded again.
+        todo_targets = [t for t in targets_of(cells, hidden) if t not in safe]
+        for target, found in bounds(cells, suppressed, todo_targets, every_line, k):
+            if width(*found) < min(k, width(*best[target])):
+                unsafe = target[1]
+                break
+            safe.add(target)
         if unsafe is None:
             return suppressed & new
         partners = sorted(

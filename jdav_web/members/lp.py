@@ -49,17 +49,23 @@ class Tableau:
             objective[:] = eliminate(*objective, row, value, j)
         self.basis[r] = j
 
-    def minimise(self, costs):
-        """Minimise ``costs·x`` from the current basis: the optimum, or ``None`` if unbounded."""
+    def minimise(self, costs, stop=None):
+        """Minimise ``costs·x`` from the current basis: the optimum, or ``None`` if unbounded.
+
+        Once a basis reaches ``stop`` or less, its value is returned at once.
+        """
         # The reduced costs and minus the value, over a common scale.
         objective = [dict(costs), 0, 1]
         for r, b in enumerate(self.basis):
             if b in objective[0]:
                 objective[:] = eliminate(*objective, self.rows[r], self.rhs[r], b)
         while True:
+            value = Fraction(-objective[1], objective[2])
+            if stop is not None and value <= stop:
+                return value
             entering = min((c for c, v in objective[0].items() if v < 0), default=None)
             if entering is None:
-                return Fraction(-objective[1], objective[2])
+                return value
             ratios = [
                 (Fraction(self.rhs[r], row[entering]), self.basis[r], r)
                 for r, row in enumerate(self.rows)
@@ -156,15 +162,17 @@ def groups(constraints):
     return {v: found[find(v)] for v in parent}
 
 
-def ranges(constraints, targets):
+def ranges(constraints, targets, enough=None):
     """``(target, (smallest, largest))`` over ``x >= 0`` satisfying ``constraints``,
     one target after the other, as an iterator.
 
     ``constraints`` are ``({variable: coefficient}, sense, rhs)`` with integer
     coefficients and right-hand sides and sense ``"<="``, ``"="`` or ``">="``;
-    a variable is any hashable. Where a target is unbounded, both are
-    ``None``: the smallest is not looked for then. A target in no constraint
-    is unbounded. Raises :class:`Infeasible`.
+    a variable is any hashable. Where a target is unbounded, the largest is
+    ``None``; a target in no constraint is unbounded. With ``enough``, the
+    largest is looked for only until it is ``enough`` above the smallest
+    rounded up: a value that far up is given then, which some ``x`` reaches.
+    Raises :class:`Infeasible`.
     """
     for coefficients, sense, rhs in constraints:
         if not any(coefficients.values()) and not HOLDS[sense](0, rhs):
@@ -174,7 +182,7 @@ def ranges(constraints, targets):
     for target in targets:
         group = group_of.get(target)
         if group is None:
-            yield target, (None, None)
+            yield target, (0, None)
             continue
         if id(group) not in tableaux:
             names = list(dict.fromkeys(v for c, _s, _r in group for v in c))
@@ -182,8 +190,7 @@ def ranges(constraints, targets):
             rows = [({index[v]: a for v, a in c.items()}, s, r) for c, s, r in group]
             tableaux[id(group)] = (feasible(rows, len(names)), index)
         tableau, index = tableaux[id(group)]
-        high = tableau.minimise({index[target]: -1})
-        if high is None:
-            yield target, (None, None)
-        else:
-            yield target, (tableau.minimise({index[target]: 1}), -high)
+        low = tableau.minimise({index[target]: 1})
+        stop = None if enough is None else -(math.ceil(low) + enough)
+        high = tableau.minimise({index[target]: -1}, stop)
+        yield target, (low, None if high is None else -high)

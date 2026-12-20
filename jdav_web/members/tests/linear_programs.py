@@ -1,6 +1,7 @@
 """The exact linear-programming solver of the anonymised tables' audit."""
 
 import itertools
+import math
 import random
 from fractions import Fraction
 
@@ -85,7 +86,7 @@ class RangesTestCase(SimpleTestCase):
             for target, (low, high) in lp.ranges(constraints, range(n)):
                 smallest, largest = expected[target]
                 if largest != farther[target][1]:
-                    self.assertEqual((low, high), (None, None), constraints)
+                    self.assertEqual((low, high), (smallest, None), constraints)
                 else:
                     self.assertEqual((low, high), (smallest, largest), constraints)
                     checked += 1
@@ -109,8 +110,38 @@ class RangesTestCase(SimpleTestCase):
         constraints = [({"x": 1, "y": -1}, lp.GE, 2)]
         self.assertEqual(
             dict(lp.ranges(constraints, ["y", "x", "z"])),
-            {"y": (None, None), "x": (None, None), "z": (None, None)},
+            {"y": (0, None), "x": (2, None), "z": (0, None)},
         )
+
+    def test_enough_stops_the_largest_once_that_far_up(self):
+        # x + y = 7, x <= 5: x in [0, 5]; with enough = 2 any largest from 2 will do.
+        constraints = [({"x": 1, "y": 1}, lp.EQ, 7), ({"x": 1}, lp.LE, 5)]
+        ((_x, (low, high)),) = lp.ranges(constraints, ["x"], enough=2)
+        self.assertEqual(low, 0)
+        self.assertTrue(2 <= high <= 5)
+        # Not that far: the largest is exact.
+        self.assertEqual(dict(lp.ranges(constraints, ["x"], enough=6)), {"x": (0, 5)})
+        # Below the smallest rounded up, as the smallest may be a fraction.
+        constraints = [({"x": 2}, lp.GE, 1), ({"x": 1}, lp.LE, 2)]
+        self.assertEqual(dict(lp.ranges(constraints, ["x"], enough=1)), {"x": (Fraction(1, 2), 2)})
+
+    def test_enough_on_random_problems(self):
+        rng = random.Random(12)
+        for _run in range(200):
+            n = rng.randint(1, 3)
+            constraints = random_problem(rng, n)
+            try:
+                exact = dict(lp.ranges(constraints, range(n)))
+            except lp.Infeasible:
+                continue
+            enough = rng.randint(0, 4)
+            for target, (low, high) in lp.ranges(constraints, range(n), enough=enough):
+                self.assertEqual(low, exact[target][0])
+                if exact[target][1] is None or exact[target][1] - math.ceil(low) >= enough:
+                    self.assertTrue(high is None or high >= math.ceil(low) + enough)
+                    self.assertTrue(exact[target][1] is None or high <= exact[target][1])
+                else:
+                    self.assertEqual(high, exact[target][1])
 
     def test_infeasible(self):
         with self.assertRaises(lp.Infeasible):
