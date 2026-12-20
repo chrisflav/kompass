@@ -404,22 +404,42 @@ describe("SearchableSelect (list filter)", () => {
 
 describe("AnchoredDropdown — layout changes from elsewhere on the page", () => {
   /** jsdom has no ResizeObserver; stand in for a browser that does. */
+  let observers: FakeResizeObserver[] = [];
   class FakeResizeObserver {
     cb: ResizeObserverCallback;
     constructor(cb: ResizeObserverCallback) {
       this.cb = cb;
+      observers.push(this);
     }
-    observe() {
-      // Fire immediately, as a real observer would once it starts watching.
+    observe() {}
+    unobserve() {}
+    disconnect() {
+      observers = observers.filter((o) => o !== this);
+    }
+    fire() {
       this.cb([] as unknown as ResizeObserverEntry[], this as unknown as ResizeObserver);
     }
-    unobserve() {}
-    disconnect() {}
   }
 
   it("re-places the panel when a ResizeObserver reports a layout change", async () => {
     const original = globalThis.ResizeObserver;
     globalThis.ResizeObserver = FakeResizeObserver;
+    // Where the trigger sits; a row added above it moves it down.
+    let triggerTop = 100;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      () =>
+        ({
+          top: triggerTop,
+          bottom: triggerTop + 30,
+          left: 20,
+          right: 320,
+          width: 300,
+          height: 30,
+          x: 20,
+          y: triggerTop,
+          toJSON: () => ({}),
+        }) as DOMRect,
+    );
     try {
       function Harness() {
         const [value, setValue] = useState("");
@@ -434,9 +454,17 @@ describe("AnchoredDropdown — layout changes from elsewhere on the page", () =>
       }
       const { user } = renderWithApp(<Harness />, { authenticated: false });
       await user.click(screen.getByRole("button", { name: /Gruppe:/ }));
-      // Did not throw, and the panel is still there, positioned.
-      expect(document.querySelector(".ms-dropdown")).toBeInTheDocument();
+      const panel = document.querySelector(".ms-dropdown") as HTMLElement;
+      expect(panel.style.top).toBe("134px");
+      expect(observers).toHaveLength(1);
+
+      // Nothing re-renders and no scroll or resize event fires: only the observer sees the move.
+      triggerTop = 160;
+      expect(panel.style.top).toBe("134px");
+      act(() => observers[0].fire());
+      expect(panel.style.top).toBe("194px");
     } finally {
+      rect.mockRestore();
       globalThis.ResizeObserver = original;
     }
   });
