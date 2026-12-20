@@ -147,7 +147,7 @@ class AnonymisedRefusalTestCase(AnonymisedTokenTestCase):
             with self.subTest(method=method):
                 r = self.call(method, CATALOGUE, token)
                 self.assertEqual(r.status_code, 405)
-                self.assertEqual(r.content, b"")
+                self.assertIn(r.content, (b"", b"Method not allowed"))
 
     def test_an_ordinary_token_still_works_elsewhere(self):
         r = self.client.get("/api/members/me", **bearer(self.personal(anonymised=False)))

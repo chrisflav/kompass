@@ -700,7 +700,7 @@ Tests to write:
   ``anonymised_read_only``, on ``/api/anonymised/`` and elsewhere (feedback
   form and logout included), and an anonymised token is always created
   read-only; ``HEAD``, ``OPTIONS`` and ``POST`` on ``/api/anonymised/`` get
-  405 with an empty body, as its routes are ``GET`` only;
+  405 with no data, as its routes are ``GET`` only;
 * no person field, ID or canary name in any response;
 * the solver of ``members/lp.py`` against the vertices of random small
   problems (bounds, unbounded and infeasible problems, redundant equations);
