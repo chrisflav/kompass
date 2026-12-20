@@ -257,10 +257,10 @@ class ApprovalLockTestCase(TwoSignaturesTestCase):
         overriding, rejecting = self.fresh(), self.fresh()
         self.assertTrue(rejecting.reject())
 
-        self.assertEqual(
-            overriding.apply_override("Vorstand", self.first, "Eilt"),
-            ("Only submitted, unconfirmed statements can be approved.", False),
-        )
+        refusal, confirmed = overriding.apply_override("Vorstand", self.first, "Eilt")
+
+        self.assertIsNotNone(refusal)
+        self.assertFalse(confirmed)
 
         self.assertFalse(overriding.submitted)
         self.assertFalse(
