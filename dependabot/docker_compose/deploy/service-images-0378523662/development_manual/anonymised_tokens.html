@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+
+<html :class="{ 'dark' : darkMode === true }" data-content_root="../" lang="de" x-data="{ darkMode: $persist(window.matchMedia('(prefers-color-scheme: dark)').matches), activeSection: ''}">
+<head>
+<script>
+    (function () {
+      // Set initial color scheme
+      if ((localStorage.getItem("_x_darkMode") === "true") || (window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+        document.documentElement.classList.add("dark");
+      }
+
+      // Watch for media preference changes
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (event) => {
+        localStorage.setItem("_x_darkMode", event.matches);
+        document.documentElement.classList.toggle("dark", event.matches);
+      });
+    })();
+  </script>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta charset="utf-8"/>
+<meta content="#ffffff" media="(prefers-color-scheme: light)" name="theme-color"/>
+<meta content="#030711" media="(prefers-color-scheme: dark)" name="theme-color"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>Anonymised access tokens (for agents) | Kompass 3.0.0 Dokumentation</title>
+<meta content="Anonymised access tokens (for agents) | Kompass 3.0.0 Dokumentation" property="og:title"/>
+<meta content="Anonymised access tokens (for agents) | Kompass 3.0.0 Dokumentation" name="twitter:title"/>
+<link href="../_static/pygments.css?v=9588741d" rel="stylesheet" type="text/css"/>
+<link href="../_static/pygments_dark.css" id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css"/>
+<link href="../_static/theme.css?v=979577e3" rel="stylesheet" type="text/css"/>
+<link href="../_static/favicon.svg" rel="icon"/>
+<link href="../search.html" rel="search" title="Suche"/>
+<link href="../genindex.html" rel="index" title="Stichwortverzeichnis"/>
+<link href="permissions-redesign.html" rel="next" title="Permission model redesign (proposal)"/>
+<link href="finance_rules.html" rel="prev" title="A section’s finance rules"/>
+</head>
+<body :class="{ 'overflow-hidden': showSidebar }" @scroll.window="showScrollTop = pageYOffset &gt; 100" class="min-h-screen font-sans antialiased bg-background text-foreground" x-data="{ showSidebar: false, showScrollTop: false }">
+<div @click.self="showSidebar = false" class="fixed inset-0 z-50 overflow-hidden bg-background/80 backdrop-blur-sm md:hidden" x-cloak="" x-show="showSidebar"></div><div class="relative flex flex-col min-h-screen" id="page"><a class="absolute top-0 left-0 z-[100] block bg-background p-4 text-xl transition -translate-x-full opacity-0 focus:translate-x-0 focus:opacity-100" href="#content">
+      Skip to content
+    </a><header class="sticky top-0 z-40 w-full border-b shadow-xs border-border bg-background/90 backdrop-blur"><div class="container flex items-center h-14">
+<div class="hidden mr-4 md:flex">
+<a class="flex items-center mr-6" href="../index.html">
+<img alt="Logo" class="mr-2 dark:invert" height="24" src="../_static/favicon.svg" width="24"/><span class="hidden font-bold sm:inline-block text-clip whitespace-nowrap">Kompass 3.0.0 Dokumentation</span>
+</a><nav class="flex items-center gap-6 text-sm font-medium">
+<a class="transition-colors hover:text-foreground/80 text-foreground/60" href="../index.html">Docs</a>
+<a class="transition-colors hover:text-foreground/80 text-foreground/60" href="../about.html">About</a>
+</nav></div><button @click="showSidebar = true" class="inline-flex items-center justify-center h-10 px-0 py-2 mr-2 text-base font-medium transition-colors rounded-md hover:text-accent-foreground hover:bg-transparent md:hidden" type="button">
+<svg aria-hidden="true" fill="currentColor" height="24" viewbox="0 96 960 960" width="24" xmlns="http://www.w3.org/2000/svg">
+<path d="M152.587 825.087q-19.152 0-32.326-13.174t-13.174-32.326q0-19.152 13.174-32.326t32.326-13.174h440q19.152 0 32.326 13.174t13.174 32.326q0 19.152-13.174 32.326t-32.326 13.174h-440Zm0-203.587q-19.152 0-32.326-13.174T107.087 576q0-19.152 13.174-32.326t32.326-13.174h320q19.152 0 32.326 13.174T518.087 576q0 19.152-13.174 32.326T472.587 621.5h-320Zm0-203.587q-19.152 0-32.326-13.174t-13.174-32.326q0-19.152 13.174-32.326t32.326-13.174h440q19.152 0 32.326 13.174t13.174 32.326q0 19.152-13.174 32.326t-32.326 13.174h-440ZM708.913 576l112.174 112.174q12.674 12.674 12.674 31.826t-12.674 31.826Q808.413 764.5 789.261 764.5t-31.826-12.674l-144-144Q600 594.391 600 576t13.435-31.826l144-144q12.674-12.674 31.826-12.674t31.826 12.674q12.674 12.674 12.674 31.826t-12.674 31.826L708.913 576Z"></path>
+</svg>
+<span class="sr-only">Toggle navigation menu</span>
+</button>
+<div class="flex items-center justify-between flex-1 gap-2 sm:gap-4 md:justify-end">
+<div class="flex-1 w-full md:w-auto md:flex-none"><form @keydown.k.window.meta="$refs.search.focus()" action="../search.html" class="relative flex items-center group" id="searchbox" method="get">
+<input aria-label="Search the docs" class="inline-flex items-center font-medium transition-colors bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background border border-input hover:bg-accent focus:bg-accent hover:text-accent-foreground focus:text-accent-foreground hover:placeholder-accent-foreground py-2 px-4 relative h-9 w-full justify-start rounded-[0.5rem] text-sm text-muted-foreground sm:pr-12 md:w-40 lg:w-64" id="search-input" name="q" placeholder="Search ..." type="search" x-ref="search"/>
+<kbd class="pointer-events-none absolute right-1.5 top-2 hidden h-5 select-none text-muted-foreground items-center gap-1 rounded border border-border bg-muted px-1.5 font-mono text-[10px] font-medium opacity-100 sm:flex group-hover:bg-accent group-hover:text-accent-foreground">
+<span class="text-xs">⌘</span>
+    K
+  </kbd>
+</form>
+</div>
+<nav class="flex items-center gap-1">
+<button @click="darkMode = !darkMode" class="relative inline-flex items-center justify-center px-0 text-sm font-medium transition-colors rounded-md hover:bg-accent hover:text-accent-foreground h-9 w-9" title="Toggle color scheme" type="button">
+<svg class="absolute transition-all scale-100 rotate-0 dark:-rotate-90 dark:scale-0" fill="currentColor" height="16" viewbox="0 96 960 960" width="16" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 685q45.456 0 77.228-31.772Q589 621.456 589 576q0-45.456-31.772-77.228Q525.456 467 480 467q-45.456 0-77.228 31.772Q371 530.544 371 576q0 45.456 31.772 77.228Q434.544 685 480 685Zm0 91q-83 0-141.5-58.5T280 576q0-83 58.5-141.5T480 376q83 0 141.5 58.5T680 576q0 83-58.5 141.5T480 776ZM80 621.5q-19.152 0-32.326-13.174T34.5 576q0-19.152 13.174-32.326T80 530.5h80q19.152 0 32.326 13.174T205.5 576q0 19.152-13.174 32.326T160 621.5H80Zm720 0q-19.152 0-32.326-13.174T754.5 576q0-19.152 13.174-32.326T800 530.5h80q19.152 0 32.326 13.174T925.5 576q0 19.152-13.174 32.326T880 621.5h-80Zm-320-320q-19.152 0-32.326-13.174T434.5 256v-80q0-19.152 13.174-32.326T480 130.5q19.152 0 32.326 13.174T525.5 176v80q0 19.152-13.174 32.326T480 301.5Zm0 720q-19.152 0-32.326-13.17Q434.5 995.152 434.5 976v-80q0-19.152 13.174-32.326T480 850.5q19.152 0 32.326 13.174T525.5 896v80q0 19.152-13.174 32.33-13.174 13.17-32.326 13.17ZM222.174 382.065l-43-42Q165.5 327.391 166 308.239t13.174-33.065q13.435-13.674 32.587-13.674t32.065 13.674l42.239 43q12.674 13.435 12.555 31.706-.12 18.272-12.555 31.946-12.674 13.674-31.445 13.413-18.772-.261-32.446-13.174Zm494 494.761-42.239-43q-12.674-13.435-12.674-32.087t12.674-31.565Q686.609 756.5 705.38 757q18.772.5 32.446 13.174l43 41.761Q794.5 824.609 794 843.761t-13.174 33.065Q767.391 890.5 748.239 890.5t-32.065-13.674Zm-42-494.761Q660.5 369.391 661 350.62q.5-18.772 13.174-32.446l41.761-43Q728.609 261.5 747.761 262t33.065 13.174q13.674 13.435 13.674 32.587t-13.674 32.065l-43 42.239q-13.435 12.674-31.706 12.555-18.272-.12-31.946-12.555Zm-495 494.761Q165.5 863.391 165.5 844.239t13.674-32.065l43-42.239q13.435-12.674 32.087-12.674t31.565 12.674Q299.5 782.609 299 801.38q-.5 18.772-13.174 32.446l-41.761 43Q231.391 890.5 212.239 890t-33.065-13.174ZM480 576Z"></path>
+</svg>
+<svg class="absolute transition-all scale-0 rotate-90 dark:rotate-0 dark:scale-100" fill="currentColor" height="16" viewbox="0 96 960 960" width="16" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 936q-151 0-255.5-104.5T120 576q0-138 90-239.5T440 218q25-3 39 18t-1 44q-17 26-25.5 55t-8.5 61q0 90 63 153t153 63q31 0 61.5-9t54.5-25q21-14 43-1.5t19 39.5q-14 138-117.5 229T480 936Zm0-80q88 0 158-48.5T740 681q-20 5-40 8t-40 3q-123 0-209.5-86.5T364 396q0-20 3-40t8-40q-78 32-126.5 102T200 576q0 116 82 198t198 82Zm-10-270Z"></path>
+</svg>
+</button>
+</nav>
+</div>
+</div>
+</header>
+<div class="flex-1"><div class="container md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10"><aside :aria-hidden="!showSidebar" :class="{ 'translate-x-0': showSidebar }" class="fixed inset-y-0 left-0 md:top-14 z-50 md:z-30 bg-background md:bg-transparent transition-all duration-100 -translate-x-full md:translate-x-0 ml-0 p-6 md:p-0 md:-ml-2 md:h-[calc(100vh-3.5rem)] w-5/6 md:w-full overflow-y-auto border-r border-border md:sticky" id="left-sidebar">
+<a class="justify-start text-sm md:!hidden bg-background" href="../index.html">
+<img alt="Logo" class="mr-2 dark:invert" height="16" src="../_static/favicon.svg" width="16"/><span class="font-bold text-clip whitespace-nowrap">Kompass 3.0.0 Dokumentation</span>
+</a>
+<div class="relative overflow-hidden md:overflow-auto my-4 md:my-0">
+<div class="overflow-y-auto h-full w-full relative pr-6"><nav class="flex md:hidden flex-col font-medium mt-4">
+<a href="../index.html">Docs</a>
+<a href="../about.html">About</a>
+</nav><nav class="table w-full min-w-full my-6 lg:my-8">
+<ul>
+<li class="toctree-l1" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="../user_manual/index.html">Nutzer Dokumentation<button @click.prevent.stop="expanded = !expanded" type="button" x-cloak=""><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul x-cloak="" x-show="expanded">
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/getstarted.html">Erste Schritte</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/members.html">Teilnehmer*innenverwaltung</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/myprofile.html">Mein Profil</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/excursions.html">Ausfahrten</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/waitinglist.html">Warteliste und neue Mitglieder</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/mail.html">Nachrichten, Vorlagen und Benachrichtigungen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/finance.html">Finanzen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/training.html">Fortbildungen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/protokoll.html">Protokoll und Verlauf</a></li>
+</ul>
+</li>
+</ul>
+<ul class="current">
+<li class="toctree-l1 current" x-data="{ expanded: $el.classList.contains('current') ? true : false }"><a :class="{ 'expanded' : expanded }" @click="expanded = !expanded" class="reference internal expandable" href="index.html">Development Documentation<button @click.prevent.stop="expanded = !expanded" type="button" x-cloak=""><span class="sr-only"></span><svg fill="currentColor" height="18px" stroke="none" viewbox="0 0 24 24" width="18px" xmlns="http://www.w3.org/2000/svg"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path></svg></button></a><ul class="current" x-show="expanded">
+<li class="toctree-l2"><a class="reference internal" href="contributing.html">Contributing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="setup.html">Development Setup</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture.html">Architecture</a></li>
+<li class="toctree-l2"><a class="reference internal" href="authentication.html">Authentication</a></li>
+<li class="toctree-l2"><a class="reference internal" href="mail_routing.html">Mail routing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="finance_rules.html">A section’s finance rules</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">Anonymised access tokens (for agents)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="permissions-redesign.html">Permission model redesign (proposal)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="design-mail-notifications-registration.html">Mail templates, notifications and excursion registration (proposal)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="startpage_design.html">Start page redesign</a></li>
+<li class="toctree-l2"><a class="reference internal" href="testing.html">Testing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="performance.html">Performance</a></li>
+<li class="toctree-l2"><a class="reference internal" href="audit.html">Audit trail</a></li>
+<li class="toctree-l2"><a class="reference internal" href="access.html">The access app (phase 1)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="translations.html">Translations</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ci.html">Continuous Integration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="releases.html">Releases</a></li>
+<li class="toctree-l2"><a class="reference internal" href="deployment.html">Production Deployment</a></li>
+</ul>
+</li>
+</ul>
+</nav>
+</div>
+</div>
+<button @click="showSidebar = false" class="absolute md:hidden right-4 top-4 rounded-sm opacity-70 transition-opacity hover:opacity-100" type="button">
+<svg class="h-4 w-4" fill="currentColor" height="24" stroke="none" viewbox="0 96 960 960" width="24" xmlns="http://www.w3.org/2000/svg">
+<path d="M480 632 284 828q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536 576l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480 632Z"></path>
+</svg>
+</button>
+</aside>
+<main class="relative py-6 lg:gap-10 lg:py-8 xl:grid xl:grid-cols-[1fr_300px]">
+<div class="w-full min-w-0 mx-auto">
+<nav aria-label="breadcrumbs" class="flex items-center mb-4 space-x-1 text-sm text-muted-foreground">
+<a class="overflow-hidden text-ellipsis whitespace-nowrap hover:text-foreground" href="../index.html">
+<span class="hidden md:inline">Kompass 3.0.0 Dokumentation</span>
+<svg aria-label="Home" class="md:hidden" fill="currentColor" height="18" stroke="none" viewbox="0 96 960 960" width="18" xmlns="http://www.w3.org/2000/svg">
+<path d="M240 856h120V616h240v240h120V496L480 316 240 496v360Zm-80 80V456l320-240 320 240v480H520V696h-80v240H160Zm320-350Z"></path>
+</svg>
+</a>
+<div class="mr-1">/</div><a class="hover:text-foreground overflow-hidden text-ellipsis whitespace-nowrap" href="index.html">Development Documentation</a>
+<div class="mr-1">/</div><span aria-current="page" class="font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">Anonymised access tokens (for agents)</span>
+</nav>
+<div id="content" role="main">
+<section id="anonymised-access-tokens-for-agents">
+<span id="development-manual-anonymised-tokens"></span><h1>Anonymised access tokens (for agents)<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#anonymised-access-tokens-for-agents">¶</a></h1>
+<div class="admonition note">
+<p class="admonition-title">Bemerkung</p>
+<p>This is a design for review, not a description of what is implemented.
+Nothing here exists in the code yet. The implementation follows once the
+maintainer has agreed to the design.</p>
+</div>
+<p>An agent (an LLM-based assistant, or a script run by one) should be able to
+answer questions such as „how many people attended Klettertreffs over the past
+year, and in which groups?“ without ever receiving personal data. Anonymised
+tokens are <strong>read-only</strong>: an agent may look, never change anything. Writes
+were part of an earlier draft and are cut for now (see
+<a class="reference internal" href="#development-manual-anonymised-tokens-later"><span class="std std-ref">later</span></a>).</p>
+<section id="decisions">
+<span id="development-manual-anonymised-tokens-decisions"></span><h2>Decisions<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#decisions" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#decisions'">¶</a></h2>
+<p>All decisions are taken:</p>
+<ul class="simple">
+<li><p><strong>Who may create and use such tokens.</strong> Everyone who may create a
+personal access token may create an anonymised one; each table is served
+only to owners with the global listing right for it
+(<code class="docutils literal notranslate"><span class="pre">list_global_member</span></code>, <code class="docutils literal notranslate"><span class="pre">view_klettertreff</span></code>, <code class="docutils literal notranslate"><span class="pre">view_global_freizeit</span></code>),
+the feedback list only to owners with <code class="docutils literal notranslate"><span class="pre">feedback.view_feedback</span></code>.</p></li>
+<li><p><strong>Feedback: fields, masking, cut-off.</strong> The fields listed under
+<a class="reference internal" href="#development-manual-anonymised-tokens-feedback"><span class="std std-ref">feedback</span></a>, e-mail
+and phone numbers masked, resolved notes older than 12 months left out.</p></li>
+<li><p><strong>Threshold k.</strong> 5, configurable, never below 3.</p></li>
+<li><p><strong>Legal sign-off.</strong> Christian signs off the
+<a class="reference internal" href="#development-manual-anonymised-tokens-gdpr"><span class="std std-ref">legal points</span></a> himself
+before the feature is switched on.</p></li>
+<li><p><strong>Writes.</strong> None for now: anonymised tokens are read-only.</p></li>
+</ul>
+<p>The decisions about writes are listed under
+<a class="reference internal" href="#development-manual-anonymised-tokens-later"><span class="std std-ref">later</span></a>.</p>
+</section>
+<section id="summary">
+<h2>Summary<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#summary" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#summary'">¶</a></h2>
+<ul class="simple">
+<li><p>An <strong>anonymised</strong> personal access token is <strong>read-only</strong> and may only
+call <code class="docutils literal notranslate"><span class="pre">GET</span></code> or <code class="docutils literal notranslate"><span class="pre">HEAD</span></code>; every other method is refused with a clear 403 in
+the API’s authentication layer, on every authenticated route.</p></li>
+<li><p>It is refused by every authenticated route and accepted only by
+<code class="docutils literal notranslate"><span class="pre">/api/anonymised/</span></code>: a catalogue and a few <strong>fixed aggregate tables</strong>.
+No table contains a record about a person, an ID, a pseudonym or free text.</p></li>
+<li><p>Every table is a <strong>stored snapshot</strong>: member tables are taken at the end
+of each quarter, event tables frozen once a quarter (or year) is over. The
+API serves only these stored snapshots and never computes a table live, so
+reading again, or later, gives the same numbers.</p></li>
+<li><p>Cells counting fewer than <em>k</em> persons are <strong>suppressed</strong> (<em>k</em> = 5, never
+below 3), plus cells a total or an earlier snapshot would give away, by a
+deterministic algorithm. No noise, no rounding.</p></li>
+<li><p>Only users with the global listing right may read a table, so every reader
+gets the same tables and there is nothing to difference between readers.</p></li>
+<li><p>One separate route reads feedback, <strong>minimised and masked but not
+anonymous</strong>.</p></li>
+</ul>
+</section>
+<section id="tokens-and-enforcement">
+<span id="development-manual-anonymised-tokens-tokens"></span><h2>Tokens and enforcement<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#tokens-and-enforcement" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#tokens-and-enforcement'">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">logindata.PersonalAccessToken</span></code> gets <code class="docutils literal notranslate"><span class="pre">anonymised</span> <span class="pre">=</span> <span class="pre">BooleanField(default=False)</span></code>,
+set when the token is created and never changed. An anonymised token is
+always created with <code class="docutils literal notranslate"><span class="pre">read_only</span> <span class="pre">=</span> <span class="pre">True</span></code>.</p>
+<p>The feature is switched on by <code class="docutils literal notranslate"><span class="pre">API_ANONYMISED_ENABLED</span></code> (default off,
+<code class="docutils literal notranslate"><span class="pre">anonymised_enabled</span></code> in <code class="docutils literal notranslate"><span class="pre">[api]</span></code> of <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code>). While it is off,
+the token dialog offers no anonymised option, <code class="docutils literal notranslate"><span class="pre">AnonymisedBearer</span></code> refuses
+every token, and no snapshots are taken.</p>
+<p>Both rules are enforced in <code class="docutils literal notranslate"><span class="pre">contrib.api.auth.user_for_token</span></code>, which every
+bearer (<code class="docutils literal notranslate"><span class="pre">OAuth2Bearer</span></code>, <code class="docutils literal notranslate"><span class="pre">optional_bearer</span></code>) goes through, so no view
+checks anything itself. They concern <strong>every authenticated route</strong>. Routes
+with <code class="docutils literal notranslate"><span class="pre">auth=None</span></code>, such as <code class="docutils literal notranslate"><span class="pre">/api/ping</span></code> and the public website routes
+(<code class="docutils literal notranslate"><span class="pre">/api/public/…</span></code>), never look at a token, so an anonymised one is neither
+refused nor used there; they expose no personal data to anyone.</p>
+<p><strong>Read-only.</strong> For an anonymised token, any method other than <code class="docutils literal notranslate"><span class="pre">GET</span></code> or
+<code class="docutils literal notranslate"><span class="pre">HEAD</span></code> is refused before the route runs, with
+<code class="docutils literal notranslate"><span class="pre">Forbidden(_("Anonymised</span> <span class="pre">access</span> <span class="pre">tokens</span> <span class="pre">may</span> <span class="pre">only</span> <span class="pre">read."),</span> <span class="pre">code="anonymised_read_only")</span></code>.
+The check sits next to the existing <code class="docutils literal notranslate"><span class="pre">read_only</span></code> check and is stricter
+(<code class="docutils literal notranslate"><span class="pre">OPTIONS</span></code> is refused too). It applies to <code class="docutils literal notranslate"><span class="pre">/api/anonymised/</span></code> as well, and
+to <code class="docutils literal notranslate"><span class="pre">optional_bearer</span></code>, so the feedback form refuses an anonymised token
+instead of treating it as anonymous.</p>
+<p><strong>Only ``/api/anonymised/``.</strong> <code class="docutils literal notranslate"><span class="pre">user_for_token</span></code> gets a parameter
+<code class="docutils literal notranslate"><span class="pre">allow_anonymised=False</span></code> and raises
+<code class="docutils literal notranslate"><span class="pre">Forbidden(...,</span> <span class="pre">code="anonymised_token")</span></code> for an anonymised token unless
+the caller allows it. This refusal is <strong>unconditional</strong>: it comes right
+after the token has been resolved and checked (validity, <code class="docutils literal notranslate"><span class="pre">is_api_token</span></code>,
+Kompass access, second factor) and <strong>before</strong> the <code class="docutils literal notranslate"><span class="pre">request</span> <span class="pre">is</span> <span class="pre">not</span> <span class="pre">None</span></code>
+branch, so it also applies when <code class="docutils literal notranslate"><span class="pre">user_for_token</span></code> is called without a
+request; only the read-only method check needs the request. <code class="docutils literal notranslate"><span class="pre">OAuth2Bearer</span></code>
+and <code class="docutils literal notranslate"><span class="pre">optional_bearer</span></code> do not allow anonymised tokens, so every existing and
+future authenticated route refuses them without being changed. A
+subclass, <code class="docutils literal notranslate"><span class="pre">AnonymisedBearer</span></code>, allows it and is attached only to the
+<code class="docutils literal notranslate"><span class="pre">/api/anonymised/</span></code> router. Routes opt in; they cannot forget to opt out.
+Kompass access and a second factor are checked as before. Such a token cannot
+sign out (<code class="docutils literal notranslate"><span class="pre">/api/logindata/logout</span></code> is a <code class="docutils literal notranslate"><span class="pre">POST</span></code>); personal tokens are ended
+from the token list.</p>
+<p><strong>Only global readers.</strong> A table is served only to a user who may already
+list everything it counts:</p>
+<ul class="simple">
+<li><p>member tables: <code class="docutils literal notranslate"><span class="pre">members.list_global_member</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">klettertreff</span></code>: <code class="docutils literal notranslate"><span class="pre">members.view_klettertreff</span></code>, checked by
+<code class="docutils literal notranslate"><span class="pre">guards.guard_view_klettertreff</span></code> as in <code class="docutils literal notranslate"><span class="pre">list_klettertreff</span></code>
+(Klettertreffs have no list scope);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">excursions</span></code> and <code class="docutils literal notranslate"><span class="pre">excursion-participants</span></code>: <code class="docutils literal notranslate"><span class="pre">members.view_global_freizeit</span></code>.</p></li>
+</ul>
+<p>Others get 403 for that table. So every owner, and the provider, sees the
+same numbers; with scoped tables, two owners‘ tables could be subtracted to
+give an unsuppressed difference.</p>
+</section>
+<section id="what-is-anonymised-and-how">
+<h2>What is anonymised, and how<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#what-is-anonymised-and-how" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#what-is-anonymised-and-how'">¶</a></h2>
+<p>Nothing is pseudonymised: the tables <strong>aggregate</strong> instead. A response never
+contains a member, a member’s ID or a pseudonym, so there is nothing to keep
+stable per token or per agent and nothing to link across tokens. The only
+identifiers handed out are group IDs (groups are not persons) and, on the
+feedback route, the note’s ID, so that the owner can find a note in Kompass.</p>
+<p>Groups are named in the catalogue only if <code class="docutils literal notranslate"><span class="pre">show_website</span></code> is set, otherwise
+„Gruppe &lt;ID&gt;“, as an internal group may be named after a person.</p>
+</section>
+<section id="endpoints">
+<h2>Endpoints<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#endpoints" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#endpoints'">¶</a></h2>
+<dl class="simple">
+<dt><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/anonymised/catalogue</span></code></dt><dd><p>Groups (ID and name as above), the age bands and the stored snapshots
+(table, period, revisions, when taken). No counts.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/anonymised/tables/{name}</span></code></dt><dd><p>One fixed table, read from the stored
+<a class="reference internal" href="#development-manual-anonymised-tokens-snapshots"><span class="std std-ref">snapshots</span></a>: the
+event tables take <code class="docutils literal notranslate"><span class="pre">?year=2026</span></code> (the year’s frozen quarters so far), the
+member tables <code class="docutils literal notranslate"><span class="pre">?quarter=2026-Q3</span></code>; both take <code class="docutils literal notranslate"><span class="pre">?revision=…</span></code> (default:
+the latest), which selects a whole
+<a class="reference internal" href="#development-manual-anonymised-tokens-revisions"><span class="std std-ref">revision set</span></a>, so
+the quarters and the year column of a response always come from the same
+revision and add up. A period without a snapshot is a 404; nothing is
+computed on request. The agent cannot choose dimensions or filters.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/anonymised/feedback</span></code></dt><dd><p>See <a class="reference internal" href="#development-manual-anonymised-tokens-feedback"><span class="std std-ref">feedback</span></a>.</p>
+</dd>
+</dl>
+<p>No other route accepts an anonymised token. Adding a route, a table or a
+dimension is a design change that needs review.</p>
+<p><code class="docutils literal notranslate"><span class="pre">/api/anonymised/</span></code> also accepts <strong>ordinary</strong> credentials: an ordinary
+personal access token and the app’s own login, with the same global
+guards. A reader with the global listing right may see far more through
+the ordinary routes, and every reader gets the same stored tables, so this
+gives nobody anything new; it lets an owner check what an agent would see
+before handing out a token. Only the refusal elsewhere is specific to
+anonymised tokens.</p>
+<section id="the-tables">
+<span id="development-manual-anonymised-tokens-tables"></span><h3>The tables<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#the-tables" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#the-tables'">¶</a></h3>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 24.0%"/>
+<col style="width: 46.0%"/>
+<col style="width: 30.0%"/>
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Table</p></th>
+<th class="head"><p>Rows × columns; values</p></th>
+<th class="head"><p>Period</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">klettertreff</span></code></p></td>
+<td><p>event group (+ all groups) × quarter (+ year); sessions,
+attendances, distinct attendees</p></td>
+<td><p>completed quarters of a year</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">excursions</span></code></p></td>
+<td><p>event group (+ „no group“) × quarter (+ year); excursions,
+participations, distinct participants</p></td>
+<td><p>completed quarters of a year</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">excursion-participants</span></code></p></td>
+<td><p>age band × gender (+ totals); distinct participants</p></td>
+<td><p>a completed year</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">members-group-age</span></code></p></td>
+<td><p>group × age band (+ group total); members</p></td>
+<td><p>end of a quarter</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">members-group-gender</span></code></p></td>
+<td><p>group × gender (+ group total); members</p></td>
+<td><p>end of a quarter</p></td>
+</tr>
+</tbody>
+</table>
+<p>Definitions:</p>
+<ul class="simple">
+<li><p><em>Members</em> are members that are confirmed (<code class="docutils literal notranslate"><span class="pre">confirmed</span></code>), active
+(<code class="docutils literal notranslate"><span class="pre">active</span></code>) and have not left by the end of the period (no
+<code class="docutils literal notranslate"><span class="pre">leave_date</span></code>, or one after the period’s last day); people who left
+are not counted. Age bands are taken on the last day of
+the period: under 10, 10–11, 12–13, 14–15, 16–17, 18–26, 27 and
+over (the JDAV age limits), and „unknown“ for a missing birth date.</p></li>
+<li><p>The group of an event table is the <strong>event’s</strong> group (<code class="docutils literal notranslate"><span class="pre">Klettertreff.group</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Freizeit.groups</span></code>), not the attendees‘ current groups. An excursion with
+several groups counts in each, so <code class="docutils literal notranslate"><span class="pre">excursions</span></code> has no „all groups“ row:
+whether the group rows add up to it would show whether excursions shared
+groups. An excursion counts in the quarter it starts in.</p></li>
+<li><p><em>Sessions</em> and <em>excursions</em> count events and are always published.
+<em>Attendances</em> (attendee rows) and <em>distinct attendees</em> share one
+suppression decision, made on distinct attendees. Only attendees count:
+<code class="docutils literal notranslate"><span class="pre">KlettertreffAttendee</span></code> rows, and <code class="docutils literal notranslate"><span class="pre">NewMemberOnList</span></code> rows with
+<code class="docutils literal notranslate"><span class="pre">content_type</span></code> = <code class="docutils literal notranslate"><span class="pre">Freizeit</span></code>. Leaders (<code class="docutils literal notranslate"><span class="pre">Klettertreff.jugendleiter</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Freizeit.jugendleiter</span></code>) are not counted.</p></li>
+<li><p>Only <strong>completed quarters</strong> are filled, and the <strong>year column only for a
+completed year</strong>: year minus earlier quarters would give a later quarter.</p></li>
+<li><p>The member tables describe the <strong>end of a quarter</strong>, as stored then
+(Kompass keeps no membership history, so a snapshot cannot be taken
+afterwards).</p></li>
+<li><p><strong>No table counts members across groups</strong>: were every member in exactly
+one group, the group rows would add up to it and give back a column’s one
+suppressed cell.</p></li>
+</ul>
+</section>
+<section id="stored-snapshots">
+<span id="development-manual-anonymised-tokens-snapshots"></span><h3>Stored snapshots<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#stored-snapshots" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#stored-snapshots'">¶</a></h3>
+<p>A table computed live changes whenever the data does, so two readings a few
+days apart can be subtracted, and a cell suppressed in one reading may be
+derived from the other. Kompass keeps no history, so „has this cell been
+published before?“ could not even be answered. Therefore the API serves
+<strong>only stored snapshots</strong>, and a snapshot never changes once taken.</p>
+<p><strong>Periods.</strong> Member tables are taken at the <strong>end of each quarter</strong>, not of
+each month. The event tables are quarterly too, so all tables describe the
+same periods; four snapshots a year instead of twelve give four differences
+to compare instead of twelve, and over a quarter more changes pile up, so a
+difference between two snapshots is less often the change of one person.
+Planning and reporting (the yearly membership count, group sizes for the
+next season) do not need monthly figures.</p>
+<p><strong>When they are taken.</strong> <code class="docutils literal notranslate"><span class="pre">members.anonymised.take_snapshots()</span></code> takes
+every snapshot that is due and missing; it is idempotent. It runs daily as
+the Celery task <code class="docutils literal notranslate"><span class="pre">members.tasks.take_anonymised_snapshots</span></code>, whose beat
+entry is added to <code class="docutils literal notranslate"><span class="pre">members.schedules.SCHEDULES</span></code> like the others:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="p">(</span>
+</span><span id="line-2">    <span class="s2">"members: take anonymised snapshots"</span><span class="p">,</span>
+</span><span id="line-3">    <span class="s2">"members.tasks.take_anonymised_snapshots"</span><span class="p">,</span>
+</span><span id="line-4">    <span class="s2">"ANONYMISED_SNAPSHOTS_TIME"</span><span class="p">,</span>
+</span><span id="line-5"><span class="p">),</span>
+</span></code></pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">ANONYMISED_SNAPSHOTS_TIME</span></code> is <code class="docutils literal notranslate"><span class="pre">anonymised_snapshots</span></code> in
+<code class="docutils literal notranslate"><span class="pre">[schedules]</span></code>, default <code class="docutils literal notranslate"><span class="pre">"00:00"</span></code>; <code class="docutils literal notranslate"><span class="pre">""</span></code> switches the entry off, as for
+the other tasks. Whether the feature is on is checked <strong>in the task</strong>, not
+through the time: with <code class="docutils literal notranslate"><span class="pre">API_ANONYMISED_ENABLED</span></code> off, the task takes no
+snapshot and only applies retention (below), so switching the feature on or
+off needs no change to the schedule, and old snapshots still expire while
+it is off. The management command <code class="docutils literal notranslate"><span class="pre">anonymised_snapshots</span></code> calls the same
+function, for a run by hand and for <code class="docutils literal notranslate"><span class="pre">--revise</span></code> and <code class="docutils literal notranslate"><span class="pre">--delete-all</span></code>. The
+task takes:</p>
+<ul class="simple">
+<li><p>the <strong>member</strong> tables of a quarter on the first run on or after the
+quarter’s last day ends (normally at the configured time on the 1st of
+January, April, July or October). As there is no history, they describe
+the moment they are taken, which is stored (<code class="docutils literal notranslate"><span class="pre">taken_at</span></code>); age bands are
+taken on the quarter’s last day. A run more than 14 days late takes no
+member snapshot for that quarter: a gap, rather than a mislabelled one.</p></li>
+<li><p>the <strong>event</strong> tables‘ quarter column once
+<code class="docutils literal notranslate"><span class="pre">API_ANONYMISED_FREEZE_DAYS</span></code> (default 14) days have passed after the
+quarter, so that attendances entered late still count; with the fourth
+quarter also the year column and <code class="docutils literal notranslate"><span class="pre">excursion-participants</span></code>.</p></li>
+</ul>
+<p>Edits made after a snapshot was taken (an attendee added to a past
+Klettertreff, a corrected birth date) never change it.</p>
+<p><strong>Storage.</strong> A model <code class="docutils literal notranslate"><span class="pre">members.AnonymisedSnapshot</span></code>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">table</span></code> (one of the fixed names) and <code class="docutils literal notranslate"><span class="pre">period</span></code> (<code class="docutils literal notranslate"><span class="pre">"2026-Q3"</span></code>, or
+<code class="docutils literal notranslate"><span class="pre">"2026"</span></code> for the year column and <code class="docutils literal notranslate"><span class="pre">excursion-participants</span></code>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">revision</span></code> (1, 2, …) and <code class="docutils literal notranslate"><span class="pre">reason</span></code> (required from revision 2 on),
+unique together with <code class="docutils literal notranslate"><span class="pre">table</span></code> and <code class="docutils literal notranslate"><span class="pre">period</span></code>. All snapshots of one
+<a class="reference internal" href="#development-manual-anonymised-tokens-revisions"><span class="std std-ref">revision set</span></a> carry
+the same number;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">taken_at</span></code>, <code class="docutils literal notranslate"><span class="pre">k</span></code> and <code class="docutils literal notranslate"><span class="pre">algorithm</span></code> (the version of the suppression
+code), so that every snapshot says how it was made;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">cells</span></code>: JSON with the <strong>published cells only</strong>, each with its row
+(group ID, <code class="docutils literal notranslate"><span class="pre">"all"</span></code>, <code class="docutils literal notranslate"><span class="pre">"none"</span></code> or <code class="docutils literal notranslate"><span class="pre">"total"</span></code>), column and values, or
+<code class="docutils literal notranslate"><span class="pre">{"value":</span> <span class="pre">null,</span> <span class="pre">"suppressed":</span> <span class="pre">true}</span></code>. The value of a suppressed cell is
+never stored, nor any member, ID or name.</p></li>
+</ul>
+<p>Snapshots are written only by the command; <code class="docutils literal notranslate"><span class="pre">save</span></code> refuses to change an
+existing row, and there is no form or route to edit one. The event table of
+a year is assembled from its stored quarter and year snapshots.</p>
+<p id="development-manual-anonymised-tokens-revisions"><strong>Revisions.</strong> If published snapshots are wrong (a bug, a large import made
+too late), they are revised. A revision never covers a single table or
+quarter: tables that share a line are suppressed as one problem (see
+<a class="reference internal" href="#development-manual-anonymised-tokens-suppression"><span class="std std-ref">lines</span></a>), and
+revising part of a problem could leave a shared total suppressed in one
+table and published in the other, or leave a failing line with no new cell
+to suppress. A revision therefore covers a <strong>whole problem</strong>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">--revise</span> <span class="pre">members</span> <span class="pre">2026-Q3</span></code>: both member tables of that quarter;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">--revise</span> <span class="pre">events</span> <span class="pre">2026</span></code>: all event tables of that year, that is every
+frozen quarter of <code class="docutils literal notranslate"><span class="pre">klettertreff</span></code> and <code class="docutils literal notranslate"><span class="pre">excursions</span></code>, their year columns
+and <code class="docutils literal notranslate"><span class="pre">excursion-participants</span></code> (the latter two only once the year is
+complete).</p></li>
+</ul>
+<p><code class="docutils literal notranslate"><span class="pre">anonymised_snapshots</span> <span class="pre">--revise</span> <span class="pre">&lt;members|events&gt;</span> <span class="pre">&lt;period&gt;</span> <span class="pre">--reason</span> <span class="pre">…</span></code>
+recomputes the whole set as <strong>one problem</strong>, with every cell new and the
+set it revises (its latest revision) as <em>previous</em>, and writes a <strong>new</strong>
+snapshot for each of its tables and periods, all with the same, next
+revision number. The earlier set is kept and stays readable, and responses
+carry <code class="docutils literal notranslate"><span class="pre">revision</span></code> and <code class="docutils literal notranslate"><span class="pre">reason</span></code>. The revision is suppressed <strong>against the
+set it revises</strong> (see below): every cell suppressed there stays suppressed,
+and so does every cell whose distinct persons differ from the published
+value by 1 to <em>k</em> − 1, as the difference would show a correction of a few
+persons.</p>
+<p>A member quarter can only be revised while it could still be taken, that
+is within 14 days after the quarter: Kompass keeps no membership history,
+so a later revision would describe another date. A later quarter of the
+same year is therefore never based on a revision made after it. An event
+year can be revised at any time, as events and their attendees carry
+dates. Quarters frozen after a revision of an incomplete year belong to the
+latest revision and are suppressed with its quarters as fixed cells;
+earlier revisions of that year stay as they were.</p>
+<p>A response for <code class="docutils literal notranslate"><span class="pre">?year=…</span></code> or <code class="docutils literal notranslate"><span class="pre">?quarter=…</span></code> comes from one revision set:
+<code class="docutils literal notranslate"><span class="pre">?revision=latest</span></code> (the default) means the highest revision of that year
+or quarter, and a number that does not exist for it is a 404. Quarters of
+one revision and the year column of another are never combined.</p>
+<p><strong>Retention.</strong> Snapshots are anonymous data, but they need not be kept
+forever: the daily task deletes those whose period ended more than
+<code class="docutils literal notranslate"><span class="pre">API_ANONYMISED_SNAPSHOT_YEARS</span></code> (default 5) full years ago, all tables of
+a year at once. Switching the feature off stops new snapshots; the command
+can delete all of them (<code class="docutils literal notranslate"><span class="pre">--delete-all</span></code>).</p>
+<p><strong>„Published before“ is now well-defined:</strong> a cell is published for the
+first time in a snapshot if no earlier snapshot of the same revision set
+holds it, that is, for event tables, no earlier quarter of the same year;
+in a revision every cell is new. Cells of earlier snapshots of the set are
+fixed and are never chosen for suppression again.</p>
+</section>
+<section id="small-cell-suppression-k-anonymity">
+<span id="development-manual-anonymised-tokens-suppression"></span><h3>Small-cell suppression (k-anonymity)<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#small-cell-suppression-k-anonymity" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#small-cell-suppression-k-anonymity'">¶</a></h3>
+<p><code class="docutils literal notranslate"><span class="pre">API_ANONYMISED_MIN_CELL_SIZE</span></code> (<em>k</em>) defaults to <strong>5</strong>; a system check
+refuses values below 3. Raising <em>k</em> applies to new snapshots; older ones
+keep the <em>k</em> stored with them, unless revised.</p>
+<p><em>Why.</em> Official statistics use 3 as the floor; for small, closely acquainted
+populations and minors, 5 is common. The risk is a cell telling someone who
+knows a person something new: „1 of 1“ (1 attendee, 9 attendances), or „all
+<em>n</em> have X“ (a group of 4 whose „12–13“ cell is 4, or a cell of 0).
+Suppression below <em>k</em> removes the first, and leaves the second only for
+groups of at least <em>k</em>, about what those around the person know anyway.</p>
+<p><strong>Lines.</strong> These add up to a published total: the age bands or genders of a
+group to its group total; the quarters of a row to its year (sessions
+excluded); the rows and columns of <code class="docutils literal notranslate"><span class="pre">excursion-participants</span></code>, each to its
+grand total; the groups of a <code class="docutils literal notranslate"><span class="pre">klettertreff</span></code> column to „all groups“; the
+year cells of <code class="docutils literal notranslate"><span class="pre">excursions</span></code> (all rows) to the grand total of
+<code class="docutils literal notranslate"><span class="pre">excursion-participants</span></code>. Distinct persons are always treated as adding
+up. Tables sharing a line are suppressed together, as one problem: the two
+member tables share their group totals (a group total is suppressed in both
+or in neither), and the event tables of a year share the line above.</p>
+<p>A cell with 0 events is known to be 0, so here it counts as published even
+when suppressed. A line <strong>passes</strong> if its total is suppressed, or if it has
+no other suppressed cell with events, or if it has <strong>at least two</strong> and
+their values <strong>sum to at least k</strong> (in distinct persons, and in attendances
+or participations where the line adds them up).</p>
+<p><strong>Algorithm.</strong> A snapshot is computed from the raw counts of the cells it
+publishes for the first time (the <em>new</em> cells), the cells already fixed in
+earlier snapshots of the same revision set, and the <em>previous</em> snapshot:
+for member tables the previous quarter’s of the same year, for a revision
+the whole set it revises, otherwise none.</p>
+<ol class="arabic simple">
+<li><p><strong>Primary.</strong> Suppress every new cell with fewer than <em>k</em> distinct
+persons, zero included, together with its other values (attendances,
+participations).</p></li>
+<li><p><strong>Carry-over.</strong> Suppress every new cell whose counterpart in the previous
+snapshot is suppressed, primary or complementary. For a revision, also
+every cell whose distinct persons differ from the published value by 1 to
+<em>k</em> − 1.</p></li>
+<li><p><strong>Complementary.</strong> Go through the lines in a fixed order (by table name,
+then rows by group ID with „all“, „none“ and „total“ last, then columns
+in column order). At the first line that does not pass, suppress one new
+cell of it, its total included, that is not yet suppressed and has
+events: the one with the
+fewest distinct persons; on a tie, the lower group ID, then the earlier
+column (age bands and genders in their fixed order, then quarters, the
+year, the total last). Then start again at the first line.</p></li>
+<li><p>Stop when every line passes. The total of every line is a new cell (a
+row’s year column appears only with its last quarter, and a revision
+recomputes the whole problem, so all its cells are new), a failing line
+has cells with events and so does its total, and each pass suppresses
+one more cell, so the loop ends.</p></li>
+</ol>
+<p>Rows are sorted explicitly and nothing is random, so the same data and the
+same previous snapshot give the same snapshot, byte for byte. A line
+whose total is suppressed needs no rule. Otherwise the agent learns only the
+sum <em>S</em> ≥ <em>k</em> of the suppressed cells with events: none of them is pinned to
+0, and all are pinned only when all are <em>k</em> − 1, which shows no „1 of 1“ and
+no „all <em>n</em>“.</p>
+<p><strong>Over time.</strong> Readings within a period are identical, and fixed cells never
+change, so repeated reading reveals nothing. What remains is comparing
+<strong>consecutive member snapshots</strong>:</p>
+<ul class="simple">
+<li><p>A suppressed cell published again in the next quarter would let the agent
+estimate its old value from the old line sum, assuming the other cells
+stayed the same. Carry-over prevents this within a year: once suppressed,
+a cell stays suppressed, with its complementary partners, until the end of
+the year. The first snapshot of a year (the first quarter) starts afresh,
+as otherwise suppression would only ever grow.</p></li>
+<li><p>The other direction is not prevented: a cell published in one quarter
+(at least <em>k</em>) and suppressed in the next, because it dropped below <em>k</em>,
+can be estimated from the new quarter’s line sum, assuming its
+complementary partners stayed as they were last quarter. This can happen
+in every quarter, not only at the start of a year. Carrying publication
+forward is not possible, as it would publish a cell below <em>k</em>;
+suppressing more partners does not help either, as the estimate needs
+only the line sum and the assumption. The estimate is only as good as the
+assumption, which the agent cannot check, as the partners change from
+quarter to quarter too. It shows at most that a group and age band (or
+gender) shrank by a few persons, which the group knows anyway, not who
+left. The design accepts this.</p></li>
+<li><p>Published cells may differ by one between two quarters: one person in
+that group and age band (or gender) joined, left, changed groups or moved
+up a band. This is not suppressed, as it would suppress nearly every cell
+that changed; the cell is at least <em>k</em> in both snapshots, and the group
+knows its own comings and goings anyway.</p></li>
+<li><p>Late edits do not change frozen quarters, but they count in the year
+column taken later, so year minus the quarters may show how many
+attendances of a row were entered late in that year, not by whom.</p></li>
+</ul>
+<p>These residual risks are listed in the
+<a class="reference internal" href="#development-manual-anonymised-tokens-gdpr"><span class="std std-ref">legal note</span></a>.</p>
+<p><strong>No noise, no rounding.</strong> Noise counters many overlapping queries; here the
+tables are fixed, stored and the same for every reader, and nothing an agent
+does can change them.</p>
+</section>
+</section>
+<section id="feedback-read-only">
+<span id="development-manual-anonymised-tokens-feedback"></span><h2>Feedback (read only)<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#feedback-read-only" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#feedback-read-only'">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/anonymised/feedback</span></code> lets the agent read feedback, e.g. to group
+it by topic. It is <strong>not anonymous</strong>.</p>
+<p>For owners with <code class="docutils literal notranslate"><span class="pre">feedback.view_feedback</span></code>, checked by <code class="docutils literal notranslate"><span class="pre">authorize</span></code> as in
+<code class="docutils literal notranslate"><span class="pre">list_feedback</span></code>. Newest first, paged by <code class="docutils literal notranslate"><span class="pre">limit</span></code>/<code class="docutils literal notranslate"><span class="pre">offset</span></code>; per note only
+<code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">message</span></code>, <code class="docutils literal notranslate"><span class="pre">date</span></code> (<code class="docutils literal notranslate"><span class="pre">created</span></code> as a date), <code class="docutils literal notranslate"><span class="pre">status</span></code>
+(<code class="docutils literal notranslate"><span class="pre">"open"</span></code> or <code class="docutils literal notranslate"><span class="pre">"resolved"</span></code>) and <code class="docutils literal notranslate"><span class="pre">responses</span></code> (<code class="docutils literal notranslate"><span class="pre">message</span></code> and <code class="docutils literal notranslate"><span class="pre">date</span></code>
+each). Never <code class="docutils literal notranslate"><span class="pre">submitted_by</span></code>, <code class="docutils literal notranslate"><span class="pre">resolved_by</span></code>, <code class="docutils literal notranslate"><span class="pre">author</span></code>, <code class="docutils literal notranslate"><span class="pre">page_url</span></code>,
+<code class="docutils literal notranslate"><span class="pre">user_agent</span></code>, <code class="docutils literal notranslate"><span class="pre">resolved_at</span></code> or a person’s ID. Resolved notes older than
+<code class="docutils literal notranslate"><span class="pre">API_ANONYMISED_FEEDBACK_MONTHS</span></code> (default 12) are left out; open ones are
+always included.</p>
+<p><strong>Masking</strong>, on the server, in notes and responses alike: e-mail addresses
+(<code class="docutils literal notranslate"><span class="pre">\S+@\S+\.\w+</span></code>) become <code class="docutils literal notranslate"><span class="pre">[E-Mail]</span></code>; phone numbers (an optional <code class="docutils literal notranslate"><span class="pre">+</span></code>,
+then at least six digits separated only by spaces, <code class="docutils literal notranslate"><span class="pre">/</span></code>, <code class="docutils literal notranslate"><span class="pre">-</span></code> or brackets,
+so dates with dots stay) become <code class="docutils literal notranslate"><span class="pre">[Telefon]</span></code>. The phone pattern also
+masks other runs of digits, such as „2024 2025“ or an order number; this
+over-masking is accepted, as it hides nothing about a person. Names,
+addresses or
+descriptions in free text <strong>cannot be removed reliably</strong> and are not
+attempted.</p>
+<p>Fields, masking and cut-off are decided as described here.</p>
+</section>
+<section id="legal-note">
+<span id="development-manual-anonymised-tokens-gdpr"></span><h2>Legal note<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#legal-note" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#legal-note'">¶</a></h2>
+<p>Christian signs off the legal side himself; this section lists what he
+signs off.</p>
+<p><strong>The tables are anonymous data.</strong> Under Recital 26, data is anonymous if the
+person is not identifiable by „all the means reasonably likely to be used“,
+such as singling out. The agent receives counts over coarse categories, with
+no IDs, names, dates of birth or free text; each published <em>person</em> count is
+at least <em>k</em>. The one realistic route back to a person, a small cell telling
+someone who knows them something new, is closed by suppression, applied to
+stored snapshots that do not change between readings. Anonymity is judged
+from the recipient’s means (CJEU, <em>EDPS v SRB</em>, C-413/23 P, 2025).</p>
+<p><strong>Residual risk over time</strong>, accepted by this design and to be signed off:
+comparing two consecutive quarterly member snapshots shows net changes per
+cell, so a change of one says that one person of that group and age band (or
+gender) joined, left, changed groups or moved up a band in that quarter.
+Someone who knows who joined or left a group learns that person’s age band
+or gender, which the group knows anyway. At the start of each year, when
+suppression starts afresh, a cell suppressed in the last quarter may be
+estimated from that quarter’s line sum, assuming the other cells did not
+change. In every quarter, a cell that was published (at least <em>k</em>) and is
+suppressed in the next quarter because it dropped below <em>k</em> may likewise
+be estimated from the new line sum, assuming its partners did not change;
+this shows a cell below <em>k</em> shrinking by a few persons, not who left. The
+year column may show how many attendances were entered late.
+None of these names a person or reveals more than coarse attributes;
+quarterly instead of monthly snapshots reduce how often they occur.</p>
+<p><strong>Computing them is still processing</strong>, by the section as controller, under
+Art. 6(1)(f) (planning and reporting on the youth work), as statistical
+further processing that Art. 5(1)(b) deems compatible, with anonymisation as
+the Art. 89(1) safeguard. The tables carry no sensitive attribute (health,
+training outcomes, finance, free text); minors (Recital 38) are why <em>k</em> is 5.
+The LLM provider receives only anonymous aggregates for the tables, so it is
+not a processor for them.</p>
+<p><strong>Feedback is personal data</strong>, <strong>minimised and masked</strong>, not pseudonymised
+in the sense of Art. 4(5): free text cannot be separated from what
+identifies its sender, and a note may name or describe its sender or
+others. It may also contain <strong>special-category data</strong> (Art. 9, e.g. health:
+„my son can’t come because of his asthma“) and <strong>data about minors</strong>. Lawful
+basis Art. 6(1)(f), improving the software, what the note was sent for. For
+Art. 9 data an exception under Art. 9(2) is also needed; writing it into a
+note does not make it „manifestly made public“ (Art. 9(2)(e)). Masking does
+not remove it, so the sign-off must decide whether that is acceptable or
+how such notes are kept out, and the provider terms must assume it occurs. The
+provider is a processor here: the <strong>Art. 28 agreement</strong> (no training on the
+data, deletion) and, outside the EEA, a Chapter V basis must explicitly
+cover special-category data and data about minors in free text; the token
+dialog names the providers approved for feedback. The feedback dialog
+already tells senders that AI models read feedback (Art. 13).</p>
+<p><strong>To confirm before switching on:</strong> that the tables and <em>k</em> count as
+anonymous; the lawful bases; whether the privacy notice needs a sentence on
+internal statistics; the residual risk over time above; an Art. 30 entry
+referring to this page; a short DPIA screening (minors, new technology and,
+for feedback, possible special-category data are EDPB indicators) covering
+both the snapshots and the feedback route; the provider agreement for
+feedback, covering Art. 9 data and data about minors.</p>
+</section>
+<section id="implementation-and-tests">
+<h2>Implementation and tests<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#implementation-and-tests" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#implementation-and-tests'">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">PersonalAccessToken.anonymised</span></code> and the settings; the read-only check,
+<code class="docutils literal notranslate"><span class="pre">allow_anonymised</span></code> and <code class="docutils literal notranslate"><span class="pre">AnonymisedBearer</span></code> in <code class="docutils literal notranslate"><span class="pre">contrib/api/auth.py</span></code>;
+<code class="docutils literal notranslate"><span class="pre">members.AnonymisedSnapshot</span></code> and its migration; <code class="docutils literal notranslate"><span class="pre">members/anonymised.py</span></code>
+with one <code class="docutils literal notranslate"><span class="pre">Count(...,</span> <span class="pre">distinct=True)</span></code> query per table and one
+<code class="docutils literal notranslate"><span class="pre">suppress(new_cells,</span> <span class="pre">fixed_cells,</span> <span class="pre">previous,</span> <span class="pre">k)</span></code> and <code class="docutils literal notranslate"><span class="pre">take_snapshots()</span></code>;
+the task <code class="docutils literal notranslate"><span class="pre">members.tasks.take_anonymised_snapshots</span></code> and its beat entry and
+<code class="docutils literal notranslate"><span class="pre">ANONYMISED_SNAPSHOTS_TIME</span></code> in <code class="docutils literal notranslate"><span class="pre">members/schedules.py</span></code>; the management
+command <code class="docutils literal notranslate"><span class="pre">anonymised_snapshots</span></code>;
+<code class="docutils literal notranslate"><span class="pre">members/api/anonymised.py</span></code> with the router (errors name parameters, never
+values), the catalogue, the tables read from snapshots behind the global
+guards, and the feedback list with <code class="docutils literal notranslate"><span class="pre">mask_contacts(text)</span></code>; the option in
+<code class="docutils literal notranslate"><span class="pre">logindata/api/tokens_router.py</span></code> and the token dialog.</p>
+<p>Tests to write:</p>
+<ul class="simple">
+<li><p>every existing authenticated route refuses an anonymised token (routes
+with <code class="docutils literal notranslate"><span class="pre">auth=None</span></code>, such as <code class="docutils literal notranslate"><span class="pre">/api/ping</span></code> and <code class="docutils literal notranslate"><span class="pre">/api/public/…</span></code>, are
+excluded: they never read a token), also when <code class="docutils literal notranslate"><span class="pre">user_for_token</span></code> is called
+without a request;</p></li>
+<li><p>every non-<code class="docutils literal notranslate"><span class="pre">GET</span></code>/<code class="docutils literal notranslate"><span class="pre">HEAD</span></code> request with an anonymised token is refused with
+<code class="docutils literal notranslate"><span class="pre">anonymised_read_only</span></code>, on <code class="docutils literal notranslate"><span class="pre">/api/anonymised/</span></code> and elsewhere (feedback
+form and logout included), and an anonymised token is always created
+read-only;</p></li>
+<li><p>no person field, ID or canary name in any response;</p></li>
+<li><p>a property test that every line passes the suppression rule, that
+<code class="docutils literal notranslate"><span class="pre">suppress</span></code> gives identical output for the same input in any row order,
+that no cell suppressed in the previous snapshot of the year is published,
+and that a revision suppresses changes of 1 to <em>k</em> − 1; <em>k</em> below 3 fails
+the system check;</p></li>
+<li><p>revisions: <code class="docutils literal notranslate"><span class="pre">--revise</span></code> writes every table and period of the problem with
+one revision number, a shared group total is suppressed in both member
+tables or in neither, every line of a revised event year passes,
+<code class="docutils literal notranslate"><span class="pre">?revision=latest</span></code> never mixes revisions, and a member quarter cannot be
+revised more than 14 days after it;</p></li>
+<li><p>snapshots: the task is idempotent and takes each snapshot once, at the
+right time (and none for a member quarter more than 14 days late), takes
+none but still deletes expired ones while <code class="docutils literal notranslate"><span class="pre">API_ANONYMISED_ENABLED</span></code> is
+off, and the beat entry follows <code class="docutils literal notranslate"><span class="pre">ANONYMISED_SNAPSHOTS_TIME</span></code>; members
+who are unconfirmed, inactive or left by the quarter’s end are not
+counted; editing
+data after a snapshot does not change any response; a period without a
+snapshot is a 404; <code class="docutils literal notranslate"><span class="pre">save</span></code> refuses to change a snapshot; no snapshot
+stores the value of a suppressed cell; retention deletes old years;</p></li>
+<li><p>the global guards for each table, for anonymised and ordinary tokens
+alike; an ordinary token and an anonymised one of the same owner get the
+same response for every <code class="docutils literal notranslate"><span class="pre">/api/anonymised/</span></code> route;</p></li>
+<li><p>feedback needs <code class="docutils literal notranslate"><span class="pre">view_feedback</span></code>, returns only the listed fields, masks
+e-mails and phone numbers (not dates such as „24.12.2026“) and honours the
+cut-off; a test pins down the accepted over-masking („2024 2025“ becomes
+<code class="docutils literal notranslate"><span class="pre">[Telefon]</span></code>), so that a change to the pattern is noticed.</p></li>
+</ul>
+</section>
+<section id="later-writes">
+<span id="development-manual-anonymised-tokens-later"></span><h2>Later: writes<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#later-writes" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#later-writes'">¶</a></h2>
+<p>An earlier draft let anonymised tokens write. It is cut for now; reviving it
+needs a design review. What it contained:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/anonymised/members/membership</span></code>: add or remove the members of a
+group selected by age band and gender to or from a target group, answering
+without a count, so the agent never learns whom it changed.</p></li>
+<li><p><strong>Written groups leave the member tables for good</strong>
+(<code class="docutils literal notranslate"><span class="pre">Group.anonymised_write_at</span></code>, never cleared), so „write, then read“
+cannot reveal a suppressed cell.</p></li>
+<li><p><strong>Never-writable groups</strong>: the youth leader group, groups that grant rights
+and groups named as a permission scope.</p></li>
+<li><p>Feedback writes: resolve, reopen and answer the sender (mail signed by the
+owner).</p></li>
+<li><p>Audit of each write with member IDs, user and token, for auditors only.</p></li>
+</ul>
+<p>Open questions if revived: whether written groups should leave the member
+tables for every user, also when a write changed nobody;
+which groups are never writable, and whether mail-forward groups are; which right a write needs (<code class="docutils literal notranslate"><span class="pre">may_change_member_group</span></code>, skipping
+members the owner may not change silently); whether replies to feedback need
+an AI note (AI Act Art. 50) or a rate limit; and the lawful basis for writes
+(Art. 6(1)(b)).</p>
+<p>Also not part of this design: a membership history (member tables for dates
+before the first snapshot, or between snapshots), tables with sensitive attributes, scoped tables for leaders without
+global rights (would need protection against differencing), and anonymised
+OAuth applications (would need an OAuth scope).</p>
+</section>
+</section>
+</div><div class="flex justify-between items-center pt-6 mt-12 border-t border-border gap-4">
+<div class="mr-auto">
+<a class="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors border border-input hover:bg-accent hover:text-accent-foreground py-2 px-4" href="finance_rules.html">
+<svg class="mr-2 h-4 w-4" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+<polyline points="15 18 9 12 15 6"></polyline>
+</svg>
+        A section’s finance rules
+      </a>
+</div>
+<div class="ml-auto">
+<a class="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors border border-input hover:bg-accent hover:text-accent-foreground py-2 px-4" href="permissions-redesign.html">
+        Permission model redesign (proposal)
+        <svg class="ml-2 h-4 w-4" fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewbox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">
+<polyline points="9 18 15 12 9 6"></polyline>
+</svg>
+</a>
+</div>
+</div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
+<div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] h-full overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
+<ul>
+<li><a :data-current="activeSection === '#decisions'" class="reference internal" href="#decisions">Decisions</a></li>
+<li><a :data-current="activeSection === '#summary'" class="reference internal" href="#summary">Summary</a></li>
+<li><a :data-current="activeSection === '#tokens-and-enforcement'" class="reference internal" href="#tokens-and-enforcement">Tokens and enforcement</a></li>
+<li><a :data-current="activeSection === '#what-is-anonymised-and-how'" class="reference internal" href="#what-is-anonymised-and-how">What is anonymised, and how</a></li>
+<li><a :data-current="activeSection === '#endpoints'" class="reference internal" href="#endpoints">Endpoints</a><ul>
+<li><a :data-current="activeSection === '#the-tables'" class="reference internal" href="#the-tables">The tables</a></li>
+<li><a :data-current="activeSection === '#stored-snapshots'" class="reference internal" href="#stored-snapshots">Stored snapshots</a></li>
+<li><a :data-current="activeSection === '#small-cell-suppression-k-anonymity'" class="reference internal" href="#small-cell-suppression-k-anonymity">Small-cell suppression (k-anonymity)</a></li>
+</ul>
+</li>
+<li><a :data-current="activeSection === '#feedback-read-only'" class="reference internal" href="#feedback-read-only">Feedback (read only)</a></li>
+<li><a :data-current="activeSection === '#legal-note'" class="reference internal" href="#legal-note">Legal note</a></li>
+<li><a :data-current="activeSection === '#implementation-and-tests'" class="reference internal" href="#implementation-and-tests">Implementation and tests</a></li>
+<li><a :data-current="activeSection === '#later-writes'" class="reference internal" href="#later-writes">Later: writes</a></li>
+</ul>
+</div>
+</aside>
+</main>
+</div>
+</div><footer class="py-6 border-t border-border md:py-0">
+<div class="container flex flex-col items-center justify-between gap-4 md:h-24 md:flex-row">
+<div class="flex flex-col items-center gap-4 px-8 md:flex-row md:gap-2 md:px-0">
+<p class="text-sm leading-loose text-center text-muted-foreground md:text-left">© 2025, The Kompass Team Built with <a class="font-medium underline underline-offset-4" href="https://www.sphinx-doc.org" rel="noreferrer">Sphinx 9.1.0</a></p>
+</div>
+</div>
+</footer>
+</div><button :class="{'opacity-0 invisible' : !showScrollTop}" @click="window.scrollTo({top: 0, behavior: 'smooth'})" class="fixed bottom-8 right-8 p-2 z-10 rounded-sm bg-gray-700 text-xs text-white transition-all duration-1000 hover:bg-gray-950 focus:bg-gray-950" id="scrolltop" x-cloak="">
+<svg aria-hidden="true" class="inline fill-current mb-[2px]" height="14" viewbox="0 96 960 960" width="14" xmlns="http://www.w3.org/2000/svg">
+<path d="M450 896V370L202 618l-42-42 320-320 320 320-42 42-248-248v526h-60Z"></path>
+</svg>
+  Back to top
+</button>
+<script src="../_static/documentation_options.js?v=d1b894ff"></script>
+<script src="../_static/doctools.js?v=fd6eb6e6"></script>
+<script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+<script defer="defer" src="../_static/theme.js?v=d6a9845b"></script>
+<script src="../_static/translations.js?v=9bf55d28"></script>
+</body>
+</html>
