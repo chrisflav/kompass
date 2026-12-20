@@ -13,6 +13,7 @@ import {
   useMe,
 } from "../../test/server";
 import {
+  currentUrl,
   fillEveryField,
   pickEverySelect,
   renderRoute,
@@ -595,6 +596,36 @@ describe("members list — extras", () => {
       expect(body).toEqual({ kind: "excursion", target_id: 4, member_ids: [42] }),
     );
     expect(await screen.findByText("1 Teilnehmer*in zur Ausfahrt hinzugefügt.")).toBeInTheDocument();
+  });
+
+  it("adds the selection to an existing note list and opens it", async () => {
+    useMe({ permissions: ["members.add_membernotelist"] });
+    membersListReturns();
+    server.use(
+      http.get(api("/api/members/selection/targets"), () =>
+        HttpResponse.json([{ kind: "note_list", entries: [{ id: 77, display: "Packliste" }] }]),
+      ),
+      http.post(api("/api/members/selection/add"), () =>
+        HttpResponse.json({ kind: "note_list", target_id: 77, count: 2 }),
+      ),
+      http.get(api("/api/members/note-lists/77"), () =>
+        HttpResponse.json({ id: 77, title: "Packliste", date: null, participants: [] }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/members");
+    await user.click(await screen.findByLabelText("Zeile auswählen"));
+    await user.click(screen.getByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Zu Bestehendem hinzufügen" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(await dialog.findByRole("button", { name: "Art" }));
+    await user.click(dropdown().getByRole("button", { name: "Notizliste" }));
+    await user.click(dialog.getByRole("button", { name: "Eintrag" }));
+    await user.click(dropdown().getByRole("button", { name: "Packliste" }));
+    await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
+
+    expect(await screen.findByText("2 Teilnehmende zur Notizliste hinzugefügt.")).toBeInTheDocument();
+    await waitFor(() => expect(currentUrl()).toBe("/kompass/notelists/77"));
   });
 
   it("names the recipients added to an existing message", async () => {
