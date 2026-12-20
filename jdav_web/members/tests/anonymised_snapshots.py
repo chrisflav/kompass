@@ -603,7 +603,7 @@ class RevisionTestCase(AnonymisedDataMixin, TestCase):
             {1},
         )
         self.assertTrue(anonymised.snapshots_of([KLETTERTREFF], period="2026-Q3").exists())
-        self.assertTrue(AnonymisedSnapshotLock.objects.filter(year=2026).exists())
+        self.assertEqual(str(AnonymisedSnapshotLock.objects.get(year=2026)), "2026")
 
     @override_settings(API_ANONYMISED_ENABLED=False)
     def test_not_while_switched_off(self):
