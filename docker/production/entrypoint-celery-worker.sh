@@ -18,7 +18,11 @@ cd /app/jdav_web
 #                               forked from the worker: ~25 MB instead of the
 #                               ~135 MB of the celery_beat container, which
 #                               then stands idle (entrypoint-celery-beat.sh).
-#                               For a single worker only: each would run one.
+#                               Should a second beat start anyway (the
+#                               variable not set for celery_beat, a second
+#                               worker), it stands by: whichever beat holds the
+#                               lock in Redis sends the periodic jobs
+#                               (jdav_web/beat.py).
 #
 # A mail chunk waiting for the rate limit stays reserved, and while the worker
 # has reserved as many tasks as it may, every task behind them waits: after a
@@ -27,7 +31,7 @@ cd /app/jdav_web
 # default of one child per CPU did; memory-wise a reserved task is nothing.
 beat=()
 if [ "${CELERY_BEAT_EMBEDDED:-false}" = "true" ]; then
-    beat=(--beat --scheduler django_celery_beat.schedulers:DatabaseScheduler)
+    beat=(--beat --scheduler jdav_web.beat:SingleBeatScheduler)
 fi
 
 exec celery -A jdav_web worker -l info "${beat[@]}" \
