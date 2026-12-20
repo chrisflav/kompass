@@ -103,7 +103,7 @@ services:
     # Anyone who can write to redis can queue tasks, mail sending included.
     redis:
         restart: always
-        image: redis:6.2-alpine@sha256:3f9c6e23ed6bea3b41d0ef709fc164c1a0b7c00d5a21a60e0e9c33ada5496881
+        image: redis:8.12-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
         environment:
           - REDIS_PASSWORD=${REDIS_PASSWORD:?set REDIS_PASSWORD in .env, see the deployment docs}
         command: ["sh", "-c", "exec docker-entrypoint.sh redis-server --requirepass \"$$REDIS_PASSWORD\""]
