@@ -53,7 +53,9 @@ from startpage.models import Post
 from startpage.models import Section
 
 from jdav_web.api import docs_urls
+from jdav_web.celery import preload_before_fork
 from jdav_web.middleware import NoIndexOutsideFrontendMiddleware
+from jdav_web.preload import preload
 from jdav_web.settings import _load_secrets
 from jdav_web.settings import _load_toml
 from jdav_web.settings import _merge
@@ -1303,3 +1305,18 @@ class ApiDocsTestCase(TestCase):
     def test_the_test_configuration_serves_them(self):
         self.assertTrue(settings.API_DOCS)
         self.assertEqual(self.client.get("/api/openapi.json").status_code, 200)
+
+
+class PreloadTestCase(TestCase):
+    def test_loads_the_urlconf_and_freezes_what_is_loaded(self):
+        with patch("jdav_web.preload.gc.freeze") as freeze:
+            preload()
+
+        self.assertIn("url_patterns", get_resolver().__dict__)
+        freeze.assert_called_once_with()
+
+    def test_the_celery_worker_preloads_before_it_forks_its_pool(self):
+        with patch("jdav_web.preload.preload") as preload_:
+            preload_before_fork(sender=None)
+
+        preload_.assert_called_once_with()
