@@ -15,8 +15,8 @@ cd /app/jdav_web
 #   CELERY_MAX_MEMORY_PER_CHILD resident memory (in KiB) past which a child is
 #                               replaced once its current task is done
 #   CELERY_BEAT_EMBEDDED        `true` runs beat in this container, as a process
-#                               forked from the worker: ~15 MB instead of the
-#                               ~160 MB of the celery_beat container, which
+#                               forked from the worker: ~25 MB instead of the
+#                               ~135 MB of the celery_beat container, which
 #                               then stands idle (entrypoint-celery-beat.sh).
 #                               For a single worker only: each would run one.
 #

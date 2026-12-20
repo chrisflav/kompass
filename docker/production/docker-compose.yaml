@@ -12,7 +12,7 @@ x-kompass:
       # the registered ones; set, it replaces them.
       - FRONTEND_OAUTH_REDIRECT_URIS=${FRONTEND_OAUTH_REDIRECT_URIS:-}
       # `true` in .env runs Celery beat inside celery_worker and leaves the
-      # celery_beat container idle, which saves ~150 MB; then delete that
+      # celery_beat container idle, which saves ~110 MB; then delete that
       # service. Shared by all containers, so that both see the same value
       # and beat never runs twice. See "Memory and worker processes" in the
       # deployment docs.

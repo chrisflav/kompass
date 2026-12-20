@@ -1563,10 +1563,10 @@ frontend's API calls, PDFs and messages to groups:
      - Memory under load
    * - ``spa_master``
      - uwsgi master + 4 workers × 4 threads
-     - ~750 MB, falling to ~650 MB once idle
+     - ~750 MB
    * - ``master``
      - uwsgi master + 1 worker × 2 threads
-     - ~300 MB
+     - ~190 MB
    * - ``celery_worker``
      - main process + 2 children
      - ~225 MB
@@ -1575,7 +1575,7 @@ frontend's API calls, PDFs and messages to groups:
      - ~135 MB
    * - ``lmtp``
      - 1
-     - ~130 MB
+     - ~120 MB
    * - ``redis``, ``cache``, ``nginx``, ``spa``
      -
      - a few MB each
@@ -1584,8 +1584,7 @@ uwsgi and Celery load the application once and fork their workers from it, so th
 share what was loaded until they write to it (``jdav_web/preload.py``). The memory of a
 single process (``RSS``, what ``top`` shows) therefore counts the shared part in every worker
 again; ``docker stats`` shows what a container really uses. The image runs every process with
-jemalloc as its memory allocator, which hands memory back to the system once a burst of
-requests is over.
+jemalloc as its memory allocator, which hands memory back to the system sooner than glibc's.
 
 Each of these can be changed in the container's environment, without editing the image:
 
@@ -1603,7 +1602,7 @@ Each of these can be changed in the container's environment, without editing the
    When a child is replaced by a fresh one.
 ``CELERY_BEAT_EMBEDDED`` (``false``)
    ``true`` runs beat inside the Celery worker, as a process forked from it, which costs
-   ~15 MB instead of the ``celery_beat`` container's ~135 MB. That container then only waits;
+   ~25 MB instead of the ``celery_beat`` container's ~135 MB. That container then only waits;
    delete it from your ``docker-compose.yaml``. The compose files pass this variable to every
    Kompass container, so set it in ``.env``: the beat container has to see it as well, or
    every periodic job (reminders, crisis intervention lists) runs twice. Only for a single
