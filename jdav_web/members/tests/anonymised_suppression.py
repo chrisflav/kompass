@@ -277,7 +277,7 @@ class SuppressionTestCase(SimpleTestCase):
             k = 5
             cells = member_problem(rng, groups)
             hidden = suppress(cells, {}, {}, k)
-            previous = {key: (key in hidden, cells[key].persons) for key in cells}
+            previous = {key: (key in hidden, cells[key]) for key in cells}
             following = member_problem(rng, groups)
             again = suppress(following, {}, previous, k)
             self.assertLessEqual(hidden, again)
@@ -291,20 +291,20 @@ class SuppressionTestCase(SimpleTestCase):
             cells = member_problem(rng, groups)
             hidden = suppress(cells, {}, {}, k)
             previous = {
-                key: (key in hidden, None if key in hidden else cells[key].persons) for key in cells
+                key: (key in hidden, None if key in hidden else cells[key]) for key in cells
             }
             revised = member_problem(rng, groups)
             again = suppress(revised, {}, previous, k, revision=True)
             for key, cell in revised.items():
                 was_hidden, published = previous[key]
-                if was_hidden or 1 <= abs(cell.persons - published) <= k - 1:
+                if was_hidden or 1 <= abs(cell.persons - published.persons) <= k - 1:
                     self.assertIn(key, again)
             self.assertSafe(revised, again, k)
 
     def test_unchanged_cells_survive_a_revision(self):
         cells = member_problem(random.Random(5), [1, 2])
         hidden = suppress(cells, {}, {}, 5)
-        previous = {key: (key in hidden, cells[key].persons) for key in cells}
+        previous = {key: (key in hidden, cells[key]) for key in cells}
         self.assertEqual(suppress(cells, {}, previous, 5, revision=True), hidden)
 
     def test_a_shared_group_total_is_suppressed_in_both_tables_or_neither(self):
@@ -338,7 +338,7 @@ class SuppressionTestCase(SimpleTestCase):
             self.assertSafe(every, suppressed, k, new)
             self.assertNoSmallCellPublished(every, suppressed, k)
             # A revision of the whole year.
-            previous = {key: (key in suppressed, every[key].persons) for key in every}
+            previous = {key: (key in suppressed, every[key]) for key in every}
             again = suppress(every, {}, previous, k, revision=True)
             self.assertLessEqual(suppressed, again)
             self.assertSafe(every, again, k)

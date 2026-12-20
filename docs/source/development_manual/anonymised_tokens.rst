@@ -300,7 +300,8 @@ Klettertreff, a corrected birth date) never change it.
 
 * ``table`` (one of the fixed names) and ``period`` (``"2026-Q3"``, or
   ``"2026"`` for the year column and ``excursion-participants``);
-* ``revision`` (1, 2, …) and ``reason`` (required from revision 2 on),
+* ``revision`` (1, 2, …) and ``reason`` (required from revision 2 on, the
+  kind of correction only, see below),
   unique together with ``table`` and ``period``. All snapshots of one
   :ref:`revision set <development_manual/anonymised_tokens/revisions>` carry
   the same number;
@@ -338,9 +339,28 @@ snapshot for each of its tables and periods, all with the same, next
 revision number. The earlier set is kept and stays readable, and responses
 carry ``revision`` and ``reason``. The revision is suppressed **against the
 set it revises** (see below): every cell suppressed there stays suppressed,
-and so does every cell whose distinct persons differ from the published
-value by 1 to *k* − 1, as the difference would show a correction of a few
-persons.
+and so does every cell whose distinct persons, attendances or
+participations differ from the published values by 1 to *k* − 1, as the
+difference would show a correction of a few persons or attendances. A
+cell's events are always published, so a revision shows where sessions or
+excursions were added or deleted.
+
+What a revision does show is that a cell was corrected: a cell suppressed in
+the new set whose partners did not change can be estimated, from the line
+sums of the two sets, **exactly**, even below *k*. Say a group's Q4 goes
+from 5 attendances (published) to 4 (suppressed), and its Q2 and Q3 are
+suppressed in both: the year of the set before, minus its published
+quarters, gives Q2 and Q3 together, and, assuming they did not change, any
+sum the new set publishes that holds the new Q4 with them gives it. A
+change of 1 to *k* − 1 in such a sum is suppressed, so this needs a sum
+that changed by *k* or more. The agent cannot check the assumption from
+the tables, which is why the design accepts this (see the
+:ref:`legal note <development_manual/anonymised_tokens/gdpr>`); a reason
+that names what was corrected would make it certain. The **reason** is
+published with every snapshot of the set, so it says only what kind of
+correction was made ("Anwesenheiten nachgetragen", "Import kam zu spät"):
+the command refuses a reason with a digit (a date, a count, an ID) or with
+the name of a member or a group (any of 3 or more letters, as a whole word).
 
 A member quarter can only be revised while it could still be taken, that
 is within 14 days after the quarter: Kompass keeps no membership history,
@@ -457,8 +477,8 @@ otherwise none.
    participations).
 2. **Carry-over.** Suppress every new cell whose counterpart in the previous
    snapshot is suppressed, primary or complementary. For a revision, also
-   every cell whose distinct persons differ from the published value by 1 to
-   *k* − 1.
+   every cell whose distinct persons, attendances or participations differ
+   from the published values by 1 to *k* − 1.
 3. **Complementary.** Go through the lines in a fixed order (by table name,
    then rows by group ID with "all", "none" and "total" last, then columns
    in column order). At the first line that does not pass, suppress one
@@ -497,7 +517,9 @@ cell of 0. A range is narrower only where suppressing every new cell would
 not widen it: where the published events give the cell away anyway (a year
 without excursions has no participants), for a cell of at least *k* that
 cells published in an earlier quarter already give, or after late edits to
-a frozen quarter (see below). The ranges are those of the linear relaxation,
+a frozen quarter (see below). Within a set, that is; compared with the set a
+revision revises, a corrected cell can be estimated (see
+:ref:`revisions <development_manual/anonymised_tokens/revisions>`). The ranges are those of the linear relaxation,
 as is usual for audits of suppressed tables; an agent solving for whole
 numbers could, in rare cases, narrow one a little further.
 
@@ -534,6 +556,11 @@ applies, and what remains is comparing **consecutive member snapshots**:
 * Late edits do not change frozen quarters, but they count in the year
   column taken later, so year minus the quarters may show how many
   attendances of a row were entered late in that year, not by whom.
+* A revision and the set it revises: a published value never changes by 1
+  to *k* − 1, but a corrected cell suppressed in the revision can be
+  estimated exactly from the two sets' line sums, assuming its partners
+  did not change (see
+  :ref:`revisions <development_manual/anonymised_tokens/revisions>`).
 
 These residual risks are listed in the
 :ref:`legal note <development_manual/anonymised_tokens/gdpr>`.
@@ -594,8 +621,10 @@ quarters it shares lines with) ensures that each suppressed cell can only be
 placed between whole numbers at least *k* apart: none is pinned to a value,
 0 included, and none can be shown to be below *k*, except where the
 published numbers of events alone give it away (a year without excursions
-has no participants), or, after late edits to a frozen quarter, as far as
-the earlier quarters allow. Anonymity is judged
+has no participants), for a cell of at least *k* that cells published in an
+earlier quarter already give (such as a year's participations, the sum of
+its published quarters), or, after late edits to a frozen quarter, as far
+as the earlier quarters allow. Anonymity is judged
 from the recipient's means (CJEU, *EDPS v SRB*, C-413/23 P, 2025).
 
 **Residual risk over time**, accepted by this design and to be signed off:
@@ -611,10 +640,15 @@ suppressed in the next quarter because it dropped below *k* may likewise
 be estimated from the new line sum, assuming its partners did not change;
 this shows a cell below *k* shrinking by a few persons, not who left. The
 year column may show how many attendances were entered late. A
-**revision** may likewise show that a cell was corrected: a cell published
-in one revision and suppressed in the next was changed by 1 to *k* − 1, or
-fell below *k*, which tells that the data was corrected by a few persons,
-not by whom.
+**revision** may likewise show that a cell was corrected, and no published
+value changes by 1 to *k* − 1 (in persons, attendances or participations);
+but a corrected cell suppressed in the revision may likewise be estimated
+from the line sums of both revisions, assuming its partners did not
+change, and then its new value is exact, even below *k*. A published reason
+that named the corrected record would make that assumption certain, so a
+reason says only what kind of correction was made: the command refuses
+one with a digit or with the name of a member or a group. Such an estimate
+shows a corrected count of a group and quarter, not whom it concerns.
 The audit's ranges are those of the linear relaxation: an agent solving
 for whole numbers could, in rare cases, narrow a range a little further.
 None of these names a person or reveals more than coarse attributes;

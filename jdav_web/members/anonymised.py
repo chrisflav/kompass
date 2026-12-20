@@ -389,6 +389,17 @@ def width(low, high):
     return math.inf if high is None else math.floor(high) - math.ceil(low)
 
 
+def changed_little(cell, published, k):
+    """Whether a value of ``cell`` differs from the ``published`` one by 1 to ``k - 1``.
+
+    The difference of a revision and the snapshot it revises would give that
+    change: of a person's record, or a few attendances of a group's year.
+    """
+    return published is not None and any(
+        1 <= abs(getattr(cell, value) - getattr(published, value)) < k for value in values_of(cell)
+    )
+
+
 def suppress(new_cells, fixed_cells, previous, k, revision=False):
     """The keys of the cells of ``new_cells`` to suppress.
 
@@ -396,10 +407,10 @@ def suppress(new_cells, fixed_cells, previous, k, revision=False):
     :class:`Cell`; ``fixed_cells`` maps the cells of earlier snapshots of the
     same revision set to ``(Cell, suppressed)``, with their counts as they are
     now (a suppressed value is never stored); ``previous`` maps the cells of
-    the previous snapshot to ``(suppressed, published persons or None)``. A
-    ``revision`` also suppresses every cell that differs from its published
-    value by 1 to ``k - 1`` persons. Nothing depends on the order of the
-    mappings.
+    the previous snapshot to ``(suppressed, published Cell or None)``. A
+    ``revision`` also suppresses every cell whose persons, attendances or
+    participations differ from the published ones by 1 to ``k - 1`` (see
+    :func:`changed_little`). Nothing depends on the order of the mappings.
 
     Once every line passes, the audit bounds every suppressed cell over
     everything published (:func:`relations`); while one can take fewer than
@@ -414,7 +425,7 @@ def suppress(new_cells, fixed_cells, previous, k, revision=False):
         if (
             persons < k
             or was_suppressed
-            or (revision and published is not None and 1 <= abs(persons - published) < k)
+            or (revision and changed_little(new_cells[key], published, k))
         ):
             suppressed.add(key)
     every_line = lines(cells)
@@ -598,7 +609,7 @@ def participant_cells(year):
 
 
 def stored_cells(snapshots):
-    """``{key: (suppressed, published persons or None)}`` of stored ``snapshots``.
+    """``{key: (suppressed, published Cell or None)}`` of stored ``snapshots``.
 
     The group total of ``members-group-gender`` is the one of
     ``members-group-age``, and is read from there.
@@ -610,7 +621,15 @@ def stored_cells(snapshots):
             if snapshot.table == MEMBERS_GROUP_GENDER and cell["column"] == TOTAL:
                 continue
             key = (snapshot.table, cell["row"], cell["column"])
-            found[key] = (cell["suppressed"], cell["values"][persons])
+            values = cell["values"]
+            published = None
+            if not cell["suppressed"]:
+                published = Cell(
+                    values[persons],
+                    values.get(ADDED.get(snapshot.table)),
+                    values.get(EVENTS.get(snapshot.table)),
+                )
+            found[key] = (cell["suppressed"], published)
     return found
 
 
@@ -847,12 +866,45 @@ def stored_alone(write):
         )
 
 
+WORD_RE = re.compile(r"\w+")
+
+
+def words(text):
+    return " " + " ".join(WORD_RE.findall(text.casefold())) + " "
+
+
+def names_a_record(reason):
+    """Whether ``reason`` names a member or a group, by a name of 3 or more letters.
+
+    A published reason that names what was corrected would tell the agent
+    which cell changed, and the difference of the two revisions its value.
+    """
+    said = words(reason)
+    names = set(Group.objects.values_list("name", flat=True))
+    for prename, lastname in Member.all_objects.values_list("prename", "lastname"):
+        names |= {prename, lastname}
+    return any(len(key.strip()) >= 3 and key in said for key in map(words, names))
+
+
 def check_reason(reason):
+    """``reason``, stripped, if a revision can be made with it.
+
+    It says only what kind of correction was made: no digits (a date, an ID
+    or a count), no member's or group's name.
+    """
     reason = (reason or "").strip()
     if not reason:
         raise SnapshotError(_("A revision needs a reason."))
     if not settings.API_ANONYMISED_ENABLED:
         raise SnapshotError(_("Anonymised access is switched off."))
+    if any(c.isdigit() for c in reason):
+        raise SnapshotError(
+            _("A revision's reason is published: give no date, number or ID in it.")
+        )
+    if names_a_record(reason):
+        raise SnapshotError(
+            _("A revision's reason is published: name no member and no group in it.")
+        )
     return reason
 
 

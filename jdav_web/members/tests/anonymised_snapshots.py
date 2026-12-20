@@ -471,6 +471,25 @@ class RevisionTestCase(AnonymisedDataMixin, TestCase):
             with self.assertRaises(anonymised.SnapshotError):
                 call()
 
+    def test_a_reason_names_no_record(self):
+        # It is published: with the record named, the agent would know which
+        # cell the revision corrected.
+        anonymised.take_snapshots(at(2026, 10, 1))
+        for reason in (
+            "Anwesenheit vom 3. Mai nachgetragen",
+            "Klettertreff 12 korrigiert",
+            "Canarygruppe nachgetragen",
+            "Geburtsdatum von canaryvogel",
+            "CanaryA: Geschlecht korrigiert",
+        ):
+            with self.subTest(reason=reason), self.assertRaises(anonymised.SnapshotError) as caught:
+                anonymised.revise_members("2026-Q3", reason, at(2026, 10, 2))
+            self.assertNotIn("anary", str(caught.exception))
+        taken = anonymised.revise_members(
+            "2026-Q3", "Canary: Geburtsdaten korrigiert", at(2026, 10, 2)
+        )
+        self.assertEqual(taken[0].revision, 2)
+
     def test_a_concurrent_revision_stores_nothing(self):
         anonymised.take_snapshots(at(2026, 10, 1))
         before = AnonymisedSnapshot.objects.count()
@@ -567,6 +586,53 @@ class SuppressionAuditTestCase(TestCase):
         self.assertTrue(stored[(KLETTERTREFF, a.pk, "2026")][0])
         self.assertTrue(stored[(KLETTERTREFF, "all", "2026-Q1")][0])
         assertNoSmallCellRecovered(self, 2026, 1, 5)
+
+    def test_a_revision_publishes_no_total_that_changed_by_fewer_than_k(self):
+        """A person who came in Q1 is taken off group A's Q4 session: the
+        year's attendances of all groups go from 112 to 111, its persons stay
+        34. Published in a revision, 111 and the year before would give A's
+        suppressed Q4 exactly, if A's other quarters did not change: a
+        change of 1 to k - 1 attendances is suppressed like one of persons."""
+        a = Group.objects.create(name="A", show_website=True)
+        others = [Group.objects.create(name=name, show_website=True) for name in "BCD"]
+        people = [
+            AnonymisedDataMixin.member(f"p{i}", datetime.date(2012, 1, 1), MALE, a)
+            for i in range(34)
+        ]
+
+        def treff(group, day, attendees):
+            session = Klettertreff.objects.create(group=group, location="Halle", date=day)
+            for member in attendees:
+                KlettertreffAttendee.objects.create(member=member, klettertreff=session)
+            return session
+
+        treff(a, datetime.date(2026, 2, 1), people[:6])
+        treff(a, datetime.date(2026, 5, 1), people[:3])
+        treff(a, datetime.date(2026, 8, 1), people[:2])
+        q4 = treff(a, datetime.date(2026, 11, 1), people[5:10])
+        for i, group in enumerate(others):
+            for month in (2, 5, 8, 11):
+                treff(group, datetime.date(2026, month, 1), people[10 + 8 * i : 18 + 8 * i])
+        for when in (at(2026, 4, 20), at(2026, 7, 20), at(2026, 10, 20), at(2027, 1, 20)):
+            anonymised.take_snapshots(when)
+        first = anonymised.stored_cells(anonymised.snapshots_of(EVENT_TABLES, year=2026))
+        year = (KLETTERTREFF, "all", "2026")
+        self.assertEqual(first[year], (False, anonymised.Cell(34, 112, 16)))
+
+        KlettertreffAttendee.objects.filter(klettertreff=q4, member=people[5]).delete()
+        anonymised.revise_events("2026", "Korrektur", at(2027, 1, 25))
+        second = anonymised.stored_cells(
+            anonymised.snapshots_of(EVENT_TABLES, year=2026, revision=2)
+        )
+        self.assertEqual(second[year], (True, None))
+        for key, (hidden, published) in second.items():
+            if hidden:
+                continue
+            before = first[key][1]
+            for value in anonymised.values_of(published):
+                change = abs(getattr(published, value) - getattr(before, value))
+                self.assertFalse(1 <= change < 5, (key, value))
+        assertNoSmallCellRecovered(self, 2026, 2, 5)
 
 
 @override_settings(API_ANONYMISED_ENABLED=True, API_ANONYMISED_MIN_CELL_SIZE=3)

@@ -18,7 +18,12 @@ class Command(BaseCommand):
             help="'members 2026-Q3' (both member tables of a quarter, within 14 days after it) "
             "or 'events 2026' (every event table of a year)",
         )
-        parser.add_argument("--reason", default="", help="Why the revision is made (required)")
+        parser.add_argument(
+            "--reason",
+            default="",
+            help="What kind of correction the revision makes (required; published, so no "
+            "names, dates or numbers)",
+        )
         parser.add_argument("--delete-all", action="store_true", help="Delete every snapshot")
 
     def handle(self, *args, **options):
