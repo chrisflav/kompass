@@ -1254,7 +1254,11 @@ every start) creates their entries and sets their times from ``settings.toml``:
   that starts within 48 hours which participants the list will have;
 - ``members: send crisis intervention lists`` sends the list of every excursion that starts within
   24 hours to ``[section] crisis_intervention_mail``. It always runs at midnight, the time the
-  leaders' heads-up names.
+  leaders' heads-up names;
+- ``members: take anonymised snapshots`` takes the stored tables of the anonymised access tokens
+  and deletes expired ones (see :ref:`development_manual/anonymised_tokens`). It runs daily, also
+  while ``[api] anonymised_enabled`` is off, when it only deletes expired snapshots. This entry
+  is new in the version after 3.0; the others were set up by hand before.
 
 .. code-block:: toml
 
@@ -1262,6 +1266,7 @@ every start) creates their entries and sets their times from ``settings.toml``:
    # Times of day, "HH:MM" in German time (Europe/Berlin); "" switches the task off.
    waiting_confirmation = "10:00"
    crisis_intervention_notification = "10:00"
+   anonymised_snapshots = "00:00"
 
 A changed time takes effect on the next start. An entry an installation created by hand for one of
 these tasks is taken over (renamed and rescheduled) instead of duplicated; if there were several,

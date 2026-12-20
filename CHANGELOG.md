@@ -36,6 +36,28 @@ work. Numbers in parentheses are pull requests on
 
 ### New features
 
+- **Anonymised read-only access tokens for AI agents, switched off** (#562, design #435). A
+  personal access token can be created as *anonymised* (`/kompass/tokens`, labelled
+  "anonymisiert, nur lesen"): it may only read (`GET`/`HEAD`, everything else is refused with
+  `code: "anonymised_read_only"`), and every route but the new `/api/anonymised/` refuses it
+  (`code: "anonymised_token"`), checked centrally in the API's authentication. There it reads a
+  catalogue, five fixed tables (`klettertreff`, `excursions`, `excursion-participants`,
+  `members-group-age`, `members-group-gender`) and, with `feedback.view_feedback`, the feedback
+  with e-mail addresses and phone numbers masked and resolved notes older than 12 months left
+  out. Each table is served only to holders of the global right to list what it counts, and only
+  from stored snapshots: the daily task `members.tasks.take_anonymised_snapshots` (beat entry
+  "members: take anonymised snapshots", `[schedules] anonymised_snapshots`, default `"00:00"`)
+  takes the member tables at the end of each quarter and freezes the event tables 14 days after
+  it, suppressing every cell below *k* persons (`[api] anonymised_min_cell_size`, default 5,
+  never below 3) and the cells that would give it away. `manage.py anonymised_snapshots` runs it
+  by hand and revises (`--revise members 2026-Q3`, `--revise events 2026`, `--reason`) or deletes
+  (`--delete-all`) snapshots; years are deleted after `[api] anonymised_snapshot_years` (5).
+  Tokens of third-party applications are refused on `/api/anonymised/` even with the
+  `kompass-api` scope. **The feature stays off** (`[api] anonymised_enabled = false`) until the
+  legal points in the development manual's "Anonymised access tokens" are signed off; while it is
+  off, no such token can be created, `/api/anonymised/` refuses every token and no snapshot is
+  taken. Migrations `logindata` 0009 and `members` 0071 add the token flag and the snapshots.
+
 - **A note on each waiting-list invitation** (taxis #684). Whoever manages the waiting list can
   record on an invitation why it was declined (say, the group's weekday does not fit), so the
   next person reading the list knows when it is worth asking again. The note is edited on the

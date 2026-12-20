@@ -572,6 +572,27 @@ both the snapshots and the feedback route; the provider agreement for
 feedback, covering Art. 9 data and data about minors.
 
 
+Settings
+========
+
+All in ``[api]`` of ``settings.toml``, besides the time of the daily task:
+
+.. code-block:: toml
+
+   [api]
+   anonymised_enabled = false          # API_ANONYMISED_ENABLED, off until signed off
+   anonymised_min_cell_size = 5        # k, never below 3 (system check members.E005)
+   anonymised_freeze_days = 14         # API_ANONYMISED_FREEZE_DAYS
+   anonymised_snapshot_years = 5       # API_ANONYMISED_SNAPSHOT_YEARS
+   anonymised_feedback_months = 12     # API_ANONYMISED_FEEDBACK_MONTHS
+   anonymised_feedback_providers = []  # the providers named in the token dialog
+
+   [schedules]
+   anonymised_snapshots = "00:00"      # ANONYMISED_SNAPSHOTS_TIME, "" switches the task off
+
+The token dialog learns whether to offer an anonymised token, and which
+providers to name, from ``GET /api/logindata/tokens/options``.
+
 Implementation and tests
 ========================
 

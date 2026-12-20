@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 22:27+0100\n"
+"POT-Creation-Date: 2026-12-20 02:19+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -698,6 +698,26 @@ msgstr ""
 "Dein Konto hat keinen Zugang zu Kompass. Falls es ihn haben sollte, wende "
 "dich bitte an die Administration."
 
+msgid "Anonymised access tokens may only read."
+msgstr "Anonymisierte Zugangstokens dürfen nur lesen."
+
+msgid ""
+"Anonymised access tokens may only be used for the anonymised tables (/api/"
+"anonymised/)."
+msgstr ""
+"Anonymisierte Zugangstokens gelten nur für die anonymisierten Tabellen (/api/"
+"anonymised/)."
+
+msgid "Anonymised access is switched off."
+msgstr "Der anonymisierte Zugang ist abgeschaltet."
+
+msgid ""
+"Only personal access tokens and the signed-in web interface may read the "
+"anonymised tables."
+msgstr ""
+"Nur persönliche Zugangstokens und die angemeldete Weboberfläche dürfen die "
+"anonymisierten Tabellen lesen."
+
 msgid "This access token may only read."
 msgstr "Dieses Zugangstoken darf nur lesen."
 
@@ -823,6 +843,9 @@ msgstr "Gib dem Token einen Namen."
 msgid "Choose one of the offered lifetimes."
 msgstr "Wähle eine der angebotenen Gültigkeitsdauern."
 
+msgid "Anonymised access tokens are switched off."
+msgstr "Anonymisierte Zugangstokens sind abgeschaltet."
+
 msgid "Only superusers can create tokens for other accounts."
 msgstr "Nur Superuser können Tokens für andere Konten erstellen."
 
@@ -929,6 +952,9 @@ msgstr "Name"
 
 msgid "read only"
 msgstr "nur lesen"
+
+msgid "anonymised"
+msgstr "anonymisiert"
 
 msgid "created"
 msgstr "erstellt"

@@ -95,6 +95,10 @@ class AnonymisedDataMixin:
         )
         for member in cls.counted[:3]:
             KlettertreffAttendee.objects.create(member=member, klettertreff=early)
+        # Nobody came.
+        Klettertreff.objects.create(
+            group=cls.internal, location="Fels", date=datetime.date(2026, 5, 1)
+        )
         # Starts at 00:30 local time on 1 July, still 30 June in UTC: the third quarter.
         cls.tour = cls.excursion(at(2026, 7, 1, 0, 30), [cls.j1], cls.counted[:4])
         cls.excursion(at(2026, 3, 1, 9), [], cls.adults[:3])
@@ -198,6 +202,16 @@ class TakeSnapshotsTestCase(AnonymisedDataMixin, TestCase):
         # The excursion at 00:30 local time on 1 July is in the third quarter.
         tour = self.cell(EXCURSIONS, "2026-Q3", self.j1.pk, "2026-Q3")
         self.assertEqual(tour["values"], {"excursions": 1, "participations": 4, "participants": 4})
+        empty = self.cell(KLETTERTREFF, "2026-Q2", self.internal.pk, "2026-Q2")
+        self.assertEqual(
+            empty,
+            {
+                "row": self.internal.pk,
+                "column": "2026-Q2",
+                "suppressed": True,
+                "values": {"sessions": 1, "attendances": None, "attendees": None},
+            },
+        )
         none = self.cell(EXCURSIONS, "2026-Q1", "none", "2026-Q1")
         self.assertEqual(none["values"], {"excursions": 1, "participations": 3, "participants": 3})
 
