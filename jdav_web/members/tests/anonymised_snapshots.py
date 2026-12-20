@@ -1,0 +1,525 @@
+"""The stored anonymised snapshots: when they are taken, what they count, revisions, retention."""
+
+import datetime
+from io import StringIO
+from unittest import mock
+from zoneinfo import ZoneInfo
+
+from django.apps import apps
+from django.core.exceptions import ValidationError
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import override_settings
+from django.test import TestCase
+from django_celery_beat.models import PeriodicTask
+from members import anonymised
+from members.anonymised import Quarter
+from members.models import AnonymisedSnapshot
+from members.models import DIVERSE
+from members.models import FEMALE
+from members.models import Freizeit
+from members.models import GEMEINSCHAFTS_TOUR
+from members.models import Group
+from members.models import Klettertreff
+from members.models import KlettertreffAttendee
+from members.models import MALE
+from members.models import Member
+from members.models import MUSKELKRAFT_ANREISE
+from members.models.anonymised import EVENT_TABLES
+from members.models.anonymised import EXCURSION_PARTICIPANTS
+from members.models.anonymised import EXCURSIONS
+from members.models.anonymised import KLETTERTREFF
+from members.models.anonymised import MEMBER_TABLES
+from members.models.anonymised import MEMBERS_GROUP_AGE
+from members.models.anonymised import MEMBERS_GROUP_GENDER
+from members.schedules import ensure_beat_schedules
+from members.tasks import take_anonymised_snapshots
+
+BERLIN = ZoneInfo("Europe/Berlin")
+CANARY = "Canary"
+
+
+def at(year, month, day, hour=0, minute=0):
+    return datetime.datetime(year, month, day, hour, minute, tzinfo=BERLIN)
+
+
+class AnonymisedDataMixin:
+    """Two groups, members counted and not, Klettertreffs and excursions in 2026."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.j1 = Group.objects.create(name="J1", show_website=True)
+        # Internal: named after a person, never shown.
+        cls.internal = Group.objects.create(name=CANARY + "gruppe")
+        cls.counted = [
+            cls.member("a", datetime.date(2014, 5, 1), MALE, cls.j1),
+            cls.member("b", datetime.date(2014, 5, 1), MALE, cls.j1),
+            cls.member("c", datetime.date(2014, 5, 1), FEMALE, cls.j1),
+            cls.member("d", datetime.date(2014, 5, 1), FEMALE, cls.j1),
+            cls.member("e", datetime.date(2010, 1, 1), FEMALE, cls.j1),
+        ]
+        cls.counted += [
+            cls.member(f"young{i}", datetime.date(2000, 5, 1), DIVERSE, cls.j1) for i in range(3)
+        ]
+        # Not counted at the end of 2026-Q3.
+        cls.member("unconfirmed", datetime.date(2014, 5, 1), MALE, cls.j1, confirmed=False)
+        cls.member("inactive", datetime.date(2014, 5, 1), MALE, cls.j1, active=False)
+        cls.member(
+            "left", datetime.date(2014, 5, 1), MALE, cls.j1, leave_date=datetime.date(2026, 9, 15)
+        )
+        cls.member(
+            "joined", datetime.date(2014, 5, 1), MALE, cls.j1, join_date=datetime.date(2026, 10, 5)
+        )
+        # Counted, as they leave or left only after the quarter's end.
+        cls.counted.append(
+            cls.member(
+                "later",
+                datetime.date(2014, 5, 1),
+                MALE,
+                cls.j1,
+                leave_date=datetime.date(2026, 10, 2),
+            )
+        )
+        cls.adults = [
+            cls.member(f"x{i}", datetime.date(1990, 1, 1), DIVERSE, cls.internal) for i in range(3)
+        ]
+        cls.adults.append(cls.member("nobirth", None, DIVERSE, cls.internal))
+        cls.treff = Klettertreff.objects.create(
+            group=cls.j1, location="Halle", date=datetime.date(2026, 8, 1)
+        )
+        for member in cls.counted[:4]:
+            KlettertreffAttendee.objects.create(member=member, klettertreff=cls.treff)
+        early = Klettertreff.objects.create(
+            group=cls.j1, location="Halle", date=datetime.date(2026, 2, 1)
+        )
+        for member in cls.counted[:3]:
+            KlettertreffAttendee.objects.create(member=member, klettertreff=early)
+        # Starts at 00:30 local time on 1 July, still 30 June in UTC: the third quarter.
+        cls.tour = cls.excursion(at(2026, 7, 1, 0, 30), [cls.j1], cls.counted[:4])
+        cls.excursion(at(2026, 3, 1, 9), [], cls.adults[:3])
+
+    @classmethod
+    def member(cls, name, birth_date, gender, group, **fields):
+        member = Member.objects.create(
+            prename=CANARY + name,
+            lastname=CANARY + "vogel",
+            birth_date=birth_date,
+            email=f"{name}@example.org",
+            gender=gender,
+            **fields,
+        )
+        member.group.add(group)
+        return member
+
+    @classmethod
+    def excursion(cls, date, groups, participants):
+        excursion = Freizeit.objects.create(
+            name=CANARY + "tour",
+            difficulty=1,
+            tour_type=GEMEINSCHAFTS_TOUR,
+            tour_approach=MUSKELKRAFT_ANREISE,
+            date=date,
+            end=date,
+        )
+        excursion.groups.set(groups)
+        for member in participants:
+            excursion.membersonlist.create(member=member)
+        return excursion
+
+    def snapshot(self, table, period, revision=1):
+        return AnonymisedSnapshot.objects.get(table=table, period=period, revision=revision)
+
+    def cell(self, table, period, row, column, revision=1):
+        snapshot = self.snapshot(table, period, revision)
+        found = [c for c in snapshot.cells if c["row"] == row and c["column"] == column]
+        self.assertEqual(len(found), 1, (row, column))
+        return found[0]
+
+
+@override_settings(API_ANONYMISED_ENABLED=True, API_ANONYMISED_MIN_CELL_SIZE=3)
+class TakeSnapshotsTestCase(AnonymisedDataMixin, TestCase):
+    def periods(self, table):
+        return sorted(
+            AnonymisedSnapshot.objects.filter(table=table).values_list("period", flat=True)
+        )
+
+    def test_the_member_tables_at_the_end_of_a_quarter(self):
+        anonymised.take_snapshots(at(2026, 10, 1, 0, 0))
+        self.assertEqual(self.periods(MEMBERS_GROUP_AGE), ["2026-Q3"])
+        self.assertEqual(self.periods(MEMBERS_GROUP_GENDER), ["2026-Q3"])
+        snapshot = self.snapshot(MEMBERS_GROUP_AGE, "2026-Q3")
+        self.assertEqual(snapshot.k, 3)
+        self.assertEqual(snapshot.algorithm, anonymised.ALGORITHM)
+        self.assertEqual(snapshot.taken_at, at(2026, 10, 1))
+        # Neither the unconfirmed, the inactive, who left nor who joined later.
+        total = self.cell(MEMBERS_GROUP_AGE, "2026-Q3", self.j1.pk, "total")
+        self.assertEqual(total["values"], {"members": 9})
+        self.assertEqual(
+            self.cell(MEMBERS_GROUP_AGE, "2026-Q3", self.j1.pk, "12-13")["values"], {"members": 5}
+        )
+        # 1 of 16-17, and the smallest partner to hide it among the zeros.
+        self.assertTrue(self.cell(MEMBERS_GROUP_AGE, "2026-Q3", self.j1.pk, "16-17")["suppressed"])
+        self.assertTrue(self.cell(MEMBERS_GROUP_AGE, "2026-Q3", self.j1.pk, "18-26")["suppressed"])
+        self.assertEqual(
+            self.cell(MEMBERS_GROUP_GENDER, "2026-Q3", self.j1.pk, "male")["values"], {"members": 3}
+        )
+        # The shared total, in both tables.
+        self.assertEqual(self.cell(MEMBERS_GROUP_GENDER, "2026-Q3", self.j1.pk, "total"), total)
+        # One without a birth date hides the three adults' band too; the total stays.
+        internal = [
+            self.cell(MEMBERS_GROUP_AGE, "2026-Q3", self.internal.pk, column)
+            for column in ("unknown", "27+", "total")
+        ]
+        self.assertEqual([c["suppressed"] for c in internal], [True, True, False])
+        self.assertEqual(internal[2]["values"], {"members": 4})
+
+    def test_not_before_the_quarter_ends_nor_more_than_14_days_late(self):
+        anonymised.take_snapshots(at(2026, 9, 30, 23, 59))
+        self.assertEqual(self.periods(MEMBERS_GROUP_AGE), [])
+        anonymised.take_snapshots(at(2026, 10, 15, 0, 0))
+        self.assertEqual(self.periods(MEMBERS_GROUP_AGE), [])
+        anonymised.take_snapshots(at(2026, 10, 14, 23, 59))
+        self.assertEqual(self.periods(MEMBERS_GROUP_AGE), ["2026-Q3"])
+
+    def test_event_quarters_freeze_after_the_freeze_days(self):
+        anonymised.take_snapshots(at(2026, 10, 14, 23, 59))
+        self.assertNotIn("2026-Q3", self.periods(KLETTERTREFF))
+        self.assertIn("2026-Q2", self.periods(KLETTERTREFF))
+        anonymised.take_snapshots(at(2026, 10, 15))
+        self.assertIn("2026-Q3", self.periods(KLETTERTREFF))
+        self.assertIn("2026-Q3", self.periods(EXCURSIONS))
+        self.assertNotIn("2026", self.periods(KLETTERTREFF))
+        self.assertNotIn("2026", self.periods(EXCURSION_PARTICIPANTS))
+        q3 = self.cell(KLETTERTREFF, "2026-Q3", self.j1.pk, "2026-Q3")
+        self.assertEqual(q3["values"], {"sessions": 1, "attendances": 4, "attendees": 4})
+        everyone = self.cell(KLETTERTREFF, "2026-Q3", "all", "2026-Q3")
+        self.assertEqual(everyone["values"]["attendees"], 4)
+        # The excursion at 00:30 local time on 1 July is in the third quarter.
+        tour = self.cell(EXCURSIONS, "2026-Q3", self.j1.pk, "2026-Q3")
+        self.assertEqual(tour["values"], {"excursions": 1, "participations": 4, "participants": 4})
+        none = self.cell(EXCURSIONS, "2026-Q1", "none", "2026-Q1")
+        self.assertEqual(none["values"], {"excursions": 1, "participations": 3, "participants": 3})
+
+    def test_the_year_with_its_fourth_quarter(self):
+        anonymised.take_snapshots(at(2027, 1, 15))
+        self.assertEqual(
+            self.periods(KLETTERTREFF)[-5:], ["2026", "2026-Q1", "2026-Q2", "2026-Q3", "2026-Q4"]
+        )
+        year = self.cell(KLETTERTREFF, "2026", self.j1.pk, "2026")
+        self.assertEqual(year["values"], {"sessions": 2, "attendances": 7, "attendees": 4})
+        grand = self.cell(EXCURSION_PARTICIPANTS, "2026", "total", "total")
+        self.assertEqual(grand["values"], {"participants": 7})
+        self.assertEqual(
+            self.cell(EXCURSION_PARTICIPANTS, "2026", "12-13", "total")["values"],
+            {"participants": 4},
+        )
+        # The member tables of the last quarter come with the run on 1 January only.
+        self.assertEqual(self.periods(MEMBERS_GROUP_AGE), [])
+
+    def test_idempotent(self):
+        first = anonymised.take_snapshots(at(2026, 10, 1))
+        self.assertTrue(first)
+        count = AnonymisedSnapshot.objects.count()
+        self.assertEqual(anonymised.take_snapshots(at(2026, 10, 2)), [])
+        self.assertEqual(AnonymisedSnapshot.objects.count(), count)
+        # Each snapshot once.
+        self.assertEqual(
+            AnonymisedSnapshot.objects.values("table", "period").distinct().count(), count
+        )
+
+    def test_backfills_the_event_years_retention_keeps(self):
+        anonymised.take_snapshots(at(2026, 10, 1))
+        years = set(
+            AnonymisedSnapshot.objects.filter(table=KLETTERTREFF).values_list("year", flat=True)
+        )
+        self.assertEqual(years, set(range(2020, 2027)))
+
+    @override_settings(API_ANONYMISED_ENABLED=False)
+    def test_switched_off_takes_none_but_still_deletes_expired_ones(self):
+        old = self.stored(2019)
+        kept = self.stored(2020)
+        self.assertEqual(anonymised.take_snapshots(at(2026, 10, 1)), [])
+        self.assertFalse(AnonymisedSnapshot.objects.filter(pk=old.pk).exists())
+        self.assertEqual(list(AnonymisedSnapshot.objects.all()), [kept])
+
+    def stored(self, year, table=KLETTERTREFF):
+        return AnonymisedSnapshot.objects.create(
+            table=table,
+            period=f"{year}-Q1",
+            year=year,
+            taken_at=at(year, 4, 15),
+            k=5,
+            algorithm="1",
+            cells=[],
+        )
+
+    def test_retention_deletes_whole_old_years(self):
+        self.stored(2019, MEMBERS_GROUP_AGE)
+        self.stored(2019)
+        anonymised.take_snapshots(at(2026, 10, 1))
+        self.assertFalse(AnonymisedSnapshot.objects.filter(year=2019).exists())
+        with override_settings(API_ANONYMISED_SNAPSHOT_YEARS=0):
+            anonymised.take_snapshots(at(2026, 10, 2))
+        self.assertEqual(
+            set(AnonymisedSnapshot.objects.values_list("year", flat=True)), {2025, 2026}
+        )
+
+    def test_editing_data_afterwards_changes_no_snapshot(self):
+        anonymised.take_snapshots(at(2026, 10, 1))
+        before = {(s.table, s.period): s.cells for s in AnonymisedSnapshot.objects.all()}
+        KlettertreffAttendee.objects.create(member=self.counted[4], klettertreff=self.treff)
+        self.counted[0].birth_date = datetime.date(1980, 1, 1)
+        self.counted[0].save()
+        anonymised.take_snapshots(at(2026, 10, 3))
+        after = {(s.table, s.period): s.cells for s in AnonymisedSnapshot.objects.all()}
+        self.assertEqual(after, before)
+
+    def test_no_snapshot_stores_a_suppressed_value(self):
+        anonymised.take_snapshots(at(2027, 1, 1))
+        suppressed = 0
+        for snapshot in AnonymisedSnapshot.objects.all():
+            for cell in snapshot.cells:
+                if cell["suppressed"]:
+                    suppressed += 1
+                    persons = anonymised.PERSONS[snapshot.table]
+                    self.assertIsNone(cell["values"][persons])
+                    self.assertIsNone(cell["values"].get(anonymised.ADDED.get(snapshot.table)))
+        self.assertGreater(suppressed, 0)
+        self.assertNotIn(CANARY, str([s.cells for s in AnonymisedSnapshot.objects.all()]))
+
+    def test_save_refuses_to_change_a_snapshot(self):
+        snapshot = self.stored(2026)
+        snapshot.cells = [{"row": 1}]
+        with self.assertRaises(ValidationError):
+            snapshot.save()
+        with self.assertRaises(ValidationError):
+            AnonymisedSnapshot(
+                table=KLETTERTREFF,
+                period="2026-Q2",
+                year=2026,
+                revision=2,
+                taken_at=at(2026, 7, 15),
+                k=5,
+                algorithm="1",
+                cells=[],
+            ).save()
+        self.assertEqual(str(snapshot), "klettertreff 2026-Q1 (1)")
+
+    def test_carry_over_goes_on_after_a_skipped_quarter(self):
+        anonymised.take_snapshots(at(2026, 4, 1))
+        self.assertTrue(self.cell(MEMBERS_GROUP_AGE, "2026-Q1", self.j1.pk, "16-17")["suppressed"])
+        # No run in July: no snapshot of the second quarter.
+        for i in range(4):
+            self.member(f"teen{i}", datetime.date(2010, 2, 1), FEMALE, self.j1)
+        anonymised.take_snapshots(at(2026, 10, 1))
+        self.assertFalse(
+            AnonymisedSnapshot.objects.filter(period="2026-Q2", table__in=MEMBER_TABLES).exists()
+        )
+        teens = self.cell(MEMBERS_GROUP_AGE, "2026-Q3", self.j1.pk, "16-17")
+        # Five now, but suppressed in the year's last snapshot before.
+        self.assertTrue(teens["suppressed"])
+
+    def test_a_new_year_starts_afresh(self):
+        anonymised.take_snapshots(at(2026, 10, 1))
+        for i in range(4):
+            self.member(f"teen{i}", datetime.date(2010, 2, 1), FEMALE, self.j1)
+        anonymised.take_snapshots(at(2027, 1, 1))
+        teens = self.cell(MEMBERS_GROUP_AGE, "2026-Q4", self.j1.pk, "16-17")
+        self.assertTrue(teens["suppressed"])
+        anonymised.take_snapshots(at(2027, 4, 1))
+        teens = self.cell(MEMBERS_GROUP_AGE, "2027-Q1", self.j1.pk, "16-17")
+        self.assertEqual(teens["values"], {"members": 5})
+
+    def test_the_task(self):
+        with mock.patch("members.anonymised.timezone.now", return_value=at(2026, 10, 1)):
+            self.assertGreater(take_anonymised_snapshots(), 0)
+            self.assertEqual(take_anonymised_snapshots(), 0)
+
+
+@override_settings(API_ANONYMISED_ENABLED=True)
+class BeatEntryTestCase(TestCase):
+    def ensure(self):
+        ensure_beat_schedules(sender=apps.get_app_config("members"), using="default")
+        return PeriodicTask.objects.get(task="members.tasks.take_anonymised_snapshots")
+
+    def test_daily_at_midnight_by_default(self):
+        entry = self.ensure()
+        self.assertTrue(entry.enabled)
+        self.assertEqual((entry.crontab.hour, entry.crontab.minute), ("0", "0"))
+        self.assertEqual(entry.name, "members: take anonymised snapshots")
+
+    @override_settings(ANONYMISED_SNAPSHOTS_TIME="03:15")
+    def test_follows_the_setting(self):
+        entry = self.ensure()
+        self.assertEqual((entry.crontab.hour, entry.crontab.minute), ("3", "15"))
+
+    @override_settings(ANONYMISED_SNAPSHOTS_TIME="")
+    def test_switched_off(self):
+        self.assertFalse(self.ensure().enabled)
+
+
+@override_settings(API_ANONYMISED_ENABLED=True, API_ANONYMISED_MIN_CELL_SIZE=3)
+class RevisionTestCase(AnonymisedDataMixin, TestCase):
+    def test_revising_a_member_quarter_writes_both_tables(self):
+        anonymised.take_snapshots(at(2026, 10, 1))
+        self.member("late", datetime.date(2014, 1, 1), FEMALE, self.j1)
+        taken = anonymised.revise_members("2026-Q3", "Import kam zu spät", at(2026, 10, 10))
+        self.assertEqual(
+            sorted((s.table, s.period, s.revision) for s in taken),
+            [
+                (MEMBERS_GROUP_AGE, "2026-Q3", 2),
+                (MEMBERS_GROUP_GENDER, "2026-Q3", 2),
+            ],
+        )
+        self.assertEqual({s.reason for s in taken}, {"Import kam zu spät"})
+        # The first revision stays as it was.
+        self.assertEqual(
+            self.cell(MEMBERS_GROUP_AGE, "2026-Q3", self.j1.pk, "12-13")["values"], {"members": 5}
+        )
+        # 6 instead of 5: a change by 1 to k - 1 is suppressed.
+        self.assertTrue(
+            self.cell(MEMBERS_GROUP_AGE, "2026-Q3", self.j1.pk, "12-13", revision=2)["suppressed"]
+        )
+        for group in (self.j1.pk, self.internal.pk):
+            self.assertEqual(
+                self.cell(MEMBERS_GROUP_AGE, "2026-Q3", group, "total", revision=2),
+                self.cell(MEMBERS_GROUP_GENDER, "2026-Q3", group, "total", revision=2),
+            )
+
+    def test_a_member_quarter_cannot_be_revised_more_than_14_days_after_it(self):
+        anonymised.take_snapshots(at(2026, 10, 1))
+        with self.assertRaises(anonymised.SnapshotError):
+            anonymised.revise_members("2026-Q3", "zu spät", at(2026, 10, 15))
+        with self.assertRaises(anonymised.SnapshotError):
+            anonymised.revise_members("2026-Q2", "zu spät", at(2026, 10, 2))
+
+    def test_nothing_to_revise(self):
+        with self.assertRaises(anonymised.SnapshotError):
+            anonymised.revise_members("2026-Q3", "Grund", at(2026, 10, 2))
+        with self.assertRaises(anonymised.SnapshotError):
+            anonymised.revise_events("2026", "Grund", at(2026, 10, 2))
+        with self.assertRaises(anonymised.SnapshotError):
+            anonymised.revise_events("2027", "Grund", at(2026, 10, 2))
+
+    def test_bad_input(self):
+        for call in (
+            lambda: anonymised.revise_members("2026-Q3", " ", at(2026, 10, 2)),
+            lambda: anonymised.revise_members("2026-3", "Grund", at(2026, 10, 2)),
+            lambda: anonymised.revise_events("zwanzig", "Grund", at(2026, 10, 2)),
+        ):
+            with self.assertRaises(anonymised.SnapshotError):
+                call()
+
+    @override_settings(API_ANONYMISED_ENABLED=False)
+    def test_not_while_switched_off(self):
+        with self.assertRaises(anonymised.SnapshotError):
+            anonymised.revise_events("2026", "Grund", at(2026, 10, 2))
+
+    def assertEveryLinePasses(self, year, revision):
+        groups = set(Group.objects.values_list("pk", flat=True))
+        cells = {}
+        for quarter in anonymised.year_quarters(year):
+            cells |= anonymised.event_cells(
+                quarter.label, quarter.start, quarter.next_start, groups
+            )
+        cells |= anonymised.event_cells(
+            str(year), datetime.date(year, 1, 1), datetime.date(year + 1, 1, 1), groups
+        )
+        cells |= anonymised.participant_cells(year)
+        stored = anonymised.stored_cells(
+            anonymised.snapshots_of(EVENT_TABLES, year=year, revision=revision)
+        )
+        self.assertEqual(set(stored), set(cells))
+        suppressed = {key for key, (hidden, _value) in stored.items() if hidden}
+        for line in anonymised.lines(cells):
+            self.assertTrue(anonymised.passes(line, cells, suppressed, 3), line)
+
+    def test_revising_an_event_year_writes_the_whole_problem(self):
+        anonymised.take_snapshots(at(2027, 1, 15))
+        KlettertreffAttendee.objects.create(member=self.counted[4], klettertreff=self.treff)
+        taken = anonymised.revise_events("2026", "Teilnehmende nachgetragen", at(2027, 2, 1))
+        self.assertEqual(
+            sorted((s.table, s.period) for s in taken),
+            sorted(
+                [
+                    (t, p)
+                    for t in (KLETTERTREFF, EXCURSIONS)
+                    for p in ["2026", "2026-Q1", "2026-Q2", "2026-Q3", "2026-Q4"]
+                ]
+                + [(EXCURSION_PARTICIPANTS, "2026")]
+            ),
+        )
+        self.assertEqual({s.revision for s in taken}, {2})
+        self.assertEveryLinePasses(2026, 2)
+        # 5 instead of 4 attendees: suppressed, a change by 1.
+        self.assertTrue(
+            self.cell(KLETTERTREFF, "2026-Q3", self.j1.pk, "2026-Q3", revision=2)["suppressed"]
+        )
+        self.assertFalse(self.cell(KLETTERTREFF, "2026-Q3", self.j1.pk, "2026-Q3")["suppressed"])
+
+    def test_quarters_frozen_after_a_revision_join_it(self):
+        anonymised.take_snapshots(at(2026, 10, 1))
+        anonymised.revise_events("2026", "Korrektur", at(2026, 10, 2))
+        anonymised.take_snapshots(at(2026, 10, 15))
+        q3 = self.snapshot(KLETTERTREFF, "2026-Q3", revision=2)
+        self.assertEqual(q3.reason, "Korrektur")
+        self.assertFalse(
+            AnonymisedSnapshot.objects.filter(
+                period="2026-Q3", revision=1, table__in=EVENT_TABLES
+            ).exists()
+        )
+        anonymised.take_snapshots(at(2027, 1, 15))
+        self.assertEveryLinePasses(2026, 2)
+        self.assertEqual(
+            sorted(
+                AnonymisedSnapshot.objects.filter(
+                    year=2026, revision=1, table=KLETTERTREFF
+                ).values_list("period", flat=True)
+            ),
+            ["2026-Q1", "2026-Q2"],
+        )
+
+
+@override_settings(API_ANONYMISED_ENABLED=True, API_ANONYMISED_MIN_CELL_SIZE=3)
+class SnapshotCommandTestCase(AnonymisedDataMixin, TestCase):
+    def run_command(self, *args):
+        out = StringIO()
+        call_command("anonymised_snapshots", *args, stdout=out)
+        return out.getvalue()
+
+    def test_takes_what_is_due(self):
+        with mock.patch("members.anonymised.timezone.now", return_value=at(2026, 10, 1)):
+            self.assertIn("Took members-group-age 2026-Q3, revision 1.", self.run_command())
+            self.assertEqual(self.run_command(), "No snapshot was due.\n")
+            out = self.run_command("--revise", "members", "2026-Q3", "--reason", "Import")
+            self.assertIn("Took members-group-gender 2026-Q3, revision 2.", out)
+            out = self.run_command("--revise", "events", "2026", "--reason", "Import")
+            self.assertIn("Took klettertreff 2026-Q2, revision 2.", out)
+
+    def test_refusals(self):
+        with self.assertRaisesMessage(CommandError, "Revise 'members' or 'events'."):
+            self.run_command("--revise", "tables", "2026", "--reason", "x")
+        with self.assertRaises(CommandError):
+            self.run_command("--revise", "members", "2026-Q3")
+
+    def test_delete_all(self):
+        anonymised.take_snapshots(at(2026, 10, 1))
+        count = AnonymisedSnapshot.objects.count()
+        self.assertEqual(self.run_command("--delete-all"), f"Deleted {count} snapshots.\n")
+        self.assertFalse(AnonymisedSnapshot.objects.exists())
+
+
+class QuarterTestCase(TestCase):
+    def test_quarters(self):
+        quarter = Quarter.parse("2026-Q4")
+        self.assertEqual(quarter.last_day, datetime.date(2026, 12, 31))
+        self.assertEqual(quarter.previous, Quarter(2026, 3))
+        self.assertEqual(Quarter(2026, 1).previous, Quarter(2025, 4))
+        self.assertEqual(quarter.ends, at(2027, 1, 1))
+        self.assertIsNone(Quarter.parse("2026-Q5"))
+        self.assertIsNone(Quarter.parse(None))
+        self.assertEqual(
+            anonymised.measures(KLETTERTREFF), ["sessions", "attendances", "attendees"]
+        )
+        self.assertEqual(anonymised.measures(MEMBERS_GROUP_AGE), ["members"])

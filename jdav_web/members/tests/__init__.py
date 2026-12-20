@@ -38,3 +38,4 @@ from .schedules import *
 from .api_startpage import *
 from .migrations import *
 from .anonymised_suppression import *
+from .anonymised_snapshots import *
