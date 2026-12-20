@@ -93,7 +93,8 @@ export function useInlineDraft<T>({
   serverRows: { id: number; data: T }[];
   editing: boolean;
   create: (data: T) => Promise<unknown>;
-  update: (id: number, data: T) => Promise<unknown>;
+  /** Left out by inlines whose rows are not editable in place (they never call `setRow`). */
+  update?: (id: number, data: T) => Promise<unknown>;
   remove: (id: number) => Promise<unknown>;
   /** Whether an edited existing row differs from its server value (skip clean rows). */
   dirty?: (current: T, original: T) => boolean;
@@ -178,7 +179,7 @@ export function useInlineDraft<T>({
       const id = Number(idStr);
       if (deleted.has(id)) continue;
       const orig = originalById.get(id);
-      if (orig === undefined || dirty(data, orig)) await update(id, data);
+      if (orig === undefined || dirty(data, orig)) await update!(id, data);
     }
     for (const n of pendingNew) {
       await create(n.data);

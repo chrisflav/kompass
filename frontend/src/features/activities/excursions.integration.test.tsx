@@ -1526,6 +1526,39 @@ describe("activities — Ausfahrt LJP-Antrag", () => {
     expect(screen.getByText(/Überschneidung im Zeitplan/)).toBeInTheDocument();
   });
 
+  it("moves an entry whose start is cleared to the end, out of the overlap check", async () => {
+    detailReturns({}, {
+      ...LJP,
+      interventions: [
+        { id: 7, date_start: "2026-02-14T09:00:00Z", duration: 2, activity: "Materialkunde" },
+        { id: 8, date_start: "2026-02-14T10:00:00Z", duration: 1, activity: "Knoten" },
+      ],
+    });
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "LJP-Antrag" }));
+    await screen.findByDisplayValue("Materialkunde");
+    expect(screen.getByText(/Überschneidung im Zeitplan/)).toBeInTheDocument();
+
+    const first = screen.getByDisplayValue("Materialkunde").closest("tr") as HTMLElement;
+    await user.clear(first.querySelector('input[type="datetime-local"]') as HTMLInputElement);
+
+    // Without a start it can neither be placed nor overlap: it waits at the end.
+    const rows = screen.getAllByRole("row");
+    expect(within(rows[rows.length - 1]).getByDisplayValue("Materialkunde")).toBeInTheDocument();
+    expect(screen.queryByText(/Überschneidung im Zeitplan/)).not.toBeInTheDocument();
+
+    // The large activity editor's "Abbrechen" discards like its ×.
+    await user.click(
+      within(rows[1]).getByRole("button", { name: "Aktion / Methode im großen Fenster bearbeiten" }),
+    );
+    const dialog = within(await screen.findByRole("dialog", { name: "Aktion / Methode" }));
+    await user.type(dialog.getByLabelText("Aktion / Methode"), " und mehr");
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue("Knoten")).toBeInTheDocument();
+  });
+
   it("starts a new entry where the last one ended", async () => {
     detailReturns({}, {
       ...LJP,

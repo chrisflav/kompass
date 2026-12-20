@@ -582,7 +582,6 @@ function PostImagesInline({
     serverRows,
     editing,
     create: (d) => (d.file ? createM.mutateAsync(d.file) : Promise.resolve()),
-    update: () => Promise.resolve(),
     remove: (id) => removeM.mutateAsync(id),
     registerFlush,
   });

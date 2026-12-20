@@ -2095,9 +2095,6 @@ function DocumentsInline({
     // A pending row always carries a file: it is only ever staged below once one
     // has been chosen (the "Hinzufügen" button stays disabled until then).
     create: (d) => createM.mutateAsync(d.file as File),
-    /* v8 ignore next -- unreachable: this inline never calls setRow, so
-     * useInlineDraft's flush never has an edited row to pass to `update`. */
-    update: () => Promise.resolve(),
     remove: (id) => delM.mutateAsync(id),
     registerFlush,
   });
