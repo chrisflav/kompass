@@ -544,6 +544,9 @@ read its upgrade notes in <code class="docutils literal notranslate"><span class
 </span><span id="line-2"><span class="go">docker compose up -d</span>
 </span></code></pre></div>
 </div>
+<p>The MariaDB, memcached and Redis images are pinned by version tag and digest, so
+<code class="docutils literal notranslate"><span class="pre">docker</span> <span class="pre">compose</span> <span class="pre">pull</span></code> keeps them as they are. Take their <code class="docutils literal notranslate"><span class="pre">image:</span></code> lines over from the
+compose file of the release you upgrade to: that is how their security updates arrive.</p>
 </li>
 <li><p>Setup mail configuration: The Kompass application needs a working mailserver for forwarding incoming
 mails on personal mail accounts and on configured forward mail addresses. You can either setup
