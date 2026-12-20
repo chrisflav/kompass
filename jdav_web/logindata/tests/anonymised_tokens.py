@@ -141,8 +141,13 @@ class AnonymisedRefusalTestCase(AnonymisedTokenTestCase):
             request = factory.generic(method, CATALOGUE)
             self.assertEqual(user_for_token(token, request, allow_anonymised=True), self.owner)
             self.assertEqual(request.personal_token.name, "Agent")
-        # /api/anonymised/ has no route for any other method.
-        self.assertEqual(self.call("POST", CATALOGUE, token).status_code, 405)
+        # /api/anonymised/ has only GET routes: Ninja refuses any other
+        # method with 405, before it looks at the token.
+        for method in ("POST", "HEAD", "OPTIONS"):
+            with self.subTest(method=method):
+                r = self.call(method, CATALOGUE, token)
+                self.assertEqual(r.status_code, 405)
+                self.assertEqual(r.content, b"")
 
     def test_an_ordinary_token_still_works_elsewhere(self):
         r = self.client.get("/api/members/me", **bearer(self.personal(anonymised=False)))
