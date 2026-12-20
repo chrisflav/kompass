@@ -217,7 +217,8 @@ class ApprovalLockTestCase(TwoSignaturesTestCase):
             statement.approve(self.first)
             statement.reject()
             statement.unconfirm()
-        self.assertEqual(lock.call_count, 3)
+            statement.override_approval("Vorstand", self.first, "Eilt")
+        self.assertEqual(lock.call_count, 4)
         self.assertTrue(all(call.args[0].model is Statement for call in lock.call_args_list))
 
     def test_a_signature_after_a_reject_is_refused(self):
@@ -252,6 +253,50 @@ class ApprovalLockTestCase(TwoSignaturesTestCase):
 
         self.assertEqual([a.member for a in self.fresh().approval_set.all()], [self.second])
 
+    def test_an_override_after_a_reject_is_refused(self):
+        overriding, rejecting = self.fresh(), self.fresh()
+        self.assertTrue(rejecting.reject())
+
+        self.assertEqual(
+            overriding.apply_override("Vorstand", self.first, "Eilt"),
+            ("Only submitted, unconfirmed statements can be approved.", False),
+        )
+
+        self.assertFalse(overriding.submitted)
+        self.assertFalse(
+            ApprovalConstraint.all_objects.filter(
+                statement=self.statement, overridden_at__isnull=False
+            ).exists()
+        )
+
+    def test_a_stale_override_does_not_pay_out_a_statement_without_bills(self):
+        # Nothing for the reset to uncover, so only the stage stands between
+        # an instance read before the reject and the payout.
+        empty = Statement.objects.create(short_description="Leer")
+        empty.submit(submitter=self.payee)
+        overriding = Statement.objects.get(pk=empty.pk)
+        self.assertTrue(Statement.objects.get(pk=empty.pk).reject())
+
+        self.assertFalse(overriding.override_approval("Kasse", self.first, "Eilt"))
+
+        empty.refresh_from_db()
+        self.assertEqual(empty.status, Statement.UNSUBMITTED)
+        self.assertFalse(
+            ApprovalConstraint.all_objects.filter(
+                statement=empty, overridden_at__isnull=False
+            ).exists()
+        )
+
+    def test_an_override_after_the_payout_is_refused(self):
+        overriding = self.fresh()
+        self.post("approve", self.first_user)
+        self.post("approve", self.second_user)
+
+        self.assertFalse(overriding.override_approval("Vorstand", self.first, "Eilt"))
+
+        self.assertTrue(overriding.confirmed)
+        self.assertFalse(self.fresh().approval_constraint_set.filter(overridden_at__isnull=False))
+
     def test_the_endpoints_refuse_what_changed_under_the_guard(self):
         def paid_out(statement):
             statement.status = Statement.CONFIRMED
@@ -260,6 +305,14 @@ class ApprovalLockTestCase(TwoSignaturesTestCase):
             r = self.post("reject", self.first_user)
         self.assertEqual(r.status_code, 422, r.content)
         self.assertTrue(self.fresh().submitted)
+
+        def rejected(statement):
+            statement.status = Statement.UNSUBMITTED
+
+        with mock.patch.object(Statement, "_lock", rejected):
+            r = self.post("override-approval", self.first_user, name="Vorstand", reason="Eilt")
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertFalse(self.fresh().approval_constraint_set.filter(overridden_at__isnull=False))
 
         self.post("approve", self.first_user)
         self.post("approve", self.second_user)

@@ -423,17 +423,24 @@ class Statement(CommonModel):
     def _lock(self):
         """Lock the statement's row until the transaction ends, and re-read its stage.
 
-        :meth:`reject`, :meth:`unconfirm` and :meth:`approve` check the stage
-        and then write on it. Under the lock they run one after the other: a
-        signature can no longer go in between a reset withdrawing the
-        signatures and the reset changing the stage, where it would have
-        counted on the next submission, and a reset can no longer take back a
-        statement that was paid out since the request read it. Must be called
+        :meth:`reject`, :meth:`unconfirm`, :meth:`approve` and
+        :meth:`apply_override` check the stage and then write on it. Under the
+        lock they run one after the other: a signature or an override can no
+        longer go in between a reset withdrawing the signatures and the reset
+        changing the stage, where it would have counted on the next
+        submission, and a reset can no longer take back a statement that was
+        paid out since the request read it. Must be called
         inside ``transaction.atomic()``.
+
+        What the instance worked out from its old stage — the approval states
+        and the resolved rules — is dropped with it, so that the checks under
+        the lock read the statement as it is now.
         """
         self.refresh_from_db(
             from_queryset=Statement._base_manager.select_for_update(), fields=["status"]
         )
+        self.__dict__.pop("_live_states", None)
+        self.__dict__.pop("_frozen_result", None)
 
     def _start_approval_afresh(self, why):
         """Forget the signatures and the approval steps' decisions.
@@ -945,19 +952,36 @@ class Statement(CommonModel):
         The refusals themselves live in :meth:`override_refusal`, because the
         API endpoint has to report *which* one it was and a second hand-kept
         copy of this list is what let the new refusal answer 200 there.
-        Returns whether the statement ended up confirmed.
+        Returns whether the statement ended up confirmed; :meth:`apply_override`
+        says which refusal it was, if any.
         """
-        if self.override_refusal(name, member) is not None:
-            return False
-        row = self.approval_constraint_set.filter(name=name).first()
-        row.overridden_by = member
-        row.overridden_at = timezone.now()
-        row.override_reason = reason
-        row.save(update_fields=["overridden_by", "overridden_at", "override_reason"])
-        self.__dict__.pop("_live_states", None)
-        if not self.fully_approved:
-            return False
-        return self._pay_out(member)
+        return self.apply_override(name, member, reason)[1]
+
+    def apply_override(self, name, member, reason):
+        """Record an override, and say why it was refused or whether it paid out.
+
+        Returns ``(refusal, confirmed)``, ``refusal`` being the words of
+        :meth:`override_refusal` or ``None``. As in :meth:`approve`, the
+        refusals are asked and the override written under the statement's
+        lock (:meth:`_lock`): an instance read before a :meth:`reject` or
+        :meth:`unconfirm` committed can neither write a waiver onto the
+        statement that was just reset nor pay it out, also when the statement
+        has no bills whose cover the reset would have taken back.
+        """
+        with transaction.atomic():
+            self._lock()
+            refusal = self.override_refusal(name, member)
+            if refusal is not None:
+                return refusal, False
+            row = self.approval_constraint_set.filter(name=name).first()
+            row.overridden_by = member
+            row.overridden_at = timezone.now()
+            row.override_reason = reason
+            row.save(update_fields=["overridden_by", "overridden_at", "override_reason"])
+            self.__dict__.pop("_live_states", None)
+            if not self.fully_approved:
+                return None, False
+            return None, self._pay_out(member)
 
     def override_refusal(self, name, member):
         """Why ``member`` may not waive the step ``name``, in words, or ``None``.
