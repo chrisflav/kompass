@@ -155,3 +155,15 @@ def clear_excursion_registration_keys():
         .exclude(key="")
         .update(key="")
     )
+
+
+@shared_task
+def take_anonymised_snapshots():
+    """Take the anonymised snapshots that are due and delete expired ones (see ``members.anonymised``).
+
+    Whether the feature is on is checked inside: while it is off, only expired
+    snapshots are deleted.
+    """
+    from .anonymised import take_snapshots
+
+    return len(take_snapshots())
