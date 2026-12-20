@@ -1613,9 +1613,9 @@ Each of these can be changed in the container's environment, without editing the
    intervention lists): every beat takes a lock in Redis before it sends anything and renews
    it every few seconds. The other one stands by and logs ``Another Celery beat runs (…),
    this one stands by``, naming the container and process that holds the lock. When the
-   holder stops, the other takes over within ten seconds; when it dies without releasing the
-   lock, within about a minute, once the lock has expired. The memory of the second beat is
-   then still spent, so set the variable where the beat container sees it as well.
+   holder stops, the other takes over within about a minute, once the lock is released or has
+   expired. The memory of the second beat is still spent, so set the variable where the beat
+   container sees it as well.
 ``LD_PRELOAD``
    Empty switches jemalloc off and Python back to glibc's allocator.
 
