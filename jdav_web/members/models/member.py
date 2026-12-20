@@ -28,7 +28,6 @@ from mailer.mailutils import send as send_mail
 from members.rules import may_change
 from members.rules import may_delete
 from members.rules import may_view
-from schwifty import IBAN
 from utils import normalize_name
 from utils import RestrictedFileField
 
@@ -255,6 +254,10 @@ class Member(Person):
 
     @property
     def iban_valid(self):
+        # Imported here: `schwifty` loads its bank registry on import (~30 MB),
+        # which every process importing the models would hold otherwise.
+        from schwifty import IBAN
+
         return IBAN(self.iban, allow_invalid=True).is_valid
 
     @property

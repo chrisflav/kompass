@@ -7,7 +7,6 @@ the API owns the generator directly and the column layout has a single home.
 
 import os
 
-import xlsxwriter
 from contrib.media import discard_on_error
 from contrib.media import media_path
 from contrib.media import new_render_dir
@@ -17,6 +16,9 @@ from contrib.spreadsheet import XLSXWRITER_OPTIONS
 
 def generate_termin_overview(queryset):
     """Write ``queryset`` into the programme workbook and serve it."""
+    # Imported here, see members/excel.py.
+    import xlsxwriter
+
     filename = os.path.join(new_render_dir(), "termine.xlsx")
     with discard_on_error(filename):
         workbook = xlsxwriter.Workbook(media_path(filename), XLSXWRITER_OPTIONS)

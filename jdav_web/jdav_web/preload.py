@@ -16,15 +16,24 @@ The Celery worker forks its pool the same way and calls this first as well
 """
 
 import gc
+import importlib
 
 from django.conf import settings
 from django.urls import get_resolver
 from django.utils import translation
 
+#: Libraries imported only where they are used, which the workers load here.
+LAZY_IMPORTS = ("openpyxl", "pypdf", "schwifty", "xlsxwriter")
+
 
 def preload():
     # The URLconf, and with it every view, router and schema of the API.
     get_resolver().url_patterns
+    # What the models only import where it is used, so that Celery beat and
+    # the LMTP router do without it (see members/pdf.py, members/excel.py and
+    # Member.iban_valid).
+    for module in LAZY_IMPORTS:
+        importlib.import_module(module)
     # The catalogues of the site language, which every request activates.
     with translation.override(settings.LANGUAGE_CODE):
         pass

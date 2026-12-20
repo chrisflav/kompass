@@ -23,7 +23,6 @@ from members.models import OEFFENTLICHE_ANREISE
 from members.pdf import render_tex_with_attachments
 from members.rules import is_leader
 from members.rules import statement_not_submitted
-from schwifty import IBAN
 from utils import cvt_to_decimal
 from utils import RestrictedFileField
 
@@ -1607,6 +1606,9 @@ class Transaction(models.Model):
     def code(self):
         if self.amount == 0:
             return ""
+
+        # See Member.iban_valid.
+        from schwifty import IBAN
 
         iban = IBAN(self.member.iban, allow_invalid=True)
         if not iban.is_valid:
