@@ -100,10 +100,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # jemalloc in place of glibc's malloc. Python keeps its small objects in its own
 # pools, but everything larger (query results, response bodies, the strings of a
 # rendered document) comes from malloc, and glibc's holds on to what a request
-# used long after it is freed. jemalloc hands it back to the system within
-# seconds: a web worker settles ~15 % lower under load and keeps falling once
-# the load is over, at the same speed. A deployment can switch it off with an
-# empty LD_PRELOAD in the container's environment.
+# used long after it is freed. jemalloc hands it back to the system sooner:
+# the frontend's uwsgi pool settles ~100 MB (12 %) lower under load, at the
+# same speed. A deployment can switch it off with an empty LD_PRELOAD in the
+# container's environment.
 ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so.2
 
 # Into TEXMFLOCAL, then indexed, and the `hfbright` font map enabled. The
