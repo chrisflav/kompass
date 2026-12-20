@@ -13,9 +13,7 @@ cd /app/jdav_web
 #   CELERY_MAX_TASKS_PER_CHILD  tasks a child runs before it is replaced
 #   CELERY_MAX_MEMORY_PER_CHILD resident memory (in KiB) past which a child is
 #                               replaced once its current task is done
-#   CELERY_PREFETCH_MULTIPLIER  tasks each child reserves ahead
 exec celery -A jdav_web worker -l info \
     --concurrency "${CELERY_CONCURRENCY:-2}" \
     --max-tasks-per-child "${CELERY_MAX_TASKS_PER_CHILD:-200}" \
-    --max-memory-per-child "${CELERY_MAX_MEMORY_PER_CHILD:-300000}" \
-    --prefetch-multiplier "${CELERY_PREFETCH_MULTIPLIER:-1}"
+    --max-memory-per-child "${CELERY_MAX_MEMORY_PER_CHILD:-300000}"

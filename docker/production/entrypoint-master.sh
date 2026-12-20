@@ -68,5 +68,4 @@ fi
 python jdav_web/manage.py ensure_frontend_oauth_app "${oauth_args[@]}" \
     || echo 'Registering the frontend OAuth2 application failed' >&2
 
-# exec: uwsgi is PID 1 then, and gets docker stop's SIGTERM (die-on-term).
-exec uwsgi --ini docker/production/kompass.uwsgi.ini
+exec docker/production/uwsgi.sh docker/production/kompass.uwsgi.ini
