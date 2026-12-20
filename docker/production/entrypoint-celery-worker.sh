@@ -14,13 +14,23 @@ cd /app/jdav_web
 #   CELERY_MAX_TASKS_PER_CHILD  tasks a child runs before it is replaced
 #   CELERY_MAX_MEMORY_PER_CHILD resident memory (in KiB) past which a child is
 #                               replaced once its current task is done
+#   CELERY_BEAT_EMBEDDED        `true` runs beat in this container, as a process
+#                               forked from the worker: ~15 MB instead of the
+#                               ~160 MB of the celery_beat container, which
+#                               then stands idle (entrypoint-celery-beat.sh).
+#                               For a single worker only: each would run one.
 #
 # A mail chunk waiting for the rate limit stays reserved, and while the worker
 # has reserved as many tasks as it may, every task behind them waits: after a
 # message to a few hundred members, the next one (or a notification) would be
 # queued for minutes. 2 x 16 reserves enough to get past those as the old
 # default of one child per CPU did; memory-wise a reserved task is nothing.
-exec celery -A jdav_web worker -l info \
+beat=()
+if [ "${CELERY_BEAT_EMBEDDED:-false}" = "true" ]; then
+    beat=(--beat --scheduler django_celery_beat.schedulers:DatabaseScheduler)
+fi
+
+exec celery -A jdav_web worker -l info "${beat[@]}" \
     --concurrency "${CELERY_CONCURRENCY:-2}" \
     --prefetch-multiplier "${CELERY_PREFETCH_MULTIPLIER:-16}" \
     --max-tasks-per-child "${CELERY_MAX_TASKS_PER_CHILD:-200}" \
