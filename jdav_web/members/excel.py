@@ -1,8 +1,6 @@
 import os
 from datetime import datetime
 
-import openpyxl
-import xlsxwriter
 from contrib.media import discard_on_error
 from contrib.media import find_template
 from contrib.media import media_path
@@ -14,6 +12,10 @@ from utils import normalize_filename
 
 from .models import LJPProposal
 from .models import WEEKDAYS
+
+# `openpyxl` and `xlsxwriter` are imported where they are used, like `pypdf` in
+# members/pdf.py: the LMTP router loads the URLconf, and with it this module,
+# but never writes a spreadsheet.
 
 
 def generate_group_overview(all_groups, limit_to_public=True):
@@ -28,6 +30,8 @@ def generate_group_overview(all_groups, limit_to_public=True):
     Returns the media-relative name of the file, in a render directory of its own: serve it with
     ``serve_and_discard``.
     """
+    import xlsxwriter
+
     today = f"{datetime.today():%d.%m.%Y}"
     filename = os.path.join(
         new_render_dir(), f"gruppenuebersicht_jdav_{settings.SEKTION}_{today}.xlsx"
@@ -117,6 +121,8 @@ def generate_ljp_vbk(excursion):
     Generate the VBK forms for LJP given an excursion. Returns the filename to the filled excel file,
     in a render directory of its own: serve it with ``serve_and_discard``.
     """
+    import openpyxl
+
     if not hasattr(excursion, "ljpproposal"):
         raise ValueError("Excursion has no LJP proposal.")
     template_path = VBK_TEMPLATES[excursion.ljpproposal.category]

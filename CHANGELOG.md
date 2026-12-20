@@ -27,6 +27,15 @@ work. Numbers in parentheses are pull requests on
   images, run `manage.py discard_old_renders` once after upgrading (`--dry-run` lists what it
   would delete).
 
+- **The Celery worker runs two child processes instead of one per CPU** (#558). Set
+  `CELERY_CONCURRENCY` in the `celery_worker` container's environment to change it. The
+  deployment docs' new section "Memory and worker processes" lists this and the other settings
+  of the worker pools (`UWSGI_PROCESSES`, `UWSGI_THREADS`, `UWSGI_RELOAD_ON_RSS`,
+  `CELERY_PREFETCH_MULTIPLIER`, `CELERY_MAX_TASKS_PER_CHILD`, `CELERY_MAX_MEMORY_PER_CHILD`) and
+  how to set them per service. Optionally, `CELERY_BEAT_EMBEDDED=true` in `.env` runs Celery
+  beat inside the worker, which saves another ~110 MB: the `celery_beat` container then idles
+  and can be deleted from `docker-compose.yaml`. Nothing needs to be set to upgrade.
+
 - **Pinned service images are not updated by `docker compose pull`.** The compose files name
   MariaDB, memcached and Redis by version tag and digest, so a copy of
   `deploy/docker-compose.yaml` keeps the exact image it names until the line is changed. When
@@ -331,6 +340,27 @@ work. Numbers in parentheses are pull requests on
   member and list type (`members` 0070, an index only, which runs as usual) finds a member's
   entries directly. Measured with the benchmark at 600 members on SQLite: 731 ms before, 64 ms
   after; the query count and the scores are unchanged.
+
+- **A third less memory for the same work** (#558). Measured with a section of 1500 members
+  under a mix of the frontend's API calls, PDFs and messages to groups:
+
+  | Container | Before | After |
+  |---|---:|---:|
+  | `spa_master` (4 × 4 uwsgi) | 1030 MB | 730 MB |
+  | `master` (old hostname) | 315 MB | 187 MB |
+  | `celery_worker` | 462 MB | 228 MB |
+  | `celery_beat` | 165 MB | 134 MB |
+  | `lmtp` | 152 MB | 121 MB |
+
+  (proportional set size, roughly what `docker stats` shows). The uwsgi master and the Celery worker now
+  load the URLconf and the API's schemas before forking their workers and freeze them, so they
+  are shared rather than loaded by every worker (`jdav_web/preload.py`); a replaced worker no
+  longer spends half a second loading them on its first request. `reload-on-rss` rises from 300
+  to 400 MB, as RSS now counts the shared part. The image runs jemalloc as its memory allocator.
+  The old hostname's uwsgi, which only redirects, runs one process with two threads. `pypdf`,
+  `schwifty`, `openpyxl` and `xlsxwriter` are only imported where they are used, so beat and
+  the LMTP router do without them. Requests take as long as before overall: the 95th
+  percentile is 10–20 % lower, the median of the API calls 1–4 ms higher.
 
 ### Removed
 

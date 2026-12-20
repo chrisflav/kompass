@@ -21,10 +21,12 @@ from django.db.models import prefetch_related_objects
 from django.template import engines
 from django.utils.translation import gettext_lazy as _
 from PIL import Image
-from pypdf import PageObject
-from pypdf import PdfReader
-from pypdf import PdfWriter
 from utils import normalize_filename
+
+# `pypdf` (~20 MB) is imported by the functions that use it: the models import
+# this module, so at the top it would be loaded by every process, Celery beat
+# and the LMTP router included, which never handle a PDF. The web and Celery
+# workers load it before they fork (jdav_web/preload.py).
 
 logger = logging.getLogger(__name__)
 
@@ -229,6 +231,9 @@ def render_docx(name, template_path, context, date=None, save_only=False):
 
 
 def render_tex_with_attachments(name, template_path, context, attachments, save_only=False):
+    from pypdf import PdfReader
+    from pypdf import PdfWriter
+
     rendered_pdf = render_tex(name, template_path, context, save_only=True)
 
     with discard_on_error(rendered_pdf):
@@ -283,6 +288,8 @@ ATTACHMENT_IMAGE_FORMATS = [IMAGE_FORMATS[content_type][0] for content_type in [
 
 
 def pdf_add_attachments(pdf_writer, attachments):
+    from pypdf import PdfReader
+
     for fp in attachments:
         try:
             if fp.endswith(".pdf"):
@@ -303,6 +310,8 @@ def pdf_add_attachments(pdf_writer, attachments):
 
 
 def scale_pdf_page_to_a4(page):
+    from pypdf import PageObject
+
     A4_WIDTH, A4_HEIGHT = 595, 842
 
     page_width = page.mediabox.width
@@ -321,6 +330,8 @@ def scale_pdf_page_to_a4(page):
 
 
 def scale_pdf_to_a4(pdf):
+    from pypdf import PdfWriter
+
     scaled_pdf = PdfWriter()
     for page in pdf.pages:
         scaled_pdf.add_page(scale_pdf_page_to_a4(page))
@@ -329,6 +340,9 @@ def scale_pdf_to_a4(pdf):
 
 
 def fill_pdf_form(name, template_path, fields, attachments=[], date=None, save_only=False):
+    from pypdf import PdfReader
+    from pypdf import PdfWriter
+
     path = find_template(template_path)
 
     filename_pdf = render_path(name, date=date) + ".pdf"

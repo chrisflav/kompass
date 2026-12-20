@@ -4,7 +4,6 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext as _
 from members.models import Member
-from schwifty import IBAN
 
 
 def youth_leaders():
@@ -39,6 +38,9 @@ def confirmed_members(ids, field):
 
 def check_iban(iban):
     """Refuse an IBAN that is set but invalid (``MemberAdminForm.clean_iban``)."""
+    # See Member.iban_valid.
+    from schwifty import IBAN
+
     if iban and not IBAN(iban, allow_invalid=True).is_valid:
         raise ValidationError({"iban": [_("The entered IBAN is not valid.")]})
 

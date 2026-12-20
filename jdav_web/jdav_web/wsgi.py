@@ -14,3 +14,8 @@ from django.core.wsgi import get_wsgi_application
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "jdav_web.settings")
 
 application = get_wsgi_application()
+
+# Before uwsgi forks the workers from this process: see jdav_web/preload.py.
+from jdav_web.preload import preload  # noqa: E402
+
+preload()

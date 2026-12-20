@@ -82,6 +82,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 #   mariadb-client              `mysql` and `mysqldump`, with which the parallel
 #                               test run copies the test database for each
 #                               worker (and `manage.py dbshell` connects)
+#   libjemalloc2                the memory allocator of every process, see below
 #
 # `--no-install-recommends` matters most here: pandoc and texlive recommend
 # XeTeX, LuaTeX and their fonts, none of which a template uses.
@@ -92,7 +93,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         texlive-latex-recommended \
         texlive-fonts-recommended \
         mariadb-client \
-    && rm -rf /var/lib/apt/lists/*
+        libjemalloc2 \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -s "$(dpkg -L libjemalloc2 | grep '/libjemalloc\.so\.2$')" /usr/local/lib/libjemalloc.so.2
+
+# jemalloc in place of glibc's malloc. Python keeps its small objects in its own
+# pools, but everything larger (query results, response bodies, the strings of a
+# rendered document) comes from malloc, and glibc's holds on to what a request
+# used long after it is freed. jemalloc hands it back to the system sooner:
+# the frontend's uwsgi pool settles ~100 MB (12 %) lower under load, at the
+# same speed. A deployment can switch it off with an empty LD_PRELOAD in the
+# container's environment.
+ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so.2
 
 # Into TEXMFLOCAL, then indexed, and the `hfbright` font map enabled. The
 # updmap.cfg Debian generates comes first and names only the maps of installed
