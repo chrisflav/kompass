@@ -9,6 +9,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from .activity import ActivityCategory
+from .anonymised import AnonymisedSnapshot
 from .base import Contact
 from .base import ContactWithPhoneNumber
 from .base import gen_key
@@ -50,6 +51,7 @@ from .waiting_list import MemberWaitingList
 
 __all__ = [
     "ActivityCategory",
+    "AnonymisedSnapshot",
     "Group",
     "Member",
     "MemberManager",

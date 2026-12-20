@@ -61,6 +61,28 @@ API_SECRET_KEY_THROTTLE_RATE = get_var("api", "secret_key_throttle_rate", defaul
 API_PUBLIC_FORM_THROTTLE_RATE = get_var("api", "public_form_throttle_rate", default="20/h")
 API_INVITATION_THROTTLE_RATE = get_var("api", "invitation_throttle_rate", default="60/h")
 
+# Anonymised access tokens for agents (see the development manual's "Anonymised
+# access tokens"): read-only personal tokens that only reach /api/anonymised/,
+# which serves stored, small-cell-suppressed tables and masked feedback. Off
+# until the legal points are signed off; while off, no such token can be
+# created or used and no snapshot is taken.
+API_ANONYMISED_ENABLED = as_bool(get_var("api", "anonymised_enabled", default=False))
+# The smallest number of persons a published cell counts (k); never below 3,
+# which a system check refuses.
+API_ANONYMISED_MIN_CELL_SIZE = int(get_var("api", "anonymised_min_cell_size", default=5))
+# Days after a quarter before its event tables are frozen, so that attendances
+# entered late still count.
+API_ANONYMISED_FREEZE_DAYS = int(get_var("api", "anonymised_freeze_days", default=14))
+# Full years after which a year's snapshots are deleted.
+API_ANONYMISED_SNAPSHOT_YEARS = int(get_var("api", "anonymised_snapshot_years", default=5))
+# Resolved feedback older than this many months is left out of /api/anonymised/feedback.
+API_ANONYMISED_FEEDBACK_MONTHS = int(get_var("api", "anonymised_feedback_months", default=12))
+# The AI providers whose processing agreement covers feedback (names, shown in
+# the token dialog), as the legal note requires.
+API_ANONYMISED_FEEDBACK_PROVIDERS = list(
+    get_var("api", "anonymised_feedback_providers", default=[])
+)
+
 # Allow the local Vite dev server (frontend prototype) during development.
 if DEBUG:
     CORS_ALLOWED_ORIGINS += [

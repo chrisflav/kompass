@@ -10,6 +10,11 @@ can mint a longer-lived or wider one, list the tokens, or revoke them.
 
 Superusers also create tokens for other accounts — a bot account that never
 signs in, say — and see and revoke every account's tokens.
+
+An *anonymised* token is for an agent: it only reads, and only the anonymised
+tables of ``/api/anonymised/`` (see ``contrib.api.auth``). Whoever may create a
+token may create one while ``API_ANONYMISED_ENABLED`` is on; what it may read
+is decided there, by its owner's rights.
 """
 
 import secrets
@@ -54,6 +59,16 @@ class PersonalTokenIn(Schema):
     read_only: bool = True
     days: int | None = 30
     user_id: int | None = None
+    # Only for /api/anonymised/; always read-only.
+    anonymised: bool = False
+
+
+class TokenOptions(Schema):
+    """What the token dialog offers: ``anonymised`` while that is switched on,
+    and the AI providers approved for reading feedback with such a token."""
+
+    anonymised: bool
+    feedback_providers: list[str]
 
 
 class TokenOwner(Schema):
@@ -65,6 +80,7 @@ class PersonalTokenOut(Schema):
     id: int
     name: str
     read_only: bool
+    anonymised: bool
     created: datetime
     # Null for a token that never expires.
     expires: datetime | None
@@ -101,6 +117,7 @@ def _out(personal):
         "id": personal.pk,
         "name": personal.name,
         "read_only": personal.read_only,
+        "anonymised": personal.anonymised,
         "created": personal.created,
         "expires": None if access_token.expires >= NEVER else access_token.expires,
         "user": _owner(access_token.user),
@@ -123,6 +140,16 @@ def list_tokens(request):
     return [_out(t) for t in _visible_tokens(request)]
 
 
+@router.get("/tokens/options", response=TokenOptions)
+def token_options(request):
+    """What a new token may be."""
+    require_session(request)
+    return {
+        "anonymised": settings.API_ANONYMISED_ENABLED,
+        "feedback_providers": settings.API_ANONYMISED_FEEDBACK_PROVIDERS,
+    }
+
+
 @router.post("/tokens", response={201: PersonalTokenCreated})
 def create_token(request, payload: PersonalTokenIn):
     """Create a token for the requesting user; the answer is the only time it is shown."""
@@ -133,6 +160,10 @@ def create_token(request, payload: PersonalTokenIn):
         raise ValidationError({"name": [_("Give the token a name.")]})
     if payload.days is not None and payload.days not in LIFETIME_DAYS:
         raise ValidationError({"days": [_("Choose one of the offered lifetimes.")]})
+    if payload.anonymised and not settings.API_ANONYMISED_ENABLED:
+        raise ValidationError({"anonymised": [_("Anonymised access tokens are switched off.")]})
+    # An anonymised token only ever reads, whatever was asked for.
+    read_only = payload.read_only or payload.anonymised
     owner = request.user
     if payload.user_id is not None and payload.user_id != request.user.pk:
         if not request.user.is_superuser:
@@ -147,16 +178,21 @@ def create_token(request, payload: PersonalTokenIn):
             user=owner,
             token=TOKEN_PREFIX + secrets.token_urlsafe(32),
             expires=expires,
-            scope="read" if payload.read_only else "read write",
+            scope="read" if read_only else "read write",
         )
         personal = PersonalAccessToken.objects.create(
             access_token=access_token,
             name=name,
-            read_only=payload.read_only,
+            read_only=read_only,
+            anonymised=payload.anonymised,
             created_by=request.user,
         )
         audit.event(
-            "auth.token_created", obj=personal, owner=owner.pk, read_only=personal.read_only
+            "auth.token_created",
+            obj=personal,
+            owner=owner.pk,
+            read_only=personal.read_only,
+            anonymised=personal.anonymised,
         )
     return 201, {**_out(personal), "token": access_token.token}
 
