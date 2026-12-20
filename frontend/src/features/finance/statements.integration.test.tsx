@@ -386,6 +386,50 @@ describe("statements list — remaining paths", () => {
     await waitFor(() => expect(unconfirmed).toBe(true));
   });
 
+  it("keeps a paid statement when the unconfirm is cancelled or refused", async () => {
+    detailReturns({
+      submitted: true,
+      confirmed: true,
+      status: 2,
+      status_display: "Bezahlt",
+      allowance_to: [
+        { id: 9, name: "Mila Nowak" },
+        { id: 8, name: "Tobias Werner" },
+      ],
+    });
+    let calls = 0;
+    server.use(
+      http.post(api("/api/finance/statements/1/unconfirm"), () => {
+        calls += 1;
+        return HttpResponse.json({ detail: "Schon ausgezahlt." }, { status: 409 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/finance/statements/1");
+    // Everyone receiving the allowance is named.
+    expect(await screen.findByText("Mila Nowak, Tobias Werner")).toBeInTheDocument();
+
+    const unconfirm = await screen.findByRole("button", { name: "Bestätigung aufheben" });
+    await user.click(unconfirm);
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+    );
+    await user.click(unconfirm);
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Schließen" }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(calls).toBe(0);
+
+    await user.click(unconfirm);
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Bestätigen" }),
+    );
+    expect(await screen.findByText("Schon ausgezahlt.")).toBeInTheDocument();
+    expect(calls).toBe(1);
+    // The prompt stays open for another try.
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
   it("offers neither unconfirm nor the summary without managing confirmed statements", async () => {
     detailReturns({
       submitted: true,
@@ -1449,6 +1493,22 @@ describe("statement detail — validity and rejected saves", () => {
     expect(await screen.findByText("Abrechnung gelöscht.")).toBeInTheDocument();
   });
 
+  it("reports a refused delete and stays on the draft", async () => {
+    detailReturns();
+    server.use(
+      http.delete(api("/api/finance/statements/1"), () =>
+        HttpResponse.json({ detail: "Hat schon Belege." }, { status: 409 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/finance/statements/1");
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Löschen" }),
+    );
+    expect(await screen.findByText("Hat schon Belege.")).toBeInTheDocument();
+    expect(screen.queryByText("Abrechnung gelöscht.")).not.toBeInTheDocument();
+  });
+
   it("does nothing when the delete is cancelled", async () => {
     detailReturns();
     let deleted = false;
@@ -2046,9 +2106,17 @@ describe("review pipeline", () => {
 
   it("adds a booking next to existing ones and can be abandoned", async () => {
     const { user } = openStage("bookings", {}, [TRANSACTION]);
-    await user.click(await screen.findByRole("button", { name: "Buchung hinzufügen" }));
-    const dialog = within(await screen.findByRole("dialog"));
+    // Wait for the bookings, so this is the button beside them, not the empty state's.
+    await screen.findByText("Mila Nowak");
+    await user.click(screen.getByRole("button", { name: "Buchung hinzufügen" }));
+    let dialog = within(await screen.findByRole("dialog"));
     await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    // Closing it with its × abandons it just the same.
+    await user.click(screen.getByRole("button", { name: "Buchung hinzufügen" }));
+    dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Schließen" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
