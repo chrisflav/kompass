@@ -1,7 +1,9 @@
 # The Dockerfiles and compose files pin every base and service image by tag
 # and digest, so a rebuilt upstream image (a security fix in Debian, Alpine,
 # nginx, MariaDB, …) only reaches Kompass through a changed digest. Dependabot
-# proposes those changes as pull requests, one per week for all images.
+# proposes those changes, and minor and patch tag bumps, as one pull request
+# per week for all images. A new major version (redis 6 → 8, a MariaDB major)
+# needs an upgrade of its own and is not proposed.
 version: 2
 updates:
   - package-ecosystem: "docker"
@@ -15,6 +17,9 @@ updates:
     groups:
       base-images:
         patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore(docker)"
 
@@ -30,8 +35,13 @@ updates:
     groups:
       service-images:
         patterns: ["*"]
-    # Kompass's own images follow `latest` or a release tag on purpose.
     ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # Kompass's own images follow `latest` or a release tag on purpose, and
+      # `kompass:test`, `kompass:production` and `kompass:development` are
+      # built locally and exist on no registry.
       - dependency-name: "ghcr.io/chrisflav/*"
+      - dependency-name: "kompass"
     commit-message:
       prefix: "chore(docker)"
