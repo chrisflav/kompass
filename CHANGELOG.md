@@ -362,6 +362,17 @@ work. Numbers in parentheses are pull requests on
   the LMTP router do without them. Requests take as long as before overall: the 95th
   percentile is 10–20 % lower, the median of the API calls 1–4 ms higher.
 
+- **Only one Celery beat sends the periodic jobs**, however many run. Before, with
+  `CELERY_BEAT_EMBEDDED=true` set only for `celery_worker` (in a
+  `docker-compose.override.yaml`, say), beat ran there and in the `celery_beat` container, and
+  every reminder and crisis intervention list went out twice. Every beat now takes a lock in
+  Redis before it sends anything (`jdav_web/beat.py`, scheduler
+  `jdav_web.beat:SingleBeatScheduler`); a second one stands by, logs which beat holds the lock,
+  and takes over when that one stops. A compose file that overrides the beat or worker command
+  has to name this scheduler instead of `django_celery_beat.schedulers:DatabaseScheduler`. The
+  image's build steps no longer run with jemalloc preloaded; the containers and the test suite
+  still do.
+
 ### Removed
 
 - **Leftovers of the old administration and unused code**: the admin's forms for messages and
