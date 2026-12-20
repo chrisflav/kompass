@@ -10,14 +10,19 @@ pay out.
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import mock
 
 from contrib.testing import ApiTestMixin
+from django.db.models import QuerySet
 from django.test import TestCase
+from finance.api.approval import approval_payload
+from finance.api.schemas import StatementApprovalOut
 from finance.api.tests import grant
 from finance.engine import import_from_directory
 from finance.models import Bill
 from finance.models import Ledger
 from finance.models import Statement
+from finance.store import Approval
 from finance.store import ApprovalConstraint
 from finance.tests.approval import a_user
 from finance.tests.approval import TWO_SIGNATURES
@@ -25,7 +30,7 @@ from finance.tests.upgrade import a_member
 from finance.tests.upgrade import a_payable_statement
 
 
-class ApprovalStartsAfreshTestCase(ApiTestMixin, TestCase):
+class TwoSignaturesTestCase(ApiTestMixin, TestCase):
     """Under rules asking for two signatures over 1,000 euro."""
 
     def setUp(self):
@@ -55,6 +60,8 @@ class ApprovalStartsAfreshTestCase(ApiTestMixin, TestCase):
     def fresh(self):
         return Statement.objects.get(pk=self.statement.pk)
 
+
+class ApprovalStartsAfreshTestCase(TwoSignaturesTestCase):
     def test_reject_forgets_the_signatures_and_the_covered_bills(self):
         self.assertEqual(self.post("approve", self.first_user).status_code, 200)
         self.assertTrue(self.fresh().approval_constraint_set.get(name="Kasse").satisfied)
@@ -171,3 +178,96 @@ class ApprovalStartsAfreshTestCase(ApiTestMixin, TestCase):
                 override_withdrawn="the override (Eilt) was withdrawn: the statement was rejected",
             ).exists()
         )
+
+    def test_withdrawn_signatures_stay_on_record(self):
+        self.post("approve", self.first_user, note="geprüft")
+        self.post("approve", self.second_user)
+        self.post("unconfirm", self.first_user)
+
+        withdrawn = Approval.all_objects.filter(statement=self.statement)
+        self.assertEqual([a.member for a in withdrawn], [self.first, self.second])
+        self.assertTrue(all(a.withdrawn_at is not None and a.current is None for a in withdrawn))
+        # Signing again is a new signature beside the withdrawn one.
+        self.post("approve", self.second_user)
+        body = StatementApprovalOut.from_orm(approval_payload(self.fresh())).dict()
+        self.assertEqual([s["member"]["id"] for s in body["signatures"]], [self.second.pk])
+        self.assertEqual(
+            [(s["member"]["id"], s["note"]) for s in body["withdrawn_signatures"]],
+            [(self.first.pk, "geprüft"), (self.second.pk, "")],
+        )
+        self.assertTrue(all(s["withdrawn_at"] for s in body["withdrawn_signatures"]))
+        # A second reset leaves the earlier withdrawals as they were.
+        before = {a.pk: a.withdrawn_at for a in withdrawn}
+        self.fresh().unconfirm()
+        self.fresh().reject()
+        after = Approval.all_objects.filter(statement=self.statement)
+        self.assertEqual(after.count(), 3)
+        self.assertEqual({a.pk: a.withdrawn_at for a in after if a.pk in before}, before)
+        self.assertFalse(self.fresh().approval_set.exists())
+
+
+class ApprovalLockTestCase(TwoSignaturesTestCase):
+    """Approving and going back a stage check the stage under the statement's lock."""
+
+    def test_the_statement_row_is_locked(self):
+        with mock.patch.object(
+            QuerySet, "select_for_update", autospec=True, side_effect=QuerySet.select_for_update
+        ) as lock:
+            statement = self.fresh()
+            statement.approve(self.first)
+            statement.reject()
+            statement.unconfirm()
+        self.assertEqual(lock.call_count, 3)
+        self.assertTrue(all(call.args[0].model is Statement for call in lock.call_args_list))
+
+    def test_a_signature_after_a_reject_is_refused(self):
+        # Both read the statement as submitted; the reject goes first.
+        signing, rejecting = self.fresh(), self.fresh()
+        self.assertTrue(rejecting.reject())
+
+        self.assertFalse(signing.approve(self.first))
+
+        self.assertFalse(signing.submitted)
+        self.assertFalse(Approval.all_objects.filter(statement=self.statement).exists())
+
+    def test_a_reject_after_the_payout_is_refused(self):
+        rejecting = self.fresh()
+        self.post("approve", self.first_user)
+        self.post("approve", self.second_user)
+
+        self.assertFalse(rejecting.reject())
+
+        statement = self.fresh()
+        self.assertTrue(statement.confirmed)
+        self.assertEqual(statement.approval_set.count(), 2)
+
+    def test_an_unconfirm_of_a_statement_taken_back_already_is_refused(self):
+        self.post("approve", self.first_user)
+        self.post("approve", self.second_user)
+        first, second = self.fresh(), self.fresh()
+        self.assertTrue(first.unconfirm())
+        self.post("approve", self.second_user)
+
+        self.assertFalse(second.unconfirm())
+
+        self.assertEqual([a.member for a in self.fresh().approval_set.all()], [self.second])
+
+    def test_the_endpoints_refuse_what_changed_under_the_guard(self):
+        def paid_out(statement):
+            statement.status = Statement.CONFIRMED
+
+        with mock.patch.object(Statement, "_lock", paid_out):
+            r = self.post("reject", self.first_user)
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertTrue(self.fresh().submitted)
+
+        self.post("approve", self.first_user)
+        self.post("approve", self.second_user)
+
+        def taken_back(statement):
+            statement.status = Statement.SUBMITTED
+
+        with mock.patch.object(Statement, "_lock", taken_back):
+            r = self.post("unconfirm", self.first_user)
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertTrue(self.fresh().confirmed)

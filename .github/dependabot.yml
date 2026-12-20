@@ -1,0 +1,37 @@
+# The Dockerfiles and compose files pin every base and service image by tag
+# and digest, so a rebuilt upstream image (a security fix in Debian, Alpine,
+# nginx, MariaDB, …) only reaches Kompass through a changed digest. Dependabot
+# proposes those changes as pull requests, one per week for all images.
+version: 2
+updates:
+  - package-ecosystem: "docker"
+    directories:
+      - "/docker/production"
+      - "/docker/production/spa"
+      - "/docker/production/nginx"
+      - "/docker/development"
+    schedule:
+      interval: "weekly"
+    groups:
+      base-images:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(docker)"
+
+  - package-ecosystem: "docker-compose"
+    directories:
+      - "/deploy"
+      - "/deploy/complete"
+      - "/docker/production"
+      - "/docker/development"
+      - "/docker/test"
+    schedule:
+      interval: "weekly"
+    groups:
+      service-images:
+        patterns: ["*"]
+    # Kompass's own images follow `latest` or a release tag on purpose.
+    ignore:
+      - dependency-name: "ghcr.io/chrisflav/*"
+    commit-message:
+      prefix: "chore(docker)"

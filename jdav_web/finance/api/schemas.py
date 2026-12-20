@@ -567,6 +567,12 @@ class SignatureOut(Schema):
     note: str = ""
 
 
+class WithdrawnSignatureOut(SignatureOut):
+    """A signature on an earlier version, withdrawn when the statement went back a stage."""
+
+    withdrawn_at: datetime
+
+
 class StatementApprovalOut(Schema):
     """Who has to sign a statement off, and who has.
 
@@ -580,6 +586,8 @@ class StatementApprovalOut(Schema):
     may_approve: bool
     constraints: list[ApprovalConstraintOut] = []
     signatures: list[SignatureOut] = []
+    #: No longer counted, kept as the record of who signed before.
+    withdrawn_signatures: list[WithdrawnSignatureOut] = []
 
 
 class ApprovalCreate(Schema):

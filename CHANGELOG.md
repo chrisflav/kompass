@@ -27,6 +27,13 @@ work. Numbers in parentheses are pull requests on
   images, run `manage.py discard_old_renders` once after upgrading (`--dry-run` lists what it
   would delete).
 
+- **Pinned service images are not updated by `docker compose pull`.** The compose files name
+  MariaDB, memcached and Redis by version tag and digest, so a copy of
+  `deploy/docker-compose.yaml` keeps the exact image it names until the line is changed. When
+  upgrading, take these lines over from the release's compose file as well. The repository's
+  Dependabot configuration (`.github/dependabot.yml`) now proposes new digests for the base and
+  service images every week.
+
 ### New features
 
 - **A note on each waiting-list invitation** (taxis #684). Whoever manages the waiting list can
@@ -104,11 +111,18 @@ work. Numbers in parentheses are pull requests on
   group the user cannot pick.
 
 - **Statements forget their approvals when rejected or unconfirmed.** Rejecting a submitted
-  statement and undoing a confirmation now delete its signatures, retire the decisions recorded
-  on its approval steps (signed, overridden) and mark every bill as not covered, so the finance
-  department decides again on what comes back and a payout needs every signature again. A
-  dropped override is named on the retired approval row. Decisions still carry over while the
-  same submission is resolved again, as when a bill is covered after submission.
+  statement and undoing a confirmation now withdraw its signatures, retire the decisions
+  recorded on its approval steps (signed, overridden) and mark every bill as not covered, so the
+  finance department decides again on what comes back and a payout needs every signature again.
+  Withdrawn signatures no longer count but are kept: the approval page lists them below the
+  current ones with the date they were withdrawn (`withdrawn_signatures` in
+  `GET /api/finance/statements/{id}/approval`, migration `finance/0032`). A dropped override is
+  named on the retired approval row. Decisions still carry over while the same submission is
+  resolved again, as when a bill is covered after submission. Rejecting, undoing a confirmation
+  and signing lock the statement and check its stage under that lock, so they run one after
+  the other: a signature given while the statement is taken back is either refused or withdrawn
+  with the others, and a reject or undo of a statement whose stage changed since the request
+  read it is refused with 422.
 - **Bill writes are validated like the other writes.** Creating and changing a bill through the
   API checks the fields it sets against the model (length of the short description, digits of
   the amount) and answers 422 instead of storing or failing on the database.
@@ -122,8 +136,11 @@ work. Numbers in parentheses are pull requests on
   invitation dialog offers those groups. Single members and note lists are unchanged.
 - **Joining a group that grants rights.** Adding a member to a group whose access list names
   members or groups (when creating or changing a member, `group_ids`) now also needs
-  `members.change_permissiongroup`, the right to edit those lists; otherwise 422. Groups the
-  member already belongs to and leaving a group are unchanged.
+  `members.change_permissiongroup`, the right to edit those lists; otherwise 422. The same
+  holds for inviting a waiting-list applicant to such a group and for turning an applicant
+  into a registration for it (`POST /api/members/waiters/{id}/invite` and `…/promote`,
+  `group_id`), which put the applicant into the group as well. Groups the member already
+  belongs to and leaving a group are unchanged.
 - **`approved` hidden in excursion lists as in the detail.** Without
   `members.view_approval_excursion`, `approved` is `null` wherever an excursion is listed or
   embedded (`ExcursionBrief`: the excursion list, a member's activities), as on the detail.

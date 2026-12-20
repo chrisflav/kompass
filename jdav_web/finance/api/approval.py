@@ -19,6 +19,7 @@ from typing import Any
 
 from django.utils.translation import gettext as _
 from finance.engine.approval import ConstraintState
+from finance.store import Approval
 from members.models import Member
 
 
@@ -86,13 +87,19 @@ def approval_payload(statement: Any, member: Any = None) -> dict[str, Any]:
         ids.update(state.eligible)
         ids.update(state.signed_by)
         ids.update(exclusion.member for exclusion in state.excluded)
-    for approval in statement.approval_set.all():
+    # Withdrawn signatures included: the page lists them too, as the record.
+    signatures = list(Approval.all_objects.filter(statement=statement))
+    for approval in signatures:
         if approval.member_id:
             ids.add(approval.member_id)
     for row in rows.values():
         if row.overridden_by_id:
             ids.add(row.overridden_by_id)
     people = Member.objects.in_bulk(sorted(ids)) if ids else {}
+
+    def signature(approval: Approval) -> dict[str, Any]:
+        return {"member": people.get(approval.member_id), "at": approval.at, "note": approval.note}
+
     constraints = []
     for state in states:
         row = rows.get(state.name)
@@ -123,11 +130,11 @@ def approval_payload(statement: Any, member: Any = None) -> dict[str, Any]:
         "may_approve": statement.may_be_approved_by(member),
         "constraints": constraints,
         "signatures": [
-            {
-                "member": people.get(approval.member_id),
-                "at": approval.at,
-                "note": approval.note,
-            }
-            for approval in statement.approval_set.all()
+            signature(approval) for approval in signatures if approval.withdrawn_at is None
+        ],
+        "withdrawn_signatures": [
+            {**signature(approval), "withdrawn_at": approval.withdrawn_at}
+            for approval in signatures
+            if approval.withdrawn_at is not None
         ],
     }
