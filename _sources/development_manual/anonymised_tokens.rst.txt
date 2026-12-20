@@ -6,9 +6,10 @@ Anonymised access tokens (for agents)
 
 .. note::
 
-   This is a design for review, not a description of what is implemented.
-   Nothing here exists in the code yet. The implementation follows once the
-   maintainer has agreed to the design.
+   This is implemented and **switched off** (``API_ANONYMISED_ENABLED``,
+   default off). It stays off until the
+   :ref:`legal points <development_manual/anonymised_tokens/gdpr>` are signed
+   off.
 
 An agent (an LLM-based assistant, or a script run by one) should be able to
 answer questions such as "how many people attended Klettertreffs over the past
@@ -57,8 +58,9 @@ Summary
   API serves only these stored snapshots and never computes a table live, so
   reading again, or later, gives the same numbers.
 * Cells counting fewer than *k* persons are **suppressed** (*k* = 5, never
-  below 3), plus cells a total or an earlier snapshot would give away, by a
-  deterministic algorithm. No noise, no rounding.
+  below 3), plus as many others as needed so that an **exact audit** over
+  all of a table's sums cannot place a suppressed cell between bounds less
+  than *k* apart, by a deterministic algorithm. No noise, no rounding.
 * Only users with the global listing right may read a table, so every reader
   gets the same tables and there is nothing to difference between readers.
 * One separate route reads feedback, **minimised and masked but not
@@ -92,7 +94,11 @@ refused nor used there; they expose no personal data to anyone.
 The check sits next to the existing ``read_only`` check and is stricter
 (``OPTIONS`` is refused too). It applies to ``/api/anonymised/`` as well, and
 to ``optional_bearer``, so the feedback form refuses an anonymised token
-instead of treating it as anonymous.
+instead of treating it as anonymous. A method a route does not have is
+refused earlier, with 405, before any token is looked at: Django Ninja
+picks the operation by method first. The routes of ``/api/anonymised/``
+are ``GET`` only, so ``HEAD``, ``OPTIONS`` and ``POST`` there get 405,
+which carries no data.
 
 **Only ``/api/anonymised/``.** ``user_for_token`` gets a parameter
 ``allow_anonymised=False`` and raises
@@ -167,6 +173,12 @@ gives nobody anything new; it lets an owner check what an agent would see
 before handing out a token. Only the refusal elsewhere is specific to
 anonymised tokens.
 
+A token a **third-party application** obtained with the ``kompass-api``
+scope is refused there (403, ``code="anonymised_application"``), although
+every other authenticated route accepts it: such an application is not one
+of the credentials named above, and handing anonymous tables to whatever
+application a user once consented to is not what that consent was for.
+
 .. _development_manual/anonymised_tokens/tables:
 
 The tables
@@ -202,7 +214,9 @@ Definitions:
 * *Members* are members that are confirmed (``confirmed``), active
   (``active``) and have not left by the end of the period (no
   ``leave_date``, or one after the period's last day); people who left
-  are not counted. Age bands are taken on the last day of
+  are not counted, nor those who joined after it (a ``join_date`` after
+  the period's last day, as a snapshot taken a few days late would see
+  them). Age bands are taken on the last day of
   the period: under 10, 10–11, 12–13, 14–15, 16–17, 18–26, 27 and
   over (the JDAV age limits), and "unknown" for a missing birth date.
 * The group of an event table is the **event's** group (``Klettertreff.group``,
@@ -210,6 +224,9 @@ Definitions:
   several groups counts in each, so ``excursions`` has no "all groups" row:
   whether the group rows add up to it would show whether excursions shared
   groups. An excursion counts in the quarter it starts in.
+* Quarters and years are those of the **local date** in ``TIME_ZONE``:
+  ``Freizeit.date`` is a date and time, and an excursion starting at
+  00:30 on 1 July belongs to the third quarter wherever the server runs.
 * *Sessions* and *excursions* count events and are always published.
   *Attendances* (attendee rows) and *distinct attendees* share one
   suppression decision, made on distinct attendees. Only attendees count:
@@ -283,7 +300,8 @@ Klettertreff, a corrected birth date) never change it.
 
 * ``table`` (one of the fixed names) and ``period`` (``"2026-Q3"``, or
   ``"2026"`` for the year column and ``excursion-participants``);
-* ``revision`` (1, 2, …) and ``reason`` (required from revision 2 on),
+* ``revision`` (1, 2, …) and ``reason`` (required from revision 2 on, the
+  kind of correction only, see below),
   unique together with ``table`` and ``period``. All snapshots of one
   :ref:`revision set <development_manual/anonymised_tokens/revisions>` carry
   the same number;
@@ -321,9 +339,28 @@ snapshot for each of its tables and periods, all with the same, next
 revision number. The earlier set is kept and stays readable, and responses
 carry ``revision`` and ``reason``. The revision is suppressed **against the
 set it revises** (see below): every cell suppressed there stays suppressed,
-and so does every cell whose distinct persons differ from the published
-value by 1 to *k* − 1, as the difference would show a correction of a few
-persons.
+and so does every cell whose distinct persons, attendances or
+participations differ from the published values by 1 to *k* − 1, as the
+difference would show a correction of a few persons or attendances. A
+cell's events are always published, so a revision shows where sessions or
+excursions were added or deleted.
+
+What a revision does show is that a cell was corrected: a cell suppressed in
+the new set whose partners did not change can be estimated, from the line
+sums of the two sets, **exactly**, even below *k*. Say a group's Q4 goes
+from 5 attendances (published) to 4 (suppressed), and its Q2 and Q3 are
+suppressed in both: the year of the set before, minus its published
+quarters, gives Q2 and Q3 together, and, assuming they did not change, any
+sum the new set publishes that holds the new Q4 with them gives it. A
+change of 1 to *k* − 1 in such a sum is suppressed, so this needs a sum
+that changed by *k* or more. The agent cannot check the assumption from
+the tables, which is why the design accepts this (see the
+:ref:`legal note <development_manual/anonymised_tokens/gdpr>`); a reason
+that names what was corrected would make it certain. The **reason** is
+published with every snapshot of the set, so it says only what kind of
+correction was made ("Anwesenheiten nachgetragen", "Import kam zu spät"):
+the command refuses a reason with a digit (a date, a count, an ID) or with
+the name of a member or a group (any of 3 or more letters, as a whole word).
 
 A member quarter can only be revised while it could still be taken, that
 is within 14 days after the quarter: Kompass keeps no membership history,
@@ -373,54 +410,138 @@ group to its group total; the quarters of a row to its year (sessions
 excluded); the rows and columns of ``excursion-participants``, each to its
 grand total; the groups of a ``klettertreff`` column to "all groups"; the
 year cells of ``excursions`` (all rows) to the grand total of
-``excursion-participants``. Distinct persons are always treated as adding
-up. Tables sharing a line are suppressed together, as one problem: the two
+``excursion-participants``. The line rule below treats distinct persons as
+adding up. Tables sharing a line are suppressed together, as one problem: the two
 member tables share their group totals (a group total is suppressed in both
 or in neither), and the event tables of a year share the line above.
 
 A cell with 0 events is known to be 0, so here it counts as published even
-when suppressed. A line **passes** if its total is suppressed, or if it has
-no other suppressed cell with events, or if it has **at least two** and
-their values **sum to at least k** (in distinct persons, and in attendances
-or participations where the line adds them up).
+when suppressed. Member-table cells count members, not events, and always
+count as cells with events. A line's **hidden members** are its suppressed
+cells with events, **its total included**: a suppressed total whose cells
+are all published is their sum, and hides nothing. A line **passes** if it
+has no hidden member, or **at least two**; where its total is published,
+the hidden cells' values must also **sum to at least k** (in distinct
+persons, and in attendances or participations where the line adds them up).
+
+Lines alone are not enough. ``klettertreff`` adds up in two directions (the
+groups to "all groups", the quarters to the year), and so do the rows and
+columns of ``excursion-participants``; one line can then give back the
+suppressed total another line counted as protection, and rows and columns
+together can pin cells that each line protects on its own. For example,
+group A met once in Q1 with 2 attendees and group B once in each later
+quarter: with A's year and the Q1 total suppressed, A's year is the year of
+all groups minus B's published quarters, and the Q1 total the year minus
+the later totals. Therefore an **audit** bounds every suppressed cell over
+all of the problem's sums before a snapshot is stored.
+
+**What an agent knows**, and the audit uses: every published value; that a
+cell without events is 0; that each line's attendances or participations add
+up to its total where the line adds them; that its persons add up to the
+total in the member tables and ``excursion-participants``, and, where one
+person may count in several cells (the quarters of a year, the groups of a
+Klettertreff column, the excursion groups of a year), add up to at least the
+total with none above it; that within a cell, persons are at most the
+attendances or participations, and these at most persons times events (a
+person attends an event once; used where the data keeps to that); and that
+no value is negative. Fixed cells enter with their counts as they are now.
+Over these linear equations and inequalities, with integrality relaxed, the
+audit computes the smallest and the largest value of the persons, and of
+the attendances or participations, of every suppressed cell with events.
+Its **range** is the distance between the largest and the smallest whole
+number in between (unbounded if there is no largest). A cell **passes the
+audit** if each of its ranges is **at least k**, or, where even suppressing
+every new cell would leave a range narrower, if it is as wide as that.
+
+The bounds come from a small exact linear-programming solver in
+``members/lp.py``: a two-phase simplex method on integers (rows with their
+own denominator, so every bound is an exact fraction), with Bland's rule,
+so that it always ends, solving each group of cells that share no line on
+its own. The project has no numerical dependency; ``scipy`` (with ``numpy``)
+would add tens of megabytes to the image for problems of at most a few
+hundred variables.
+
+The audit bounds each suppressed value once: suppressing one more cell
+only widens what is allowed, so a value found wide enough stays so; and it
+looks for the largest value only until it is *k* above the smallest. On a
+dense synthetic year, every group active in every quarter, a whole event
+year (the fourth quarter, or a revision) takes about 0.3 s with 10 groups,
+2 s with 25 and 9 s with 40, growing about with the cube of the number of
+active groups; a member quarter is smaller. There is no size limit: the
+counts are read in one transaction and the snapshots stored in another,
+and none is open while they are suppressed, so a longer audit only delays
+the daily task. If a concurrent run stored a snapshot of the same tables
+and year in between, nothing is stored: the daily task then takes what is
+still due once more, and a revision fails and is made again.
+Dropping a margin instead, such as the "all groups" quarters, would remove one
+direction of ``klettertreff`` but not of ``excursion-participants``, and
+change the tables; the audit needs neither.
 
 **Algorithm.** A snapshot is computed from the raw counts of the cells it
 publishes for the first time (the *new* cells), the cells already fixed in
 earlier snapshots of the same revision set, and the *previous* snapshot:
-for member tables the previous quarter's of the same year, for a revision
-the whole set it revises, otherwise none.
+for member tables the latest earlier member snapshot of the same year (the
+previous quarter's, or an earlier one if a quarter was skipped, so that a
+gap does not end carry-over), for a revision the whole set it revises,
+otherwise none.
 
 1. **Primary.** Suppress every new cell with fewer than *k* distinct
    persons, zero included, together with its other values (attendances,
    participations).
 2. **Carry-over.** Suppress every new cell whose counterpart in the previous
    snapshot is suppressed, primary or complementary. For a revision, also
-   every cell whose distinct persons differ from the published value by 1 to
-   *k* − 1.
+   every cell whose distinct persons, attendances or participations differ
+   from the published values by 1 to *k* − 1.
 3. **Complementary.** Go through the lines in a fixed order (by table name,
    then rows by group ID with "all", "none" and "total" last, then columns
-   in column order). At the first line that does not pass, suppress one new
-   cell of it, its total included, that is not yet suppressed and has
-   events: the one with the
-   fewest distinct persons; on a tie, the lower group ID, then the earlier
-   column (age bands and genders in their fixed order, then quarters, the
-   year, the total last). Then start again at the first line.
-4. Stop when every line passes. The total of every line is a new cell (a
-   row's year column appears only with its last quarter, and a revision
-   recomputes the whole problem, so all its cells are new), a failing line
-   has cells with events and so does its total, and each pass suppresses
-   one more cell, so the loop ends.
+   in column order). At the first line that does not pass, suppress one
+   *candidate* of it, its total included: a new cell that is not yet
+   suppressed and has events: the one with the fewest distinct persons; on
+   a tie, the lower group ID, then the earlier column (age bands and genders
+   in their fixed order, then quarters, the year, the total last). Then
+   start again at the first line. A line without a candidate (its other
+   members are fixed) is left to the audit.
+4. **Audit.** When every line with a candidate passes, audit every
+   suppressed cell with events, in the fixed order. At the first that does
+   not pass, suppress one candidate sharing a line with it, chosen as in
+   step 3, or, if it shares a line with none, one of the whole problem,
+   chosen the same way; then go back to step 3.
+5. Stop when the audit passes. Each round suppresses one more new cell, and
+   once every candidate is suppressed, every range is what suppressing
+   every new cell gives (a cell that is no candidate hides nothing, see
+   below), so every cell passes the audit by its definition, and the loop
+   ends.
+
+A new cell without events, or one that stays pinned to one value even with
+every new cell suppressed, is never a candidate: suppressing it would hide
+nothing (a year cell whose only quarter with events was published earlier
+is that quarter).
 
 Rows are sorted explicitly and nothing is random, so the same data and the
-same previous snapshot give the same snapshot, byte for byte. A line
-whose total is suppressed needs no rule. Otherwise the agent learns only the
-sum *S* ≥ *k* of the suppressed cells with events: none of them is pinned to
-0, and all are pinned only when all are *k* − 1, which shows no "1 of 1" and
-no "all *n*".
+same previous snapshot give the same snapshot, byte for byte.
+
+**What the agent can learn**, then, of a suppressed cell with events, from
+everything published in its revision set: for its persons and for its
+attendances or participations, only that each lies between two whole
+numbers **at least k apart**.
+So no suppressed cell is pinned to a value, 0 included, and a cell below
+*k* may as well be *k* or more: it shows no "1 of 1", no "all *n*", and no
+cell of 0. A range is narrower only where suppressing every new cell would
+not widen it: where the published events give the cell away anyway (a year
+without excursions has no participants), for a cell of at least *k* that
+cells published in an earlier quarter already give, or after late edits to
+a frozen quarter (see below). Within a set, that is; compared with the set a
+revision revises, a corrected cell can be estimated (see
+:ref:`revisions <development_manual/anonymised_tokens/revisions>`). The ranges are those of the linear relaxation,
+as is usual for audits of suppressed tables; an agent solving for whole
+numbers could, in rare cases, narrow one a little further.
 
 **Over time.** Readings within a period are identical, and fixed cells never
-change, so repeated reading reveals nothing. What remains is comparing
-**consecutive member snapshots**:
+change, so repeated reading reveals nothing. The frozen quarters and the year
+of an event revision set share lines, and are audited together: a quarter
+frozen later is audited with the earlier ones as fixed cells. Between other
+snapshots no sum holds, as the data changed in between; there carry-over
+applies, and what remains is comparing **consecutive member snapshots**:
 
 * A suppressed cell published again in the next quarter would let the agent
   estimate its old value from the old line sum, assuming the other cells
@@ -448,6 +569,11 @@ change, so repeated reading reveals nothing. What remains is comparing
 * Late edits do not change frozen quarters, but they count in the year
   column taken later, so year minus the quarters may show how many
   attendances of a row were entered late in that year, not by whom.
+* A revision and the set it revises: a published value never changes by 1
+  to *k* − 1, but a corrected cell suppressed in the revision can be
+  estimated exactly from the two sets' line sums, assuming its partners
+  did not change (see
+  :ref:`revisions <development_manual/anonymised_tokens/revisions>`).
 
 These residual risks are listed in the
 :ref:`legal note <development_manual/anonymised_tokens/gdpr>`.
@@ -466,7 +592,8 @@ Feedback (read only)
 it by topic. It is **not anonymous**.
 
 For owners with ``feedback.view_feedback``, checked by ``authorize`` as in
-``list_feedback``. Newest first, paged by ``limit``/``offset``; per note only
+``list_feedback``. Newest first, paged by ``limit``/``offset`` (like a
+table's ``revision``, one to nine ASCII digits, else 422); per note only
 ``id``, ``message``, ``date`` (``created`` as a date), ``status``
 (``"open"`` or ``"resolved"``) and ``responses`` (``message`` and ``date``
 each). Never ``submitted_by``, ``resolved_by``, ``author``, ``page_url``,
@@ -501,7 +628,16 @@ such as singling out. The agent receives counts over coarse categories, with
 no IDs, names, dates of birth or free text; each published *person* count is
 at least *k*. The one realistic route back to a person, a small cell telling
 someone who knows them something new, is closed by suppression, applied to
-stored snapshots that do not change between readings. Anonymity is judged
+stored snapshots that do not change between readings. Before a snapshot is
+stored, an exact audit over every sum of the table (and of the frozen
+quarters it shares lines with) ensures that each suppressed cell can only be
+placed between whole numbers at least *k* apart: none is pinned to a value,
+0 included, and none can be shown to be below *k*, except where the
+published numbers of events alone give it away (a year without excursions
+has no participants), for a cell of at least *k* that cells published in an
+earlier quarter already give (such as a year's participations, the sum of
+its published quarters), or, after late edits to a frozen quarter, as far
+as the earlier quarters allow. Anonymity is judged
 from the recipient's means (CJEU, *EDPS v SRB*, C-413/23 P, 2025).
 
 **Residual risk over time**, accepted by this design and to be signed off:
@@ -516,7 +652,18 @@ change. In every quarter, a cell that was published (at least *k*) and is
 suppressed in the next quarter because it dropped below *k* may likewise
 be estimated from the new line sum, assuming its partners did not change;
 this shows a cell below *k* shrinking by a few persons, not who left. The
-year column may show how many attendances were entered late.
+year column may show how many attendances were entered late. A
+**revision** may likewise show that a cell was corrected, and no published
+value changes by 1 to *k* − 1 (in persons, attendances or participations);
+but a corrected cell suppressed in the revision may likewise be estimated
+from the line sums of both revisions, assuming its partners did not
+change, and then its new value is exact, even below *k*. A published reason
+that named the corrected record would make that assumption certain, so a
+reason says only what kind of correction was made: the command refuses
+one with a digit or with the name of a member or a group. Such an estimate
+shows a corrected count of a group and quarter, not whom it concerns.
+The audit's ranges are those of the linear relaxation: an agent solving
+for whole numbers could, in rare cases, narrow a range a little further.
 None of these names a person or reveals more than coarse attributes;
 quarterly instead of monthly snapshots reduce how often they occur.
 
@@ -553,6 +700,27 @@ both the snapshots and the feedback route; the provider agreement for
 feedback, covering Art. 9 data and data about minors.
 
 
+Settings
+========
+
+All in ``[api]`` of ``settings.toml``, besides the time of the daily task:
+
+.. code-block:: toml
+
+   [api]
+   anonymised_enabled = false          # API_ANONYMISED_ENABLED, off until signed off
+   anonymised_min_cell_size = 5        # k, never below 3 (system check members.E005)
+   anonymised_freeze_days = 14         # API_ANONYMISED_FREEZE_DAYS
+   anonymised_snapshot_years = 5       # API_ANONYMISED_SNAPSHOT_YEARS
+   anonymised_feedback_months = 12     # API_ANONYMISED_FEEDBACK_MONTHS
+   anonymised_feedback_providers = []  # the providers named in the token dialog
+
+   [schedules]
+   anonymised_snapshots = "00:00"      # ANONYMISED_SNAPSHOTS_TIME, "" switches the task off
+
+The token dialog learns whether to offer an anonymised token, and which
+providers to name, from ``GET /api/logindata/tokens/options``.
+
 Implementation and tests
 ========================
 
@@ -560,7 +728,8 @@ Implementation and tests
 ``allow_anonymised`` and ``AnonymisedBearer`` in ``contrib/api/auth.py``;
 ``members.AnonymisedSnapshot`` and its migration; ``members/anonymised.py``
 with one ``Count(..., distinct=True)`` query per table and one
-``suppress(new_cells, fixed_cells, previous, k)`` and ``take_snapshots()``;
+``suppress(new_cells, fixed_cells, previous, k)`` (with the audit's
+``relations``) and ``take_snapshots()``; the solver ``members/lp.py``;
 the task ``members.tasks.take_anonymised_snapshots`` and its beat entry and
 ``ANONYMISED_SNAPSHOTS_TIME`` in ``members/schedules.py``; the management
 command ``anonymised_snapshots``;
@@ -578,16 +747,24 @@ Tests to write:
 * every non-``GET``/``HEAD`` request with an anonymised token is refused with
   ``anonymised_read_only``, on ``/api/anonymised/`` and elsewhere (feedback
   form and logout included), and an anonymised token is always created
-  read-only;
+  read-only; ``HEAD``, ``OPTIONS`` and ``POST`` on ``/api/anonymised/`` get
+  405 with no data, as its routes are ``GET`` only;
 * no person field, ID or canary name in any response;
-* a property test that every line passes the suppression rule, that
-  ``suppress`` gives identical output for the same input in any row order,
-  that no cell suppressed in the previous snapshot of the year is published,
-  and that a revision suppresses changes of 1 to *k* − 1; *k* below 3 fails
-  the system check;
+* the solver of ``members/lp.py`` against the vertices of random small
+  problems (bounds, unbounded and infeasible problems, redundant equations);
+* a property test with an **attacker written apart from the audit**: on
+  seeded random member tables, event years taken quarter by quarter and as
+  one revision, and ``excursion-participants``, no suppressed cell's range
+  is narrower than promised above; the reviewed cases as fixed tests (group
+  A's single Q1 session, also end to end through the stored snapshots, and
+  the ``excursion-participants`` table whose rows and columns pinned three
+  cells to 0); ``suppress`` gives identical output for the same input in
+  any row order, no cell suppressed in the previous snapshot of the year is
+  published, and a revision suppresses changes of 1 to *k* − 1; *k* below 3
+  fails the system check;
 * revisions: ``--revise`` writes every table and period of the problem with
   one revision number, a shared group total is suppressed in both member
-  tables or in neither, every line of a revised event year passes,
+  tables or in neither, no cell of a revised event year can be narrowed,
   ``?revision=latest`` never mixes revisions, and a member quarter cannot be
   revised more than 14 days after it;
 * snapshots: the task is idempotent and takes each snapshot once, at the
@@ -598,7 +775,13 @@ Tests to write:
   counted; editing
   data after a snapshot does not change any response; a period without a
   snapshot is a 404; ``save`` refuses to change a snapshot; no snapshot
-  stores the value of a suppressed cell; retention deletes old years;
+  stores the value of a suppressed cell; retention deletes old years; a
+  run that loses the race against a concurrent one, or whose stored basis
+  changed while it suppressed, stores nothing and takes what that one
+  left, a concurrent revision stores nothing; no transaction is open while
+  a snapshot is suppressed; a revision refuses a reason with a digit or a
+  member's or group's name, and suppresses a total whose attendances
+  changed by 1 to *k* − 1;
 * the global guards for each table, for anonymised and ordinary tokens
   alike; an ordinary token and an anonymised one of the same owner get the
   same response for every ``/api/anonymised/`` route;

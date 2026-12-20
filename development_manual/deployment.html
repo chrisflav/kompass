@@ -1244,12 +1244,17 @@ is older than <code class="docutils literal notranslate"><span class="pre">[wait
 that starts within 48 hours which participants the list will have;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">members:</span> <span class="pre">send</span> <span class="pre">crisis</span> <span class="pre">intervention</span> <span class="pre">lists</span></code> sends the list of every excursion that starts within
 24 hours to <code class="docutils literal notranslate"><span class="pre">[section]</span> <span class="pre">crisis_intervention_mail</span></code>. It always runs at midnight, the time the
-leaders‘ heads-up names.</p></li>
+leaders‘ heads-up names;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">members:</span> <span class="pre">take</span> <span class="pre">anonymised</span> <span class="pre">snapshots</span></code> takes the stored tables of the anonymised access tokens
+and deletes expired ones (see <a class="reference internal" href="anonymised_tokens.html#development-manual-anonymised-tokens"><span class="std std-ref">Anonymised access tokens (for agents)</span></a>). It runs daily, also
+while <code class="docutils literal notranslate"><span class="pre">[api]</span> <span class="pre">anonymised_enabled</span></code> is off, when it only deletes expired snapshots. This entry
+is new in the version after 3.0; the others were set up by hand before.</p></li>
 </ul>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[schedules]</span>
 </span><span id="line-2"><span class="c1"># Times of day, "HH:MM" in German time (Europe/Berlin); "" switches the task off.</span>
 </span><span id="line-3"><span class="n">waiting_confirmation</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"10:00"</span>
 </span><span id="line-4"><span class="n">crisis_intervention_notification</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"10:00"</span>
+</span><span id="line-5"><span class="n">anonymised_snapshots</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"00:00"</span>
 </span></code></pre></div>
 </div>
 <p>A changed time takes effect on the next start. An entry an installation created by hand for one of

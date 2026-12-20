@@ -143,9 +143,10 @@
 <span id="development-manual-anonymised-tokens"></span><h1>Anonymised access tokens (for agents)<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#anonymised-access-tokens-for-agents">¶</a></h1>
 <div class="admonition note">
 <p class="admonition-title">Bemerkung</p>
-<p>This is a design for review, not a description of what is implemented.
-Nothing here exists in the code yet. The implementation follows once the
-maintainer has agreed to the design.</p>
+<p>This is implemented and <strong>switched off</strong> (<code class="docutils literal notranslate"><span class="pre">API_ANONYMISED_ENABLED</span></code>,
+default off). It stays off until the
+<a class="reference internal" href="#development-manual-anonymised-tokens-gdpr"><span class="std std-ref">legal points</span></a> are signed
+off.</p>
 </div>
 <p>An agent (an LLM-based assistant, or a script run by one) should be able to
 answer questions such as „how many people attended Klettertreffs over the past
@@ -188,8 +189,9 @@ of each quarter, event tables frozen once a quarter (or year) is over. The
 API serves only these stored snapshots and never computes a table live, so
 reading again, or later, gives the same numbers.</p></li>
 <li><p>Cells counting fewer than <em>k</em> persons are <strong>suppressed</strong> (<em>k</em> = 5, never
-below 3), plus cells a total or an earlier snapshot would give away, by a
-deterministic algorithm. No noise, no rounding.</p></li>
+below 3), plus as many others as needed so that an <strong>exact audit</strong> over
+all of a table’s sums cannot place a suppressed cell between bounds less
+than <em>k</em> apart, by a deterministic algorithm. No noise, no rounding.</p></li>
 <li><p>Only users with the global listing right may read a table, so every reader
 gets the same tables and there is nothing to difference between readers.</p></li>
 <li><p>One separate route reads feedback, <strong>minimised and masked but not
@@ -217,7 +219,11 @@ refused nor used there; they expose no personal data to anyone.</p>
 The check sits next to the existing <code class="docutils literal notranslate"><span class="pre">read_only</span></code> check and is stricter
 (<code class="docutils literal notranslate"><span class="pre">OPTIONS</span></code> is refused too). It applies to <code class="docutils literal notranslate"><span class="pre">/api/anonymised/</span></code> as well, and
 to <code class="docutils literal notranslate"><span class="pre">optional_bearer</span></code>, so the feedback form refuses an anonymised token
-instead of treating it as anonymous.</p>
+instead of treating it as anonymous. A method a route does not have is
+refused earlier, with 405, before any token is looked at: Django Ninja
+picks the operation by method first. The routes of <code class="docutils literal notranslate"><span class="pre">/api/anonymised/</span></code>
+are <code class="docutils literal notranslate"><span class="pre">GET</span></code> only, so <code class="docutils literal notranslate"><span class="pre">HEAD</span></code>, <code class="docutils literal notranslate"><span class="pre">OPTIONS</span></code> and <code class="docutils literal notranslate"><span class="pre">POST</span></code> there get 405,
+which carries no data.</p>
 <p><strong>Only ``/api/anonymised/``.</strong> <code class="docutils literal notranslate"><span class="pre">user_for_token</span></code> gets a parameter
 <code class="docutils literal notranslate"><span class="pre">allow_anonymised=False</span></code> and raises
 <code class="docutils literal notranslate"><span class="pre">Forbidden(...,</span> <span class="pre">code="anonymised_token")</span></code> for an anonymised token unless
@@ -284,6 +290,11 @@ the ordinary routes, and every reader gets the same stored tables, so this
 gives nobody anything new; it lets an owner check what an agent would see
 before handing out a token. Only the refusal elsewhere is specific to
 anonymised tokens.</p>
+<p>A token a <strong>third-party application</strong> obtained with the <code class="docutils literal notranslate"><span class="pre">kompass-api</span></code>
+scope is refused there (403, <code class="docutils literal notranslate"><span class="pre">code="anonymised_application"</span></code>), although
+every other authenticated route accepts it: such an application is not one
+of the credentials named above, and handing anonymous tables to whatever
+application a user once consented to is not what that consent was for.</p>
 <section id="the-tables">
 <span id="development-manual-anonymised-tokens-tables"></span><h3>The tables<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#the-tables" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#the-tables'">¶</a></h3>
 <table class="docutils align-default">
@@ -328,7 +339,9 @@ participations, distinct participants</p></td>
 <li><p><em>Members</em> are members that are confirmed (<code class="docutils literal notranslate"><span class="pre">confirmed</span></code>), active
 (<code class="docutils literal notranslate"><span class="pre">active</span></code>) and have not left by the end of the period (no
 <code class="docutils literal notranslate"><span class="pre">leave_date</span></code>, or one after the period’s last day); people who left
-are not counted. Age bands are taken on the last day of
+are not counted, nor those who joined after it (a <code class="docutils literal notranslate"><span class="pre">join_date</span></code> after
+the period’s last day, as a snapshot taken a few days late would see
+them). Age bands are taken on the last day of
 the period: under 10, 10–11, 12–13, 14–15, 16–17, 18–26, 27 and
 over (the JDAV age limits), and „unknown“ for a missing birth date.</p></li>
 <li><p>The group of an event table is the <strong>event’s</strong> group (<code class="docutils literal notranslate"><span class="pre">Klettertreff.group</span></code>,
@@ -336,6 +349,9 @@ over (the JDAV age limits), and „unknown“ for a missing birth date.</p></li>
 several groups counts in each, so <code class="docutils literal notranslate"><span class="pre">excursions</span></code> has no „all groups“ row:
 whether the group rows add up to it would show whether excursions shared
 groups. An excursion counts in the quarter it starts in.</p></li>
+<li><p>Quarters and years are those of the <strong>local date</strong> in <code class="docutils literal notranslate"><span class="pre">TIME_ZONE</span></code>:
+<code class="docutils literal notranslate"><span class="pre">Freizeit.date</span></code> is a date and time, and an excursion starting at
+00:30 on 1 July belongs to the third quarter wherever the server runs.</p></li>
 <li><p><em>Sessions</em> and <em>excursions</em> count events and are always published.
 <em>Attendances</em> (attendee rows) and <em>distinct attendees</em> share one
 suppression decision, made on distinct attendees. Only attendees count:
@@ -404,7 +420,8 @@ Klettertreff, a corrected birth date) never change it.</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">table</span></code> (one of the fixed names) and <code class="docutils literal notranslate"><span class="pre">period</span></code> (<code class="docutils literal notranslate"><span class="pre">"2026-Q3"</span></code>, or
 <code class="docutils literal notranslate"><span class="pre">"2026"</span></code> for the year column and <code class="docutils literal notranslate"><span class="pre">excursion-participants</span></code>);</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">revision</span></code> (1, 2, …) and <code class="docutils literal notranslate"><span class="pre">reason</span></code> (required from revision 2 on),
+<li><p><code class="docutils literal notranslate"><span class="pre">revision</span></code> (1, 2, …) and <code class="docutils literal notranslate"><span class="pre">reason</span></code> (required from revision 2 on, the
+kind of correction only, see below),
 unique together with <code class="docutils literal notranslate"><span class="pre">table</span></code> and <code class="docutils literal notranslate"><span class="pre">period</span></code>. All snapshots of one
 <a class="reference internal" href="#development-manual-anonymised-tokens-revisions"><span class="std std-ref">revision set</span></a> carry
 the same number;</p></li>
@@ -439,9 +456,27 @@ snapshot for each of its tables and periods, all with the same, next
 revision number. The earlier set is kept and stays readable, and responses
 carry <code class="docutils literal notranslate"><span class="pre">revision</span></code> and <code class="docutils literal notranslate"><span class="pre">reason</span></code>. The revision is suppressed <strong>against the
 set it revises</strong> (see below): every cell suppressed there stays suppressed,
-and so does every cell whose distinct persons differ from the published
-value by 1 to <em>k</em> − 1, as the difference would show a correction of a few
-persons.</p>
+and so does every cell whose distinct persons, attendances or
+participations differ from the published values by 1 to <em>k</em> − 1, as the
+difference would show a correction of a few persons or attendances. A
+cell’s events are always published, so a revision shows where sessions or
+excursions were added or deleted.</p>
+<p>What a revision does show is that a cell was corrected: a cell suppressed in
+the new set whose partners did not change can be estimated, from the line
+sums of the two sets, <strong>exactly</strong>, even below <em>k</em>. Say a group’s Q4 goes
+from 5 attendances (published) to 4 (suppressed), and its Q2 and Q3 are
+suppressed in both: the year of the set before, minus its published
+quarters, gives Q2 and Q3 together, and, assuming they did not change, any
+sum the new set publishes that holds the new Q4 with them gives it. A
+change of 1 to <em>k</em> − 1 in such a sum is suppressed, so this needs a sum
+that changed by <em>k</em> or more. The agent cannot check the assumption from
+the tables, which is why the design accepts this (see the
+<a class="reference internal" href="#development-manual-anonymised-tokens-gdpr"><span class="std std-ref">legal note</span></a>); a reason
+that names what was corrected would make it certain. The <strong>reason</strong> is
+published with every snapshot of the set, so it says only what kind of
+correction was made („Anwesenheiten nachgetragen“, „Import kam zu spät“):
+the command refuses a reason with a digit (a date, a count, an ID) or with
+the name of a member or a group (any of 3 or more letters, as a whole word).</p>
 <p>A member quarter can only be revised while it could still be taken, that
 is within 14 days after the quarter: Kompass keeps no membership history,
 so a later revision would describe another date. A later quarter of the
@@ -481,51 +516,129 @@ group to its group total; the quarters of a row to its year (sessions
 excluded); the rows and columns of <code class="docutils literal notranslate"><span class="pre">excursion-participants</span></code>, each to its
 grand total; the groups of a <code class="docutils literal notranslate"><span class="pre">klettertreff</span></code> column to „all groups“; the
 year cells of <code class="docutils literal notranslate"><span class="pre">excursions</span></code> (all rows) to the grand total of
-<code class="docutils literal notranslate"><span class="pre">excursion-participants</span></code>. Distinct persons are always treated as adding
-up. Tables sharing a line are suppressed together, as one problem: the two
+<code class="docutils literal notranslate"><span class="pre">excursion-participants</span></code>. The line rule below treats distinct persons as
+adding up. Tables sharing a line are suppressed together, as one problem: the two
 member tables share their group totals (a group total is suppressed in both
 or in neither), and the event tables of a year share the line above.</p>
 <p>A cell with 0 events is known to be 0, so here it counts as published even
-when suppressed. A line <strong>passes</strong> if its total is suppressed, or if it has
-no other suppressed cell with events, or if it has <strong>at least two</strong> and
-their values <strong>sum to at least k</strong> (in distinct persons, and in attendances
-or participations where the line adds them up).</p>
+when suppressed. Member-table cells count members, not events, and always
+count as cells with events. A line’s <strong>hidden members</strong> are its suppressed
+cells with events, <strong>its total included</strong>: a suppressed total whose cells
+are all published is their sum, and hides nothing. A line <strong>passes</strong> if it
+has no hidden member, or <strong>at least two</strong>; where its total is published,
+the hidden cells‘ values must also <strong>sum to at least k</strong> (in distinct
+persons, and in attendances or participations where the line adds them up).</p>
+<p>Lines alone are not enough. <code class="docutils literal notranslate"><span class="pre">klettertreff</span></code> adds up in two directions (the
+groups to „all groups“, the quarters to the year), and so do the rows and
+columns of <code class="docutils literal notranslate"><span class="pre">excursion-participants</span></code>; one line can then give back the
+suppressed total another line counted as protection, and rows and columns
+together can pin cells that each line protects on its own. For example,
+group A met once in Q1 with 2 attendees and group B once in each later
+quarter: with A’s year and the Q1 total suppressed, A’s year is the year of
+all groups minus B’s published quarters, and the Q1 total the year minus
+the later totals. Therefore an <strong>audit</strong> bounds every suppressed cell over
+all of the problem’s sums before a snapshot is stored.</p>
+<p><strong>What an agent knows</strong>, and the audit uses: every published value; that a
+cell without events is 0; that each line’s attendances or participations add
+up to its total where the line adds them; that its persons add up to the
+total in the member tables and <code class="docutils literal notranslate"><span class="pre">excursion-participants</span></code>, and, where one
+person may count in several cells (the quarters of a year, the groups of a
+Klettertreff column, the excursion groups of a year), add up to at least the
+total with none above it; that within a cell, persons are at most the
+attendances or participations, and these at most persons times events (a
+person attends an event once; used where the data keeps to that); and that
+no value is negative. Fixed cells enter with their counts as they are now.
+Over these linear equations and inequalities, with integrality relaxed, the
+audit computes the smallest and the largest value of the persons, and of
+the attendances or participations, of every suppressed cell with events.
+Its <strong>range</strong> is the distance between the largest and the smallest whole
+number in between (unbounded if there is no largest). A cell <strong>passes the
+audit</strong> if each of its ranges is <strong>at least k</strong>, or, where even suppressing
+every new cell would leave a range narrower, if it is as wide as that.</p>
+<p>The bounds come from a small exact linear-programming solver in
+<code class="docutils literal notranslate"><span class="pre">members/lp.py</span></code>: a two-phase simplex method on integers (rows with their
+own denominator, so every bound is an exact fraction), with Bland’s rule,
+so that it always ends, solving each group of cells that share no line on
+its own. The project has no numerical dependency; <code class="docutils literal notranslate"><span class="pre">scipy</span></code> (with <code class="docutils literal notranslate"><span class="pre">numpy</span></code>)
+would add tens of megabytes to the image for problems of at most a few
+hundred variables.</p>
+<p>The audit bounds each suppressed value once: suppressing one more cell
+only widens what is allowed, so a value found wide enough stays so; and it
+looks for the largest value only until it is <em>k</em> above the smallest. On a
+dense synthetic year, every group active in every quarter, a whole event
+year (the fourth quarter, or a revision) takes about 0.3 s with 10 groups,
+2 s with 25 and 9 s with 40, growing about with the cube of the number of
+active groups; a member quarter is smaller. There is no size limit: the
+counts are read in one transaction and the snapshots stored in another,
+and none is open while they are suppressed, so a longer audit only delays
+the daily task. If a concurrent run stored a snapshot of the same tables
+and year in between, nothing is stored: the daily task then takes what is
+still due once more, and a revision fails and is made again.
+Dropping a margin instead, such as the „all groups“ quarters, would remove one
+direction of <code class="docutils literal notranslate"><span class="pre">klettertreff</span></code> but not of <code class="docutils literal notranslate"><span class="pre">excursion-participants</span></code>, and
+change the tables; the audit needs neither.</p>
 <p><strong>Algorithm.</strong> A snapshot is computed from the raw counts of the cells it
 publishes for the first time (the <em>new</em> cells), the cells already fixed in
 earlier snapshots of the same revision set, and the <em>previous</em> snapshot:
-for member tables the previous quarter’s of the same year, for a revision
-the whole set it revises, otherwise none.</p>
+for member tables the latest earlier member snapshot of the same year (the
+previous quarter’s, or an earlier one if a quarter was skipped, so that a
+gap does not end carry-over), for a revision the whole set it revises,
+otherwise none.</p>
 <ol class="arabic simple">
 <li><p><strong>Primary.</strong> Suppress every new cell with fewer than <em>k</em> distinct
 persons, zero included, together with its other values (attendances,
 participations).</p></li>
 <li><p><strong>Carry-over.</strong> Suppress every new cell whose counterpart in the previous
 snapshot is suppressed, primary or complementary. For a revision, also
-every cell whose distinct persons differ from the published value by 1 to
-<em>k</em> − 1.</p></li>
+every cell whose distinct persons, attendances or participations differ
+from the published values by 1 to <em>k</em> − 1.</p></li>
 <li><p><strong>Complementary.</strong> Go through the lines in a fixed order (by table name,
 then rows by group ID with „all“, „none“ and „total“ last, then columns
-in column order). At the first line that does not pass, suppress one new
-cell of it, its total included, that is not yet suppressed and has
-events: the one with the
-fewest distinct persons; on a tie, the lower group ID, then the earlier
-column (age bands and genders in their fixed order, then quarters, the
-year, the total last). Then start again at the first line.</p></li>
-<li><p>Stop when every line passes. The total of every line is a new cell (a
-row’s year column appears only with its last quarter, and a revision
-recomputes the whole problem, so all its cells are new), a failing line
-has cells with events and so does its total, and each pass suppresses
-one more cell, so the loop ends.</p></li>
+in column order). At the first line that does not pass, suppress one
+<em>candidate</em> of it, its total included: a new cell that is not yet
+suppressed and has events: the one with the fewest distinct persons; on
+a tie, the lower group ID, then the earlier column (age bands and genders
+in their fixed order, then quarters, the year, the total last). Then
+start again at the first line. A line without a candidate (its other
+members are fixed) is left to the audit.</p></li>
+<li><p><strong>Audit.</strong> When every line with a candidate passes, audit every
+suppressed cell with events, in the fixed order. At the first that does
+not pass, suppress one candidate sharing a line with it, chosen as in
+step 3, or, if it shares a line with none, one of the whole problem,
+chosen the same way; then go back to step 3.</p></li>
+<li><p>Stop when the audit passes. Each round suppresses one more new cell, and
+once every candidate is suppressed, every range is what suppressing
+every new cell gives (a cell that is no candidate hides nothing, see
+below), so every cell passes the audit by its definition, and the loop
+ends.</p></li>
 </ol>
+<p>A new cell without events, or one that stays pinned to one value even with
+every new cell suppressed, is never a candidate: suppressing it would hide
+nothing (a year cell whose only quarter with events was published earlier
+is that quarter).</p>
 <p>Rows are sorted explicitly and nothing is random, so the same data and the
-same previous snapshot give the same snapshot, byte for byte. A line
-whose total is suppressed needs no rule. Otherwise the agent learns only the
-sum <em>S</em> ≥ <em>k</em> of the suppressed cells with events: none of them is pinned to
-0, and all are pinned only when all are <em>k</em> − 1, which shows no „1 of 1“ and
-no „all <em>n</em>“.</p>
+same previous snapshot give the same snapshot, byte for byte.</p>
+<p><strong>What the agent can learn</strong>, then, of a suppressed cell with events, from
+everything published in its revision set: for its persons and for its
+attendances or participations, only that each lies between two whole
+numbers <strong>at least k apart</strong>.
+So no suppressed cell is pinned to a value, 0 included, and a cell below
+<em>k</em> may as well be <em>k</em> or more: it shows no „1 of 1“, no „all <em>n</em>“, and no
+cell of 0. A range is narrower only where suppressing every new cell would
+not widen it: where the published events give the cell away anyway (a year
+without excursions has no participants), for a cell of at least <em>k</em> that
+cells published in an earlier quarter already give, or after late edits to
+a frozen quarter (see below). Within a set, that is; compared with the set a
+revision revises, a corrected cell can be estimated (see
+<a class="reference internal" href="#development-manual-anonymised-tokens-revisions"><span class="std std-ref">revisions</span></a>). The ranges are those of the linear relaxation,
+as is usual for audits of suppressed tables; an agent solving for whole
+numbers could, in rare cases, narrow one a little further.</p>
 <p><strong>Over time.</strong> Readings within a period are identical, and fixed cells never
-change, so repeated reading reveals nothing. What remains is comparing
-<strong>consecutive member snapshots</strong>:</p>
+change, so repeated reading reveals nothing. The frozen quarters and the year
+of an event revision set share lines, and are audited together: a quarter
+frozen later is audited with the earlier ones as fixed cells. Between other
+snapshots no sum holds, as the data changed in between; there carry-over
+applies, and what remains is comparing <strong>consecutive member snapshots</strong>:</p>
 <ul class="simple">
 <li><p>A suppressed cell published again in the next quarter would let the agent
 estimate its old value from the old line sum, assuming the other cells
@@ -553,6 +666,11 @@ knows its own comings and goings anyway.</p></li>
 <li><p>Late edits do not change frozen quarters, but they count in the year
 column taken later, so year minus the quarters may show how many
 attendances of a row were entered late in that year, not by whom.</p></li>
+<li><p>A revision and the set it revises: a published value never changes by 1
+to <em>k</em> − 1, but a corrected cell suppressed in the revision can be
+estimated exactly from the two sets‘ line sums, assuming its partners
+did not change (see
+<a class="reference internal" href="#development-manual-anonymised-tokens-revisions"><span class="std std-ref">revisions</span></a>).</p></li>
 </ul>
 <p>These residual risks are listed in the
 <a class="reference internal" href="#development-manual-anonymised-tokens-gdpr"><span class="std std-ref">legal note</span></a>.</p>
@@ -566,7 +684,8 @@ does can change them.</p>
 <p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/anonymised/feedback</span></code> lets the agent read feedback, e.g. to group
 it by topic. It is <strong>not anonymous</strong>.</p>
 <p>For owners with <code class="docutils literal notranslate"><span class="pre">feedback.view_feedback</span></code>, checked by <code class="docutils literal notranslate"><span class="pre">authorize</span></code> as in
-<code class="docutils literal notranslate"><span class="pre">list_feedback</span></code>. Newest first, paged by <code class="docutils literal notranslate"><span class="pre">limit</span></code>/<code class="docutils literal notranslate"><span class="pre">offset</span></code>; per note only
+<code class="docutils literal notranslate"><span class="pre">list_feedback</span></code>. Newest first, paged by <code class="docutils literal notranslate"><span class="pre">limit</span></code>/<code class="docutils literal notranslate"><span class="pre">offset</span></code> (like a
+table’s <code class="docutils literal notranslate"><span class="pre">revision</span></code>, one to nine ASCII digits, else 422); per note only
 <code class="docutils literal notranslate"><span class="pre">id</span></code>, <code class="docutils literal notranslate"><span class="pre">message</span></code>, <code class="docutils literal notranslate"><span class="pre">date</span></code> (<code class="docutils literal notranslate"><span class="pre">created</span></code> as a date), <code class="docutils literal notranslate"><span class="pre">status</span></code>
 (<code class="docutils literal notranslate"><span class="pre">"open"</span></code> or <code class="docutils literal notranslate"><span class="pre">"resolved"</span></code>) and <code class="docutils literal notranslate"><span class="pre">responses</span></code> (<code class="docutils literal notranslate"><span class="pre">message</span></code> and <code class="docutils literal notranslate"><span class="pre">date</span></code>
 each). Never <code class="docutils literal notranslate"><span class="pre">submitted_by</span></code>, <code class="docutils literal notranslate"><span class="pre">resolved_by</span></code>, <code class="docutils literal notranslate"><span class="pre">author</span></code>, <code class="docutils literal notranslate"><span class="pre">page_url</span></code>,
@@ -594,7 +713,16 @@ such as singling out. The agent receives counts over coarse categories, with
 no IDs, names, dates of birth or free text; each published <em>person</em> count is
 at least <em>k</em>. The one realistic route back to a person, a small cell telling
 someone who knows them something new, is closed by suppression, applied to
-stored snapshots that do not change between readings. Anonymity is judged
+stored snapshots that do not change between readings. Before a snapshot is
+stored, an exact audit over every sum of the table (and of the frozen
+quarters it shares lines with) ensures that each suppressed cell can only be
+placed between whole numbers at least <em>k</em> apart: none is pinned to a value,
+0 included, and none can be shown to be below <em>k</em>, except where the
+published numbers of events alone give it away (a year without excursions
+has no participants), for a cell of at least <em>k</em> that cells published in an
+earlier quarter already give (such as a year’s participations, the sum of
+its published quarters), or, after late edits to a frozen quarter, as far
+as the earlier quarters allow. Anonymity is judged
 from the recipient’s means (CJEU, <em>EDPS v SRB</em>, C-413/23 P, 2025).</p>
 <p><strong>Residual risk over time</strong>, accepted by this design and to be signed off:
 comparing two consecutive quarterly member snapshots shows net changes per
@@ -608,7 +736,18 @@ change. In every quarter, a cell that was published (at least <em>k</em>) and is
 suppressed in the next quarter because it dropped below <em>k</em> may likewise
 be estimated from the new line sum, assuming its partners did not change;
 this shows a cell below <em>k</em> shrinking by a few persons, not who left. The
-year column may show how many attendances were entered late.
+year column may show how many attendances were entered late. A
+<strong>revision</strong> may likewise show that a cell was corrected, and no published
+value changes by 1 to <em>k</em> − 1 (in persons, attendances or participations);
+but a corrected cell suppressed in the revision may likewise be estimated
+from the line sums of both revisions, assuming its partners did not
+change, and then its new value is exact, even below <em>k</em>. A published reason
+that named the corrected record would make that assumption certain, so a
+reason says only what kind of correction was made: the command refuses
+one with a digit or with the name of a member or a group. Such an estimate
+shows a corrected count of a group and quarter, not whom it concerns.
+The audit’s ranges are those of the linear relaxation: an agent solving
+for whole numbers could, in rare cases, narrow a range a little further.
 None of these names a person or reveals more than coarse attributes;
 quarterly instead of monthly snapshots reduce how often they occur.</p>
 <p><strong>Computing them is still processing</strong>, by the section as controller, under
@@ -641,13 +780,32 @@ for feedback, possible special-category data are EDPB indicators) covering
 both the snapshots and the feedback route; the provider agreement for
 feedback, covering Art. 9 data and data about minors.</p>
 </section>
+<section id="settings">
+<h2>Settings<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#settings" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#settings'">¶</a></h2>
+<p>All in <code class="docutils literal notranslate"><span class="pre">[api]</span></code> of <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code>, besides the time of the daily task:</p>
+<div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[api]</span>
+</span><span id="line-2"><span class="n">anonymised_enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span><span class="w">          </span><span class="c1"># API_ANONYMISED_ENABLED, off until signed off</span>
+</span><span id="line-3"><span class="n">anonymised_min_cell_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span><span class="w">        </span><span class="c1"># k, never below 3 (system check members.E005)</span>
+</span><span id="line-4"><span class="n">anonymised_freeze_days</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">14</span><span class="w">         </span><span class="c1"># API_ANONYMISED_FREEZE_DAYS</span>
+</span><span id="line-5"><span class="n">anonymised_snapshot_years</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span><span class="w">       </span><span class="c1"># API_ANONYMISED_SNAPSHOT_YEARS</span>
+</span><span id="line-6"><span class="n">anonymised_feedback_months</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">12</span><span class="w">     </span><span class="c1"># API_ANONYMISED_FEEDBACK_MONTHS</span>
+</span><span id="line-7"><span class="n">anonymised_feedback_providers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[]</span><span class="w">  </span><span class="c1"># the providers named in the token dialog</span>
+</span><span id="line-8">
+</span><span id="line-9"><span class="k">[schedules]</span>
+</span><span id="line-10"><span class="n">anonymised_snapshots</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"00:00"</span><span class="w">      </span><span class="c1"># ANONYMISED_SNAPSHOTS_TIME, "" switches the task off</span>
+</span></code></pre></div>
+</div>
+<p>The token dialog learns whether to offer an anonymised token, and which
+providers to name, from <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/logindata/tokens/options</span></code>.</p>
+</section>
 <section id="implementation-and-tests">
 <h2>Implementation and tests<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#implementation-and-tests" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#implementation-and-tests'">¶</a></h2>
 <p><code class="docutils literal notranslate"><span class="pre">PersonalAccessToken.anonymised</span></code> and the settings; the read-only check,
 <code class="docutils literal notranslate"><span class="pre">allow_anonymised</span></code> and <code class="docutils literal notranslate"><span class="pre">AnonymisedBearer</span></code> in <code class="docutils literal notranslate"><span class="pre">contrib/api/auth.py</span></code>;
 <code class="docutils literal notranslate"><span class="pre">members.AnonymisedSnapshot</span></code> and its migration; <code class="docutils literal notranslate"><span class="pre">members/anonymised.py</span></code>
 with one <code class="docutils literal notranslate"><span class="pre">Count(...,</span> <span class="pre">distinct=True)</span></code> query per table and one
-<code class="docutils literal notranslate"><span class="pre">suppress(new_cells,</span> <span class="pre">fixed_cells,</span> <span class="pre">previous,</span> <span class="pre">k)</span></code> and <code class="docutils literal notranslate"><span class="pre">take_snapshots()</span></code>;
+<code class="docutils literal notranslate"><span class="pre">suppress(new_cells,</span> <span class="pre">fixed_cells,</span> <span class="pre">previous,</span> <span class="pre">k)</span></code> (with the audit’s
+<code class="docutils literal notranslate"><span class="pre">relations</span></code>) and <code class="docutils literal notranslate"><span class="pre">take_snapshots()</span></code>; the solver <code class="docutils literal notranslate"><span class="pre">members/lp.py</span></code>;
 the task <code class="docutils literal notranslate"><span class="pre">members.tasks.take_anonymised_snapshots</span></code> and its beat entry and
 <code class="docutils literal notranslate"><span class="pre">ANONYMISED_SNAPSHOTS_TIME</span></code> in <code class="docutils literal notranslate"><span class="pre">members/schedules.py</span></code>; the management
 command <code class="docutils literal notranslate"><span class="pre">anonymised_snapshots</span></code>;
@@ -664,16 +822,24 @@ without a request;</p></li>
 <li><p>every non-<code class="docutils literal notranslate"><span class="pre">GET</span></code>/<code class="docutils literal notranslate"><span class="pre">HEAD</span></code> request with an anonymised token is refused with
 <code class="docutils literal notranslate"><span class="pre">anonymised_read_only</span></code>, on <code class="docutils literal notranslate"><span class="pre">/api/anonymised/</span></code> and elsewhere (feedback
 form and logout included), and an anonymised token is always created
-read-only;</p></li>
+read-only; <code class="docutils literal notranslate"><span class="pre">HEAD</span></code>, <code class="docutils literal notranslate"><span class="pre">OPTIONS</span></code> and <code class="docutils literal notranslate"><span class="pre">POST</span></code> on <code class="docutils literal notranslate"><span class="pre">/api/anonymised/</span></code> get
+405 with no data, as its routes are <code class="docutils literal notranslate"><span class="pre">GET</span></code> only;</p></li>
 <li><p>no person field, ID or canary name in any response;</p></li>
-<li><p>a property test that every line passes the suppression rule, that
-<code class="docutils literal notranslate"><span class="pre">suppress</span></code> gives identical output for the same input in any row order,
-that no cell suppressed in the previous snapshot of the year is published,
-and that a revision suppresses changes of 1 to <em>k</em> − 1; <em>k</em> below 3 fails
-the system check;</p></li>
+<li><p>the solver of <code class="docutils literal notranslate"><span class="pre">members/lp.py</span></code> against the vertices of random small
+problems (bounds, unbounded and infeasible problems, redundant equations);</p></li>
+<li><p>a property test with an <strong>attacker written apart from the audit</strong>: on
+seeded random member tables, event years taken quarter by quarter and as
+one revision, and <code class="docutils literal notranslate"><span class="pre">excursion-participants</span></code>, no suppressed cell’s range
+is narrower than promised above; the reviewed cases as fixed tests (group
+A’s single Q1 session, also end to end through the stored snapshots, and
+the <code class="docutils literal notranslate"><span class="pre">excursion-participants</span></code> table whose rows and columns pinned three
+cells to 0); <code class="docutils literal notranslate"><span class="pre">suppress</span></code> gives identical output for the same input in
+any row order, no cell suppressed in the previous snapshot of the year is
+published, and a revision suppresses changes of 1 to <em>k</em> − 1; <em>k</em> below 3
+fails the system check;</p></li>
 <li><p>revisions: <code class="docutils literal notranslate"><span class="pre">--revise</span></code> writes every table and period of the problem with
 one revision number, a shared group total is suppressed in both member
-tables or in neither, every line of a revised event year passes,
+tables or in neither, no cell of a revised event year can be narrowed,
 <code class="docutils literal notranslate"><span class="pre">?revision=latest</span></code> never mixes revisions, and a member quarter cannot be
 revised more than 14 days after it;</p></li>
 <li><p>snapshots: the task is idempotent and takes each snapshot once, at the
@@ -684,7 +850,13 @@ who are unconfirmed, inactive or left by the quarter’s end are not
 counted; editing
 data after a snapshot does not change any response; a period without a
 snapshot is a 404; <code class="docutils literal notranslate"><span class="pre">save</span></code> refuses to change a snapshot; no snapshot
-stores the value of a suppressed cell; retention deletes old years;</p></li>
+stores the value of a suppressed cell; retention deletes old years; a
+run that loses the race against a concurrent one, or whose stored basis
+changed while it suppressed, stores nothing and takes what that one
+left, a concurrent revision stores nothing; no transaction is open while
+a snapshot is suppressed; a revision refuses a reason with a digit or a
+member’s or group’s name, and suppresses a total whose attendances
+changed by 1 to <em>k</em> − 1;</p></li>
 <li><p>the global guards for each table, for anonymised and ordinary tokens
 alike; an ordinary token and an anonymised one of the same owner get the
 same response for every <code class="docutils literal notranslate"><span class="pre">/api/anonymised/</span></code> route;</p></li>
@@ -755,6 +927,7 @@ OAuth applications (would need an OAuth scope).</p>
 </li>
 <li><a :data-current="activeSection === '#feedback-read-only'" class="reference internal" href="#feedback-read-only">Feedback (read only)</a></li>
 <li><a :data-current="activeSection === '#legal-note'" class="reference internal" href="#legal-note">Legal note</a></li>
+<li><a :data-current="activeSection === '#settings'" class="reference internal" href="#settings">Settings</a></li>
 <li><a :data-current="activeSection === '#implementation-and-tests'" class="reference internal" href="#implementation-and-tests">Implementation and tests</a></li>
 <li><a :data-current="activeSection === '#later-writes'" class="reference internal" href="#later-writes">Later: writes</a></li>
 </ul>
