@@ -51,8 +51,11 @@ work. Numbers in parentheses are pull requests on
   it, suppressing every cell below *k* persons (`[api] anonymised_min_cell_size`, default 5,
   never below 3) and further cells until an exact audit over every sum of the tables places no
   suppressed cell between bounds less than *k* apart. `manage.py anonymised_snapshots` runs it
-  by hand and revises (`--revise members 2026-Q3`, `--revise events 2026`, `--reason`) or deletes
-  (`--delete-all`) snapshots; years are deleted after `[api] anonymised_snapshot_years` (5).
+  by hand and revises (`--revise members 2026-Q3`, `--revise events 2026`, `--reason`, which is
+  published and so may name no date, number, member or group) or deletes (`--delete-all`)
+  snapshots; a revision also suppresses every cell whose persons, attendances or participations
+  changed by 1 to *k* − 1. Years are deleted after `[api] anonymised_snapshot_years` (5).
+  Snapshots are suppressed outside any database transaction.
   Tokens of third-party applications are refused on `/api/anonymised/` even with the
   `kompass-api` scope. **The feature stays off** (`[api] anonymised_enabled = false`) until the
   legal points in the development manual's "Anonymised access tokens" are signed off; while it is
