@@ -16,3 +16,4 @@ from .token_policy import *
 from .two_factor import *
 from .two_factor_policy import *
 from .webauthn_relying_party import *
+from .anonymised_tokens import *

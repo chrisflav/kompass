@@ -13608,6 +13608,151 @@
         ]
       }
     },
+    "/api/anonymised/catalogue": {
+      "get": {
+        "operationId": "members_api_anonymised_catalogue",
+        "summary": "Catalogue",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnonymisedCatalogue"
+                }
+              }
+            }
+          }
+        },
+        "description": "The groups, age bands and genders the tables use, and the stored snapshots.",
+        "tags": [
+          "anonymised"
+        ],
+        "security": [
+          {
+            "AnonymisedBearer": []
+          }
+        ]
+      }
+    },
+    "/api/anonymised/tables/{name}": {
+      "get": {
+        "operationId": "members_api_anonymised_read_table",
+        "summary": "Read Table",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "year",
+            "schema": {
+              "default": "",
+              "title": "Year",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "quarter",
+            "schema": {
+              "default": "",
+              "title": "Quarter",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "schema": {
+              "default": "latest",
+              "title": "Revision",
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnonymisedTable"
+                }
+              }
+            }
+          }
+        },
+        "description": "One table: the event tables of a ``year`` (its frozen quarters so far, and\nthe year once complete), the member tables of a ``quarter`` (``2026-Q3``).\n\n``revision`` (default ``latest``) selects a whole revision set, so that the\nquarters and the year column always come from the same one. A period\nwithout a snapshot is a 404.",
+        "tags": [
+          "anonymised"
+        ],
+        "security": [
+          {
+            "AnonymisedBearer": []
+          }
+        ]
+      }
+    },
+    "/api/anonymised/feedback": {
+      "get": {
+        "operationId": "members_api_anonymised_read_feedback",
+        "summary": "Read Feedback",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": "50",
+              "title": "Limit",
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": "0",
+              "title": "Offset",
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnonymisedFeedbackPage"
+                }
+              }
+            }
+          }
+        },
+        "description": "Feedback, newest first, with e-mail addresses and phone numbers masked.\n\nNot anonymous: a note may name or describe its sender or others. Only the\nnote's ID, text, date and status and the answers' text and date are given;\nresolved notes older than ``API_ANONYMISED_FEEDBACK_MONTHS`` are left out.",
+        "tags": [
+          "anonymised"
+        ],
+        "security": [
+          {
+            "AnonymisedBearer": []
+          }
+        ]
+      }
+    },
     "/api/members/public/echo/{key}": {
       "get": {
         "operationId": "members_api_public_echo_verify",
@@ -15388,6 +15533,34 @@
           },
           "required": true
         },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/logindata/tokens/options": {
+      "get": {
+        "operationId": "logindata_api_tokens_router_token_options",
+        "summary": "Token Options",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenOptions"
+                }
+              }
+            }
+          }
+        },
+        "description": "What a new token may be.",
+        "tags": [
+          "logindata"
+        ],
         "security": [
           {
             "OAuth2Bearer": []
@@ -31885,6 +32058,320 @@
         "title": "RespondIn",
         "type": "object"
       },
+      "AnonymisedCatalogue": {
+        "description": "What there is to read: groups, age bands, genders, the tables the user may\nread with their snapshots, and whether the feedback list may be read. No counts.",
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/AnonymisedGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "age_bands": {
+            "items": {
+              "$ref": "#/components/schemas/AnonymisedLabel"
+            },
+            "title": "Age Bands",
+            "type": "array"
+          },
+          "genders": {
+            "items": {
+              "$ref": "#/components/schemas/AnonymisedLabel"
+            },
+            "title": "Genders",
+            "type": "array"
+          },
+          "tables": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tables",
+            "type": "array"
+          },
+          "feedback": {
+            "title": "Feedback",
+            "type": "boolean"
+          },
+          "snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/AnonymisedSnapshotInfo"
+            },
+            "title": "Snapshots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "groups",
+          "age_bands",
+          "genders",
+          "tables",
+          "feedback",
+          "snapshots"
+        ],
+        "title": "AnonymisedCatalogue",
+        "type": "object"
+      },
+      "AnonymisedGroup": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "AnonymisedGroup",
+        "type": "object"
+      },
+      "AnonymisedLabel": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "AnonymisedLabel",
+        "type": "object"
+      },
+      "AnonymisedSnapshotInfo": {
+        "properties": {
+          "table": {
+            "title": "Table",
+            "type": "string"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "taken_at": {
+            "format": "date-time",
+            "title": "Taken At",
+            "type": "string"
+          },
+          "k": {
+            "title": "K",
+            "type": "integer"
+          },
+          "algorithm": {
+            "title": "Algorithm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "table",
+          "period",
+          "revision",
+          "reason",
+          "taken_at",
+          "k",
+          "algorithm"
+        ],
+        "title": "AnonymisedSnapshotInfo",
+        "type": "object"
+      },
+      "AnonymisedCell": {
+        "description": "One cell: its row (a group ID, ``\"all\"``, ``\"none\"``, an age band or\n``\"total\"``), its column, and its values, ``null`` where suppressed.",
+        "properties": {
+          "row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Row"
+          },
+          "column": {
+            "title": "Column",
+            "type": "string"
+          },
+          "suppressed": {
+            "title": "Suppressed",
+            "type": "boolean"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "row",
+          "column",
+          "suppressed",
+          "values"
+        ],
+        "title": "AnonymisedCell",
+        "type": "object"
+      },
+      "AnonymisedTable": {
+        "description": "One table of one period, from one revision set.",
+        "properties": {
+          "table": {
+            "title": "Table",
+            "type": "string"
+          },
+          "period": {
+            "title": "Period",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "measures": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Measures",
+            "type": "array"
+          },
+          "snapshots": {
+            "items": {
+              "$ref": "#/components/schemas/AnonymisedSnapshotInfo"
+            },
+            "title": "Snapshots",
+            "type": "array"
+          },
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/AnonymisedCell"
+            },
+            "title": "Cells",
+            "type": "array"
+          }
+        },
+        "required": [
+          "table",
+          "period",
+          "revision",
+          "reason",
+          "measures",
+          "snapshots",
+          "cells"
+        ],
+        "title": "AnonymisedTable",
+        "type": "object"
+      },
+      "AnonymisedFeedback": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "resolved"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "responses": {
+            "items": {
+              "$ref": "#/components/schemas/AnonymisedFeedbackResponse"
+            },
+            "title": "Responses",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "message",
+          "date",
+          "status",
+          "responses"
+        ],
+        "title": "AnonymisedFeedback",
+        "type": "object"
+      },
+      "AnonymisedFeedbackPage": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AnonymisedFeedback"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "title": "AnonymisedFeedbackPage",
+        "type": "object"
+      },
+      "AnonymisedFeedbackResponse": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "date"
+        ],
+        "title": "AnonymisedFeedbackResponse",
+        "type": "object"
+      },
       "EchoVerifyOut": {
         "description": "Result of verifying an echo key (mirrors the password prompt step).",
         "properties": {
@@ -33549,6 +34036,10 @@
             "title": "Read Only",
             "type": "boolean"
           },
+          "anonymised": {
+            "title": "Anonymised",
+            "type": "boolean"
+          },
           "created": {
             "format": "date-time",
             "title": "Created",
@@ -33584,6 +34075,7 @@
           "id",
           "name",
           "read_only",
+          "anonymised",
           "created",
           "expires",
           "user",
@@ -33625,6 +34117,10 @@
             "title": "Read Only",
             "type": "boolean"
           },
+          "anonymised": {
+            "title": "Anonymised",
+            "type": "boolean"
+          },
           "created": {
             "format": "date-time",
             "title": "Created",
@@ -33664,6 +34160,7 @@
           "id",
           "name",
           "read_only",
+          "anonymised",
           "created",
           "expires",
           "user",
@@ -33707,12 +34204,39 @@
               }
             ],
             "title": "User Id"
+          },
+          "anonymised": {
+            "default": false,
+            "title": "Anonymised",
+            "type": "boolean"
           }
         },
         "required": [
           "name"
         ],
         "title": "PersonalTokenIn",
+        "type": "object"
+      },
+      "TokenOptions": {
+        "description": "What the token dialog offers: ``anonymised`` while that is switched on,\nand the AI providers approved for reading feedback with such a token.",
+        "properties": {
+          "anonymised": {
+            "title": "Anonymised",
+            "type": "boolean"
+          },
+          "feedback_providers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Feedback Providers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "anonymised",
+          "feedback_providers"
+        ],
+        "title": "TokenOptions",
         "type": "object"
       },
       "FactorOut": {
@@ -34315,6 +34839,10 @@
     },
     "securitySchemes": {
       "OAuth2Bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "AnonymisedBearer": {
         "type": "http",
         "scheme": "bearer"
       },

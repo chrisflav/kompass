@@ -37,3 +37,4 @@ from .excursion_registration_api import *
 from .schedules import *
 from .api_startpage import *
 from .migrations import *
+from .anonymised_suppression import *
