@@ -13,6 +13,7 @@ those of the local date in ``TIME_ZONE``.
 """
 
 import datetime
+import math
 import re
 from collections import defaultdict
 from dataclasses import dataclass
@@ -32,6 +33,7 @@ from django.db.models import When
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
+from . import lp
 from .models import AnonymisedSnapshot
 from .models import DIVERSE
 from .models import FEMALE
@@ -209,12 +211,15 @@ class Cell:
 @dataclass(frozen=True)
 class Line:
     """Cells adding up to a published ``total``; ``added`` whether their
-    attendances or participations add up too."""
+    attendances or participations add up too, ``overlap`` whether a person
+    may count in several of them (so that their distinct persons add up to
+    at least the total, and none is more than it)."""
 
     order: tuple
     cells: tuple
     total: tuple
     added: bool
+    overlap: bool
 
 
 def lines(keys):
@@ -222,10 +227,10 @@ def lines(keys):
     keys = set(keys)
     found = []
 
-    def line(order, cells, total, added):
+    def line(order, cells, total, added, overlap):
         cells = tuple(sorted((key for key in cells if key in keys), key=cell_order))
         if cells and total in keys:
-            found.append(Line(order, cells, total, added))
+            found.append(Line(order, cells, total, added, overlap))
 
     grid = defaultdict(lambda: (set(), set()))
     for table, row, column in keys:
@@ -242,6 +247,7 @@ def lines(keys):
                     [(table, row, q) for q in quarters],
                     (table, row, year),
                     True,
+                    True,
                 )
         if table == KLETTERTREFF:
             for column in columns:
@@ -249,6 +255,7 @@ def lines(keys):
                     (table, 1, column_order(column)),
                     [(table, row, column) for row in rows if isinstance(row, int)],
                     (table, ALL, column),
+                    True,
                     True,
                 )
         else:
@@ -258,6 +265,7 @@ def lines(keys):
                     [(table, row, year) for row in rows],
                     (EXCURSION_PARTICIPANTS, TOTAL, TOTAL),
                     False,
+                    True,
                 )
     table = EXCURSION_PARTICIPANTS
     for row in BANDS + [TOTAL]:
@@ -266,12 +274,14 @@ def lines(keys):
             [(table, row, g) for g in GENDER_NAMES],
             (table, row, TOTAL),
             False,
+            False,
         )
     for column in GENDER_NAMES + [TOTAL]:
         line(
             (table, 1, column_order(column)),
             [(table, b, column) for b in BANDS],
             (table, TOTAL, column),
+            False,
             False,
         )
     # The two member tables share their group totals, held by the age table.
@@ -282,26 +292,95 @@ def lines(keys):
             [(MEMBERS_GROUP_AGE, row, b) for b in BANDS],
             total,
             False,
+            False,
         )
         line(
             (MEMBERS_GROUP_GENDER, 0, row_order(row)),
             [(MEMBERS_GROUP_GENDER, row, g) for g in GENDER_NAMES],
             total,
             False,
+            False,
         )
     return sorted(found, key=lambda line: line.order)
 
 
+def hidden_members(line, cells, suppressed):
+    """The suppressed cells with events of ``line``, its total included."""
+    return [key for key in (*line.cells, line.total) if key in suppressed and cells[key].has_events]
+
+
 def passes(line, cells, suppressed, k):
-    """Whether ``line`` gives away none of its suppressed cells."""
-    if line.total in suppressed:
-        return True
-    hidden = [key for key in line.cells if key in suppressed and cells[key].has_events]
+    """Whether ``line`` on its own gives away none of its suppressed cells.
+
+    A suppressed total is a hidden member like any other: a line with only
+    one hidden member gives it away, the total included.
+    """
+    hidden = hidden_members(line, cells, suppressed)
     if not hidden:
         return True
-    if len(hidden) < 2 or sum(cells[key].persons for key in hidden) < k:
+    if len(hidden) < 2:
+        return False
+    if line.total in hidden:
+        return True
+    if sum(cells[key].persons for key in hidden) < k:
         return False
     return not line.added or sum(cells[key].added for key in hidden) >= k
+
+
+def values_of(cell):
+    """The values of ``cell`` that suppression hides: persons, and what adds up besides."""
+    return ("persons",) if cell.added is None else ("persons", "added")
+
+
+def relations(cells, suppressed, lines):
+    """What an agent knows about the suppressed cells, as constraints for :func:`lp.ranges`.
+
+    The variables are ``(value, key)`` of the suppressed cells with events;
+    published values are known, and a cell without events is known to be 0.
+    Each line's attendances or participations add up to its total where
+    ``line.added``; its persons add up to the total, or, where they may
+    overlap, to at least the total with none more than it. A cell's persons
+    are at most its attendances, and these at most persons times events
+    where the data keeps to that (a person attends an event once).
+    """
+
+    def constraint(terms, sense):
+        coefficients, rhs = defaultdict(int), 0
+        for factor, value, key in terms:
+            if key not in suppressed:
+                rhs -= factor * getattr(cells[key], value)
+            elif cells[key].has_events:
+                coefficients[(value, key)] += factor
+        return dict(coefficients), sense, rhs
+
+    found = []
+    for line in lines:
+        for value in ("added", "persons") if line.added else ("persons",):
+            terms = [(1, value, key) for key in line.cells] + [(-1, value, line.total)]
+            exact = value == "added" or not line.overlap
+            found.append(constraint(terms, lp.EQ if exact else lp.GE))
+        if line.overlap:
+            for key in line.cells:
+                found.append(constraint([(1, "persons", line.total), (-1, "persons", key)], lp.GE))
+    for key in sorted(suppressed, key=cell_order):
+        cell = cells[key]
+        if cell.has_events and cell.added is not None:
+            found.append(constraint([(1, "added", key), (-1, "persons", key)], lp.GE))
+            if cell.added <= cell.events * cell.persons:
+                found.append(constraint([(cell.events, "persons", key), (-1, "added", key)], lp.GE))
+    return found
+
+
+def bounds(cells, suppressed, keys, lines):
+    """``((value, key), (smallest, largest))`` that :func:`relations` allow for
+    the values of the cells ``keys``, one after the other (``None`` if unbounded)."""
+    targets = [(value, key) for key in keys for value in values_of(cells[key])]
+    return lp.ranges(relations(cells, suppressed, lines), targets)
+
+
+def width(low, high):
+    """How far apart the smallest and the largest whole value in ``[low, high]`` lie."""
+    return math.inf if high is None else math.floor(high) - math.ceil(low)
 
 
 def suppress(new_cells, fixed_cells, previous, k, revision=False):
@@ -315,6 +394,10 @@ def suppress(new_cells, fixed_cells, previous, k, revision=False):
     ``revision`` also suppresses every cell that differs from its published
     value by 1 to ``k - 1`` persons. Nothing depends on the order of the
     mappings.
+
+    Once every line passes, the audit bounds every suppressed cell over
+    everything published (:func:`relations`); while one can take fewer than
+    ``k + 1`` whole values, one more cell is suppressed.
     """
     cells = {key: cell for key, (cell, _hidden) in fixed_cells.items()} | dict(new_cells)
     new = set(new_cells)
@@ -328,20 +411,70 @@ def suppress(new_cells, fixed_cells, previous, k, revision=False):
             or (revision and published is not None and 1 <= abs(persons - published) < k)
         ):
             suppressed.add(key)
+    every_line = lines(cells)
     # A line of fixed cells only was decided when they were published.
-    todo = [line for line in lines(cells) if new & {line.total, *line.cells}]
-    while True:
-        failing = next((line for line in todo if not passes(line, cells, suppressed, k)), None)
-        if failing is None:
-            return suppressed & new
-        candidates = [
+    todo = [line for line in every_line if new & {line.total, *line.cells}]
+
+    # What suppressing every new cell gives: no cell can be protected more,
+    # and a new cell it still pins is as good as published.
+    keys = sorted((key for key in suppressed | new if cells[key].has_events), key=cell_order)
+    best = dict(bounds(cells, suppressed | new, keys, every_line))
+    derived = {
+        key
+        for key in new
+        if all(
+            high is not None and low == high
+            for (_value, other), (low, high) in best.items()
+            if other == key
+        )
+    }
+
+    def candidates(keys):
+        return [
             key
-            for key in (*failing.cells, failing.total)
-            if key in new and key not in suppressed and cells[key].has_events
+            for key in keys
+            if key in new and key not in suppressed and key not in derived and cells[key].has_events
         ]
-        if not candidates:  # pragma: no cover - the design rules this out
-            raise SnapshotError(f"Line {failing.order} cannot be made to pass.")
-        suppressed.add(min(candidates, key=lambda key: (cells[key].persons, cell_order(key))))
+
+    def smallest(keys):
+        return min(keys, key=lambda key: (cells[key].persons, cell_order(key)))
+
+    while True:
+        failing = next(
+            (
+                line
+                for line in todo
+                if not passes(line, cells, suppressed, k) and candidates((*line.cells, line.total))
+            ),
+            None,
+        )
+        if failing is not None:
+            suppressed.add(smallest(candidates((*failing.cells, failing.total))))
+            continue
+        hidden = sorted((key for key in suppressed if cells[key].has_events), key=cell_order)
+        unsafe = next(
+            (
+                key
+                for target, found in bounds(cells, suppressed, hidden, every_line)
+                if width(*found) < min(k, width(*best[target]))
+            ),
+            None,
+        )
+        if unsafe is None:
+            return suppressed & new
+        partners = sorted(
+            {
+                member
+                for line in every_line
+                if unsafe in (*line.cells, line.total)
+                for member in (*line.cells, line.total)
+            },
+            key=cell_order,
+        )
+        choice = candidates(partners) or candidates(sorted(new, key=cell_order))
+        if not choice:  # pragma: no cover - suppressing every new cell gives the required width
+            raise SnapshotError(f"Cell {unsafe} cannot be protected.")
+        suppressed.add(smallest(choice))
 
 
 # Raw counts

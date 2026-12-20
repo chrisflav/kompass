@@ -1,10 +1,13 @@
 """The suppression algorithm of the anonymised tables, tested on random tables."""
 
+import math
 import random
+from collections import defaultdict
 
 from django.core import checks
 from django.test import override_settings
 from django.test import SimpleTestCase
+from members import lp
 from members.anonymised import ALL
 from members.anonymised import BANDS
 from members.anonymised import Cell
@@ -82,14 +85,111 @@ def year_cells(quarters):
     return cells
 
 
-def participant_problem(rng):
-    cells = {}
+def participant_problem(rng, excursions=None):
+    """Random ``excursion-participants``, with as many participants as the year's
+    ``excursions`` rows allow: at least the largest row, at most all of them."""
     grid = {(b, g): rng.choice([0, 1, 2, 4, 7]) for b in BANDS for g in GENDER_NAMES}
+    if excursions is not None:
+        rows = [
+            c.persons
+            for (t, _r, column), c in excursions.items()
+            if (t, column) == (EXCURSIONS, YEAR)
+        ]
+        total = sum(grid.values())
+        while not max(rows) <= total <= sum(rows):
+            key = rng.choice(sorted(grid))
+            change = 1 if total < max(rows) else -1 if grid[key] else 0
+            grid[key] += change
+            total += change
+    cells = {}
     for band in BANDS + [TOTAL]:
         for gender in GENDER_NAMES + [TOTAL]:
             n = sum(v for (b, g), v in grid.items() if band in (b, TOTAL) and gender in (g, TOTAL))
             cells[(EXCURSION_PARTICIPANTS, band, gender)] = Cell(n)
     return cells
+
+
+def attack(cells, suppressed, new=None):
+    """``{(value, key): width}`` of the suppressed cells with events, for an agent
+    who knows every published value and how the tables add up.
+
+    Written apart from :func:`members.anonymised.relations` on purpose. With
+    ``new``, the widths are those with every cell of ``new`` suppressed too.
+    """
+    if new is not None:
+        suppressed = set(suppressed) | set(new)
+    constraints = []
+
+    def term(factor, value, key):
+        if key not in suppressed:
+            return {}, -factor * getattr(cells[key], value)
+        if cells[key].has_events:
+            return {(value, key): factor}, 0
+        return {}, 0
+
+    def add(terms, sense):
+        coefficients, rhs = defaultdict(int), 0
+        for factor, value, key in terms:
+            found, constant = term(factor, value, key)
+            for variable, a in found.items():
+                coefficients[variable] += a
+            rhs += constant
+        constraints.append((dict(coefficients), sense, rhs))
+
+    def adds_up(parts, total, value, exact):
+        parts = [key for key in parts if key in cells]
+        if total not in cells or not parts:
+            return
+        add([(1, value, key) for key in parts] + [(-1, value, total)], lp.EQ if exact else lp.GE)
+        if not exact:
+            for key in parts:
+                add([(1, value, total), (-1, value, key)], lp.GE)
+
+    rows = defaultdict(set)
+    columns = defaultdict(set)
+    for table, row, column in cells:
+        rows[table].add(row)
+        columns[table].add(column)
+    for table in (KLETTERTREFF, EXCURSIONS):
+        for row in rows[table]:
+            quarters = [(table, row, q) for q in QUARTERS]
+            adds_up(quarters, (table, row, YEAR), "added", True)
+            adds_up(quarters, (table, row, YEAR), "persons", False)
+    for column in columns[KLETTERTREFF]:
+        groups = [(KLETTERTREFF, row, column) for row in rows[KLETTERTREFF] if row != ALL]
+        adds_up(groups, (KLETTERTREFF, ALL, column), "added", True)
+        adds_up(groups, (KLETTERTREFF, ALL, column), "persons", False)
+    adds_up(
+        [(EXCURSIONS, row, YEAR) for row in rows[EXCURSIONS]],
+        (EXCURSION_PARTICIPANTS, TOTAL, TOTAL),
+        "persons",
+        False,
+    )
+    for band in BANDS + [TOTAL]:
+        cells_of = [(EXCURSION_PARTICIPANTS, band, g) for g in GENDER_NAMES]
+        adds_up(cells_of, (EXCURSION_PARTICIPANTS, band, TOTAL), "persons", True)
+    for gender in GENDER_NAMES + [TOTAL]:
+        cells_of = [(EXCURSION_PARTICIPANTS, b, gender) for b in BANDS]
+        adds_up(cells_of, (EXCURSION_PARTICIPANTS, TOTAL, gender), "persons", True)
+    for row in rows[MEMBERS_GROUP_AGE]:
+        total = (MEMBERS_GROUP_AGE, row, TOTAL)
+        adds_up([(MEMBERS_GROUP_AGE, row, b) for b in BANDS], total, "persons", True)
+        adds_up([(MEMBERS_GROUP_GENDER, row, g) for g in GENDER_NAMES], total, "persons", True)
+    targets = []
+    for key in sorted(suppressed, key=cell_order):
+        cell = cells[key]
+        if not cell.has_events:
+            continue
+        targets.append(("persons", key))
+        if cell.added is not None:
+            targets.append(("added", key))
+            add([(1, "added", key), (-1, "persons", key)], lp.GE)
+            if cell.added <= cell.events * cell.persons:
+                add([(cell.events, "persons", key), (-1, "added", key)], lp.GE)
+    return {
+        target: math.inf if high is None else math.floor(high) - math.ceil(low)
+        for target, (low, high) in lp.ranges(constraints, targets)
+    }
 
 
 def shuffled(rng, mapping):
@@ -98,10 +198,54 @@ def shuffled(rng, mapping):
     return dict(items)
 
 
+def klettertreff_year(rows):
+    """The ``klettertreff`` cells of ``{group: [(attendances, attendees, sessions)] * 4}``,
+    with all groups and the year."""
+    cells = {}
+    for group, quarters in rows.items():
+        for column, values in zip(QUARTERS, quarters, strict=True):
+            cells[(KLETTERTREFF, group, column)] = Cell(values[1], values[0], values[2])
+    for column in QUARTERS:
+        parts = [cells[(KLETTERTREFF, group, column)] for group in rows]
+        cells[(KLETTERTREFF, ALL, column)] = add_up(parts)
+    for row in [*rows, ALL]:
+        cells[(KLETTERTREFF, row, YEAR)] = add_up([cells[(KLETTERTREFF, row, q)] for q in QUARTERS])
+    return cells
+
+
+def add_up(parts):
+    return Cell(
+        sum(c.persons for c in parts), sum(c.added for c in parts), sum(c.events for c in parts)
+    )
+
+
+def by_quarter(cells, k):
+    """``suppress`` quarter by quarter, as the task freezes them, the year with
+    the fourth: the suppressed cells and the last quarter's new cells."""
+    fixed, suppressed = {}, set()
+    for number, column in enumerate(QUARTERS):
+        new = {
+            key: cell
+            for key, cell in cells.items()
+            if key[2] == column or (number == 3 and key[2] not in QUARTERS)
+        }
+        hidden = suppress(new, fixed, {}, k)
+        suppressed |= hidden
+        fixed |= {key: (cell, key in hidden) for key, cell in new.items()}
+    return suppressed, set(new)
+
+
 class SuppressionTestCase(SimpleTestCase):
-    def assertLinesPass(self, cells, suppressed, k):
-        for line in lines(cells):
-            self.assertTrue(passes(line, cells, suppressed, k), line)
+    def assertSafe(self, cells, suppressed, k, new=None):
+        """No agent narrows a suppressed cell below ``k`` whole values: none at
+        all with fewer than ``k`` persons, and no other one more than
+        suppressing every ``new`` cell (by default all) would allow."""
+        found = attack(cells, suppressed)
+        best = attack(cells, suppressed, cells if new is None else new)
+        for (value, key), width in found.items():
+            if cells[key].persons < k:
+                self.assertGreaterEqual(width, k, (value, key))
+            self.assertGreaterEqual(width, min(k, best[(value, key)]), (value, key))
 
     def assertNoSmallCellPublished(self, cells, suppressed, k):
         for key, cell in cells.items():
@@ -114,7 +258,7 @@ class SuppressionTestCase(SimpleTestCase):
             k = rng.choice([3, 5, 7])
             cells = member_problem(rng, rng.sample(range(1, 40), rng.randint(1, 6)))
             hidden = suppress(cells, {}, {}, k)
-            self.assertLinesPass(cells, hidden, k)
+            self.assertSafe(cells, hidden, k)
             self.assertNoSmallCellPublished(cells, hidden, k)
 
     def test_the_same_input_in_any_order_gives_the_same_output(self):
@@ -136,7 +280,7 @@ class SuppressionTestCase(SimpleTestCase):
             following = member_problem(rng, groups)
             again = suppress(following, {}, previous, k)
             self.assertLessEqual(hidden, again)
-            self.assertLinesPass(following, again, k)
+            self.assertSafe(following, again, k)
 
     def test_a_revision_suppresses_changes_of_one_to_k_minus_one(self):
         rng = random.Random(4)
@@ -154,7 +298,7 @@ class SuppressionTestCase(SimpleTestCase):
                 was_hidden, published = previous[key]
                 if was_hidden or 1 <= abs(cell.persons - published) <= k - 1:
                     self.assertIn(key, again)
-            self.assertLinesPass(revised, again, k)
+            self.assertSafe(revised, again, k)
 
     def test_unchanged_cells_survive_a_revision(self):
         cells = member_problem(random.Random(5), [1, 2])
@@ -168,10 +312,10 @@ class SuppressionTestCase(SimpleTestCase):
         totals = [line.total for line in lines(cells)]
         self.assertEqual(totals, [(MEMBERS_GROUP_AGE, 1, TOTAL)] * 2)
 
-    def test_every_line_of_an_event_year_passes(self):
-        """Quarter by quarter as the task freezes them, then the year."""
+    def test_no_cell_of_an_event_year_can_be_narrowed(self):
+        """Quarter by quarter as the task freezes them, then the year, then a revision."""
         rng = random.Random(7)
-        for _run in range(RUNS // 2):
+        for _run in range(RUNS // 3):
             k = rng.choice([3, 5])
             groups = rng.sample(range(1, 40), rng.randint(1, 4))
             quarters = {}
@@ -179,22 +323,116 @@ class SuppressionTestCase(SimpleTestCase):
             for column in QUARTERS[:3]:
                 new = event_quarter(rng, groups, column)
                 hidden = suppress(new, fixed, {}, k)
-                self.assertLinesPass(new | {key: c for key, (c, _h) in fixed.items()}, hidden, k)
                 fixed |= {key: (cell, key in hidden) for key, cell in new.items()}
+                every = {key: c for key, (c, _h) in fixed.items()}
+                self.assertSafe(every, {key for key, (_c, h) in fixed.items() if h}, k, new)
                 quarters |= new
             last = event_quarter(rng, groups, QUARTERS[3])
             quarters |= last
-            new = last | year_cells(quarters) | participant_problem(rng)
+            years = year_cells(quarters)
+            new = last | years | participant_problem(rng, years)
             hidden = suppress(new, fixed, {}, k)
             every = new | {key: c for key, (c, _h) in fixed.items()}
             suppressed = hidden | {key for key, (_c, h) in fixed.items() if h}
-            self.assertLinesPass(every, suppressed, k)
+            self.assertSafe(every, suppressed, k, new)
             self.assertNoSmallCellPublished(every, suppressed, k)
-            # A revision of the whole year: every line passes again.
+            # A revision of the whole year.
             previous = {key: (key in suppressed, every[key].persons) for key in every}
             again = suppress(every, {}, previous, k, revision=True)
             self.assertLessEqual(suppressed, again)
-            self.assertLinesPass(every, again, k)
+            self.assertSafe(every, again, k)
+
+    def test_a_total_cannot_hide_a_cell_its_other_line_gives_away(self):
+        """Group 1 has one session in Q1 with 2 attendees, group 2 one session in
+        each later quarter with 6. Counting a suppressed year or "all groups"
+        cell as protection gave back group 1's year (all minus group 2's
+        published quarters) and the Q1 total (the year minus later totals)."""
+        cells = klettertreff_year(
+            {
+                1: [(2, 2, 1), (0, 0, 0), (0, 0, 0), (0, 0, 0)],
+                2: [(0, 0, 0), (6, 6, 1), (6, 6, 1), (6, 6, 1)],
+            }
+        )
+        suppressed, new = by_quarter(cells, 5)
+        self.assertIn((KLETTERTREFF, 1, YEAR), suppressed)
+        self.assertIn((KLETTERTREFF, ALL, QUARTERS[0]), suppressed)
+        self.assertSafe(cells, suppressed, 5, new)
+        self.assertSafe(cells, suppress(cells, {}, {}, 5), 5)
+
+    def test_rows_and_columns_together_pin_no_cell(self):
+        """Each line passed on its own, but together they pinned three cells to 0."""
+        grid = {
+            "under-10": (12, 8, 8),
+            "10-11": (3, 0, 3),
+            "12-13": (6, 4, 6),
+            "14-15": (5, 4, 0),
+            "16-17": (12, 3, 4),
+            "18-26": (6, 12, 12),
+            "27+": (12, 2, 5),
+            "unknown": (2, 0, 0),
+        }
+        cells = {}
+        for band in BANDS + [TOTAL]:
+            for g, gender in enumerate(GENDER_NAMES + [TOTAL]):
+                n = sum(
+                    sum(values) if gender == TOTAL else values[g]
+                    for b, values in grid.items()
+                    if band in (b, TOTAL)
+                )
+                cells[(EXCURSION_PARTICIPANTS, band, gender)] = Cell(n)
+        hidden = suppress(cells, {}, {}, 3)
+        found = attack(cells, hidden)
+        for band, gender in (("unknown", "diverse"), ("10-11", "female"), ("unknown", "female")):
+            self.assertGreaterEqual(found[("persons", (EXCURSION_PARTICIPANTS, band, gender))], 3)
+        self.assertSafe(cells, hidden, 3)
+
+    def test_a_cell_its_published_quarters_give_away_is_no_partner(self):
+        # Group 6 met only in Q1, published: its year is Q1, suppressed or not.
+        cells = klettertreff_year(
+            {
+                6: [(18, 9, 4), (0, 0, 0), (0, 0, 0), (0, 0, 0)],
+                8: [(16, 6, 2), (3, 1, 2), (25, 9, 1), (7, 3, 1)],
+                10: [(0, 0, 0), (7, 3, 4), (5, 3, 1), (5, 4, 4)],
+                11: [(4, 3, 4), (0, 0, 0), (4, 4, 4), (2, 1, 1)],
+                21: [(0, 0, 0), (4, 4, 1), (12, 6, 2), (0, 0, 0)],
+            }
+        )
+        suppressed, new = by_quarter(cells, 3)
+        self.assertNotIn((KLETTERTREFF, 6, YEAR), suppressed)
+        self.assertSafe(cells, suppressed, 3, new)
+
+    def test_an_agent_recovers_no_cell_of_random_tables(self):
+        """The audit's promise against an attacker of its own, on many small
+        random problems of the kinds that failed before: Klettertreff years
+        (by quarter and as one revision) and excursion participants."""
+        rng = random.Random(12)
+        for _run in range(RUNS // 3):
+            k = rng.choice([3, 5])
+            rows = {}
+            for group in sorted(rng.sample(range(1, 30), rng.randint(2, 5))):
+                rows[group] = []
+                for _quarter in QUARTERS:
+                    events = rng.choice([0, 1, 2, 4])
+                    persons = 0 if events == 0 else rng.choice([1, 2, 3, 4, 6, 9])
+                    rows[group].append((persons + rng.randint(0, 2 * persons), persons, events))
+            cells = klettertreff_year(rows)
+            suppressed, new = by_quarter(cells, k)
+            self.assertSafe(cells, suppressed, k, new)
+            self.assertSafe(cells, suppress(cells, {}, {}, k), k)
+            cells = participant_problem(rng)
+            self.assertSafe(cells, suppress(cells, {}, {}, k), k)
+
+    def test_a_suppressed_total_is_a_hidden_member(self):
+        cells = {
+            (MEMBERS_GROUP_AGE, 1, "10-11"): Cell(3),
+            (MEMBERS_GROUP_AGE, 1, "12-13"): Cell(9),
+            (MEMBERS_GROUP_AGE, 1, TOTAL): Cell(12),
+        }
+        (line,) = (line for line in lines(cells) if line.order[0] == MEMBERS_GROUP_AGE)
+        total = (MEMBERS_GROUP_AGE, 1, TOTAL)
+        self.assertFalse(passes(line, cells, {total}, 5))
+        self.assertTrue(passes(line, cells, {total, (MEMBERS_GROUP_AGE, 1, "10-11")}, 5))
+        self.assertTrue(passes(line, cells, set(), 5))
 
     def test_the_lines_of_an_event_year(self):
         cells = event_quarter(random.Random(8), [1, 2], QUARTERS[0])
