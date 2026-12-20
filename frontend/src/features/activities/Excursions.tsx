@@ -1652,14 +1652,12 @@ function entryEnd(startLocal: string, hours: string): number | null {
 
 /** Entry starts, chronological, ignoring rows that have no usable time yet. */
 function sortedByStart<T>(rows: T[], startOf: (row: T) => string): T[] {
-  return [...rows].sort((a, b) => {
-    const x = Date.parse(fromDatetimeLocal(startOf(a)) ?? "");
-    const y = Date.parse(fromDatetimeLocal(startOf(b)) ?? "");
-    // Rows still being filled in keep their place at the end.
-    if (Number.isNaN(x)) return Number.isNaN(y) ? 0 : 1;
-    if (Number.isNaN(y)) return -1;
-    return x - y;
+  // Rows still being filled in keep their place at the end.
+  const keyed = rows.map((row) => {
+    const t = Date.parse(fromDatetimeLocal(startOf(row)) ?? "");
+    return { row, t: Number.isNaN(t) ? Infinity : t };
   });
+  return keyed.sort((a, b) => (a.t === b.t ? 0 : a.t - b.t)).map((k) => k.row);
 }
 
 function InterventionsInline({
