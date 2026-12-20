@@ -242,6 +242,21 @@ describe("group create modal", () => {
     expect(screen.getByText("Ungültiger Jahrgang.")).toBeInTheDocument();
     expect(screen.getByText("Zu spät.")).toBeInTheDocument();
   });
+
+  it("reports a create that never reached the server", async () => {
+    groupsReturn();
+    server.use(http.post(api("/api/members/groups"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/groups");
+    await waitFor(() => expect(screen.getByText("Klettergruppe")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Neue Gruppe" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText(/^Name \*/), "Neue Gruppe");
+    await user.type(dialog.getByLabelText(/Ab Jahrgang \*/), "2012");
+    await user.type(dialog.getByLabelText(/Bis Jahrgang \*/), "2015");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+  });
 });
 
 describe("group detail — delete", () => {
@@ -580,6 +595,18 @@ describe("group detail — Registrierungspasswörter", () => {
     await waitFor(() => expect(panel.textContent).toContain("—"));
   });
 
+  it("copes with a password the API sends as null", async () => {
+    fullDetailReturns({}, [
+      http.get(api("/api/members/groups/7/registration-passwords"), () =>
+        HttpResponse.json([{ id: 12, password: null }]),
+      ),
+    ]);
+    const { user } = renderRoute("/kompass/groups/7");
+    await user.click(await screen.findByRole("tab", { name: "Registrierungspasswörter" }));
+    const panel = document.querySelector(".tab-panel:not([hidden])") as HTMLElement;
+    await waitFor(() => expect(panel.textContent).toContain("—"));
+  });
+
   it("closes the password dialog on Abbrechen", async () => {
     fullDetailReturns();
     const { user } = renderRoute("/kompass/groups/7");
@@ -650,6 +677,19 @@ describe("group detail — Gruppenberechtigungen", () => {
     } finally {
       server.events.removeListener("request:start", record);
     }
+  });
+
+  it("copes with a permission set whose relations the API omits", async () => {
+    fullDetailReturns({}, [
+      http.get(api("/api/members/groups/7/permission-groups"), () =>
+        HttpResponse.json([{ id: 15 }]),
+      ),
+    ]);
+    const { user } = renderRoute("/kompass/groups/7");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "Gruppenberechtigungen" }));
+    // The stored row renders (as missing relations, not a crash) and can be removed.
+    expect(await screen.findByRole("button", { name: "Entfernen" })).toBeInTheDocument();
   });
 
   it("adds a permission set and creates it on save", async () => {
@@ -1070,6 +1110,14 @@ describe("groups — hidden fields ([fields] group_exclude)", () => {
     },
   );
 
+  it("shows an em dash for the shown half of the time when it is null", async () => {
+    hiding("end_time");
+    fullDetailReturns({ start_time: null, end_time: null });
+    renderRoute("/kompass/groups/7");
+    await screen.findByRole("button", { name: "Bearbeiten" });
+    expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+  });
+
   it("leaves out the time row when both halves are hidden", async () => {
     hiding("start_time", "end_time");
     fullDetailReturns();
@@ -1102,5 +1150,14 @@ describe("groups — hidden fields ([fields] group_exclude)", () => {
     expect(headers.some((h) => h?.includes("Zeit"))).toBe(true);
     expect(headers.some((h) => h?.includes("Ab Jahrgang"))).toBe(false);
     expect(headers.some((h) => h?.includes("Jahrgänge"))).toBe(false);
+  });
+
+  it("drops the time column once start_time itself is hidden", async () => {
+    hiding("start_time");
+    groupsReturn();
+    renderRoute("/kompass/groups");
+    await waitFor(() => expect(screen.getByText("Klettergruppe")).toBeInTheDocument());
+    const headers = screen.getAllByRole("columnheader").map((th) => th.textContent);
+    expect(headers.some((h) => h?.includes("Zeit"))).toBe(false);
   });
 });

@@ -472,6 +472,10 @@ We assume that all instructions are executed as ``root`` or with ``sudo``.
      docker compose pull
      docker compose up -d
 
+   The MariaDB, memcached and Redis images are pinned by version tag and digest, so
+   ``docker compose pull`` keeps them as they are. Take their ``image:`` lines over from the
+   compose file of the release you upgrade to: that is how their security updates arrive.
+
 7. Setup mail configuration: The Kompass application needs a working mailserver for forwarding incoming
    mails on personal mail accounts and on configured forward mail addresses. You can either setup
    a mailserver on your own or use the docker-based `Kompass-tailored mailserver`_.

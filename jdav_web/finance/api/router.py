@@ -523,10 +523,12 @@ def reject_statement(request, statement_id: int):
     # A confirmed statement must go back through unconfirm (which requires the
     # stronger may_manage_confirmed_statements gate); reject only reverts drafts
     # that are still in the submitted stage.
-    guard_process_statement(
-        request, statement, _("Only submitted, unconfirmed statements can be rejected.")
-    )
-    statement.reject()
+    refusal = _("Only submitted, unconfirmed statements can be rejected.")
+    guard_process_statement(request, statement, refusal)
+    # The guard read the statement before it was locked: it may have been
+    # paid out or rejected since.
+    if not statement.reject():
+        raise ValidationError(refusal)
     return _statement_response(statement)
 
 
@@ -534,7 +536,8 @@ def reject_statement(request, statement_id: int):
 def unconfirm_statement(request, statement_id: int):
     """Revert a confirmed statement back to the submitted state."""
     statement = get_authorized(request, Statement, statement_id, guard_confirmed_statement)
-    statement.unconfirm()
+    if not statement.unconfirm():
+        raise ValidationError(_("Statement is not confirmed."))
     return _statement_response(statement)
 
 
@@ -816,9 +819,8 @@ def override_statement_approval(request, statement_id: int, payload: ApprovalOve
     if not payload.reason.strip():
         raise ValidationError(_("An override has to say why."))
     member = get_member(request)
-    refusal = statement.override_refusal(payload.name, member)
+    refusal, _confirmed = statement.apply_override(payload.name, member, payload.reason)
     if refusal is not None:
         raise ValidationError(refusal)
-    statement.override_approval(payload.name, member, payload.reason)
     statement.refresh_from_db()
     return approval_payload(statement, member)

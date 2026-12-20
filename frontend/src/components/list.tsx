@@ -83,8 +83,8 @@ function compare(a: unknown, b: unknown): number {
 export function useListView<T>(rows: T[], config: ListViewConfig<T>): ListView<T> {
   // Persist per list route so navigating into a row and back (browser back)
   // restores the search text, active filters and sort column.
-  const storageKey =
-    "listview:" + (typeof window !== "undefined" ? window.location.pathname : "");
+  // This SPA only ever runs in a browser, so `window` is always present.
+  const storageKey = "listview:" + window.location.pathname;
   const [saved] = useState(() => loadState(storageKey));
   const [search, setSearch] = useState(() => saved?.search ?? "");
   const [filterValues, setFilterValues] = useState<Record<string, string>>(

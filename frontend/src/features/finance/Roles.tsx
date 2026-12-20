@@ -234,7 +234,7 @@ function RoleDetailBody({ assignment, crumbs }: { assignment: RoleAssignmentOut;
   const [memberId, setMemberId] = useState(String(assignment.member.id));
   const [validFrom, setValidFrom] = useState(assignment.valid_from);
   const [validTo, setValidTo] = useState(assignment.valid_to ?? "");
-  const [comment, setComment] = useState(assignment.comment ?? "");
+  const [comment, setComment] = useState(assignment.comment);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const navigate = useNavigate();
   const toast = useToast();
@@ -286,7 +286,7 @@ function RoleDetailBody({ assignment, crumbs }: { assignment: RoleAssignmentOut;
     setMemberId(String(assignment.member.id));
     setValidFrom(assignment.valid_from);
     setValidTo(assignment.valid_to ?? "");
-    setComment(assignment.comment ?? "");
+    setComment(assignment.comment);
     setFieldErrors({});
     setEditing(true);
   }

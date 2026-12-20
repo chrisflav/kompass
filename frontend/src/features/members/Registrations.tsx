@@ -286,16 +286,18 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
     },
   );
 
+  // Every text/area field of the form is seeded as a string by
+  // makeRegistrationForm, so form[key] is never null/undefined here.
   const text = (key: keyof typeof form, type = "text") => (
     <input
       type={type}
-      value={String(form[key] ?? "")}
+      value={String(form[key])}
       onChange={(e) => setForm({ ...form, [key]: e.target.value })}
     />
   );
   const area = (key: keyof typeof form) => (
     <textarea
-      value={String(form[key] ?? "")}
+      value={String(form[key])}
       onChange={(e) => setForm({ ...form, [key]: e.target.value })}
     />
   );

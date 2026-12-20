@@ -621,6 +621,7 @@ export function HandOverModal({
             </li>
           ))}
           {Object.keys(counts).map((id) => {
+            // A refetch can drop a counted size (deleted or retired elsewhere) while the modal is open.
             const size = sizeById.get(Number(id));
             if (!size) return null;
             const name = `${size.product_type.name} ${size.name}`;

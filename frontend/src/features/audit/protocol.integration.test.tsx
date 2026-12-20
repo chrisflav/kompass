@@ -146,6 +146,9 @@ describe("Protokoll — filters", () => {
     // Von's own request already carries the text fields typed before it.
     expect(requests[requests.length - 1].get("model")).toBeNull();
 
+    await user.type(screen.getByLabelText("Bis"), "2026-01-31");
+    await waitFor(() => expect(requests[requests.length - 1].get("until")).toBe("2026-01-31"));
+
     await user.click(screen.getByRole("button", { name: "Filtern" }));
     await waitFor(() => {
       const last = requests[requests.length - 1];
@@ -164,6 +167,20 @@ describe("Protokoll — filters", () => {
     await user.click(screen.getByRole("button", { name: "Filtern" }));
     await waitFor(() => expect(requests.length).toBeGreaterThan(1));
     expect(requests[requests.length - 1].get("actor")).toBeNull();
+  });
+
+  it("applies a typed Anfrage-ID only once Filtern is pressed", async () => {
+    const requests = filterable();
+    const { user } = renderRoute("/kompass/protokoll");
+    await screen.findByText("Geändert");
+
+    await user.type(screen.getByLabelText("Anfrage-ID"), "req-77");
+    expect(requests[requests.length - 1].get("request_id")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Filtern" }));
+    await waitFor(() =>
+      expect(requests[requests.length - 1].get("request_id")).toBe("req-77"),
+    );
   });
 
   it("filters by a clicked request id, and resets every filter", async () => {

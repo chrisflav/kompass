@@ -107,6 +107,14 @@ describe("ApiError.messageFor", () => {
   it("falls back to a generic sentence when there is no body at all", () => {
     expect(ApiError.messageFor(418, undefined)).toContain("418");
   });
+
+  it("falls back to the generic sentence when the detail string is blank", () => {
+    // An empty string is still `typeof d === "string"`, but has nothing to show —
+    // it must not win over the generic "request failed" sentence.
+    const message = ApiError.messageFor(422, { detail: "" });
+    expect(message).toContain("422");
+    expect(message).toBe("Die Anfrage ist fehlgeschlagen (Fehler 422).");
+  });
 });
 
 describe("ApiError.fieldErrors", () => {
@@ -126,6 +134,16 @@ describe("ApiError.fieldErrors", () => {
 
   it("is empty when the body carries no field information", () => {
     expect(new ApiError(500, null).fieldErrors).toEqual({});
+  });
+
+  it("falls back to the ninja list when `errors` is present but not usable", () => {
+    // `errors` can be present on the body (e.g. null, or not an object) without
+    // actually carrying field data; that must not swallow the ninja `detail` list.
+    const errors = new ApiError(422, {
+      errors: null,
+      detail: [{ type: "missing", loc: ["body", "payload", "email"], msg: "Field required" }],
+    }).fieldErrors;
+    expect(errors.email).toEqual(["Dieses Feld ist erforderlich."]);
   });
 
   it("collects several messages for the same field", () => {

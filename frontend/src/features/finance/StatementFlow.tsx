@@ -340,7 +340,10 @@ function stepReadout(
   const { draft, statement, excursion, bills, billTotal } = ctx;
   if (s === "purpose") {
     if (draft.mode === "other") return draft.short_description || "Sonstige Ausgabe";
-    return excursion?.name ?? draft.short_description ?? "—";
+    // `draft.short_description` is always a string (never null/undefined), so
+    // this never actually falls through to a literal "—" — an empty draft
+    // reads as an empty readout, same as today.
+    return excursion?.name ?? draft.short_description;
   }
   if (s === "receipts") {
     if (!statement) return "—";
@@ -406,12 +409,13 @@ function AnlassStep({
           <Select
             value={draft.excursion_id}
             onChange={(v) => {
-              const picked = excursions.find((e) => String(e.id) === v);
+              // Every clickable option in this picker came from `excursions`
+              // itself, so the id it reports back always resolves here.
+              const picked = excursions.find((e) => String(e.id) === v)!;
               setDraft({
                 ...draft,
                 excursion_id: v,
-                short_description:
-                  draft.short_description || (picked ? picked.name.slice(0, 30) : ""),
+                short_description: draft.short_description || picked.name.slice(0, 30),
               });
             }}
             options={excursions.map((e) => ({ value: e.id, label: `${e.code} ${e.name}` }))}

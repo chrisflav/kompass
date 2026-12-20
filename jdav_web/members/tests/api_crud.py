@@ -39,6 +39,7 @@ from members.models import MemberTraining
 from members.models import MemberUnconfirmedProxy
 from members.models import MemberWaitingList
 from members.models import MUSKELKRAFT_ANREISE
+from members.models import PermissionGroup
 from members.models import TrainingCategory
 from members.tests.utils import INTERNAL_EMAIL
 from oauth2_provider.models import get_access_token_model
@@ -730,6 +731,20 @@ class MembersCrudApiTestCase(ApiTestMixin, TestCase):
             self.assertEqual(r.status_code, 403, r.content)
         self.assertTrue(MemberWaitingList.objects.filter(pk=waiter.pk).exists())
         self.assertFalse(MemberUnconfirmedProxy.objects.exists())
+
+    def test_promote_waiter_into_a_group_with_access_rights(self):
+        """The registration joins the group, so its rights need the right to grant them."""
+        waiter = self._waiter()
+        rights = Group.objects.create(name="Leiterrunde")
+        PermissionGroup.objects.create(group=rights).list_groups.add(self.group)
+        codenames = ("change_global_memberwaitinglist", "delete_global_memberwaitinglist")
+        r = self.promote(waiter, rights, *codenames)
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn(str(rights.pk), r.json()["errors"]["group_id"][0])
+        self.assertTrue(MemberWaitingList.objects.filter(pk=waiter.pk).exists())
+        self.assertFalse(MemberUnconfirmedProxy.objects.exists())
+        r = self.promote(waiter, rights, *codenames, "change_permissiongroup")
+        self.assertEqual(r.status_code, 201, r.content)
 
     def test_promote_waiter_unknown_group(self):
         waiter = self._waiter()

@@ -1,4 +1,5 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import { delay } from "msw";
 import { StrictMode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -353,6 +354,26 @@ describe("AuthCallback", () => {
     expect(sessionStorage.getItem("kompass_login_failed")).toBe("1");
     await user.click(screen.getByRole("button", { name: "Zurück zur Anmeldung" }));
     expect(assigned).toEqual(["/login"]);
+  });
+
+  it("falls back to a generic message for a rejection that is not an Error", async () => {
+    // `completeLogin` throws `Error` for every failure it recognises itself;
+    // this exercises what is left when something outside that — storing the
+    // fresh token, here — throws a `DOMException`, which is not an `Error`.
+    startedFlow();
+    server.use(
+      http.post(api("/o/token/"), () => HttpResponse.json({ access_token: "neu" })),
+    );
+    const blocked = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    renderWithApp(<AuthCallback />, {
+      route: "/callback?code=CODE&state=state-abc",
+      authenticated: false,
+    });
+
+    expect(await screen.findByText("Anmeldung fehlgeschlagen.")).toBeInTheDocument();
+    blocked.mockRestore();
   });
 });
 
@@ -747,10 +768,23 @@ describe("Dashboard", () => {
   });
 
   it("shows a loading state per section while the queries are in flight", async () => {
+    // Capabilities resolve before the section's own query does, so the
+    // section itself (gated on `capable`) is already on screen while its list
+    // is still loading — this is the only way `ListPanel`'s own "Lädt…" is
+    // ever reached rather than the quicker-resolving sibling sections'.
     dashboardReturns();
+    server.use(
+      http.get(api("/api/members/excursions"), async () => {
+        await delay(50);
+        return HttpResponse.json(EXCURSIONS);
+      }),
+    );
     renderWithApp(<Dashboard />, { route: "/kompass" });
-    expect((await screen.findAllByText("Lädt…")).length).toBeGreaterThan(0);
-    await waitFor(() => expect(screen.queryByText("Lädt…")).not.toBeInTheDocument());
+
+    const activity = await section("Meine Aktivität");
+    expect(await within(activity).findByText("Lädt…")).toBeInTheDocument();
+    await waitFor(() => expect(within(activity).queryByText("Lädt…")).not.toBeInTheDocument());
+    expect(await screen.findByText("Skifreizeit")).toBeInTheDocument();
   });
 
   /* --- Material --- */

@@ -75,13 +75,19 @@ describe("MultiSelect", () => {
     expect(screen.getByTestId("value")).toHaveTextContent("2");
   });
 
-  it("shows the raw id for a value the options no longer contain", () => {
-    renderWithApp(
-      <MultiSelect options={OPTIONS} selected={[99]} onChange={vi.fn()} />,
+  it("shows the raw id for a value the options no longer contain, and can still remove it", async () => {
+    const onChange = vi.fn();
+    const { user } = renderWithApp(
+      <MultiSelect options={OPTIONS} selected={[99]} onChange={onChange} />,
       { authenticated: false },
     );
     // A group the user may not see is still shown as selected, not dropped.
     expect(screen.getByText("99")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "99 entfernen" }));
+    expect(onChange).toHaveBeenCalledWith([]);
+    // The screen reader notice falls back to the raw id too.
+    expect(screen.getByRole("status")).toHaveTextContent("99 entfernt");
   });
 
   it("filters the options and says so when nothing matches", async () => {
@@ -193,6 +199,34 @@ describe("MultiSelect", () => {
     await waitFor(() => expect(search).not.toHaveFocus());
   });
 
+  it("opens upward when an on-screen keyboard has shrunk the visual viewport", async () => {
+    // Anchor sits near the bottom of a normal-height window: with the full
+    // window height available below it, the panel would drop down as usual.
+    const rect = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue({ top: 670, bottom: 700, left: 10, right: 210, width: 200, height: 30 } as DOMRect);
+    const visualViewport = {
+      height: 400,
+      offsetTop: 0,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    const original = window.visualViewport;
+    Object.defineProperty(window, "visualViewport", { value: visualViewport, configurable: true });
+    try {
+      const { user } = renderWithApp(<Harness />, { authenticated: false });
+      await user.click(screen.getByRole("button", { name: "+ Auswählen…" }));
+      const panel = document.querySelector(".ms-dropdown") as HTMLElement;
+      // A keyboard shrinks the *visible* viewport but not `window.innerHeight`,
+      // so without accounting for it the panel would be placed behind the
+      // keyboard. Anchored from the bottom instead, it stays visible.
+      expect(panel.style.bottom).not.toBe("");
+      expect(panel.style.top).toBe("");
+    } finally {
+      Object.defineProperty(window, "visualViewport", { value: original, configurable: true });
+      rect.mockRestore();
+    }
+  });
 });
 
 describe("MultiSelect double-click", () => {
@@ -340,6 +374,100 @@ describe("SearchableSelect (list filter)", () => {
     expect(dropdown().getByPlaceholderText("Suchen…")).toHaveFocus();
   });
 
+  it("calls onOpen only when the dropdown opens, not again when it closes", async () => {
+    const onOpen = vi.fn();
+    function WithOpen() {
+      const [value, setValue] = useState("");
+      return (
+        <SearchableSelect
+          label="Gruppe"
+          value={value}
+          onChange={setValue}
+          onOpen={onOpen}
+          options={OPTIONS.map((o) => ({ value: String(o.value), label: o.label }))}
+        />
+      );
+    }
+    const { user } = renderWithApp(<WithOpen />, { authenticated: false });
+    const trigger = screen.getByRole("button", { name: /Gruppe:/ });
+
+    await user.click(trigger);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+
+    await user.click(trigger);
+    expect(document.querySelector(".ms-dropdown")).toBeNull();
+    // Closing does not re-run the "opened" notification.
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+});
+
+describe("AnchoredDropdown — layout changes from elsewhere on the page", () => {
+  /** jsdom has no ResizeObserver; stand in for a browser that does. */
+  let observers: FakeResizeObserver[] = [];
+  class FakeResizeObserver {
+    cb: ResizeObserverCallback;
+    constructor(cb: ResizeObserverCallback) {
+      this.cb = cb;
+      observers.push(this);
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() {
+      observers = observers.filter((o) => o !== this);
+    }
+    fire() {
+      this.cb([] as unknown as ResizeObserverEntry[], this as unknown as ResizeObserver);
+    }
+  }
+
+  it("re-places the panel when a ResizeObserver reports a layout change", async () => {
+    const original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = FakeResizeObserver;
+    // Where the trigger sits; a row added above it moves it down.
+    let triggerTop = 100;
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      () =>
+        ({
+          top: triggerTop,
+          bottom: triggerTop + 30,
+          left: 20,
+          right: 320,
+          width: 300,
+          height: 30,
+          x: 20,
+          y: triggerTop,
+          toJSON: () => ({}),
+        }) as DOMRect,
+    );
+    try {
+      function Harness() {
+        const [value, setValue] = useState("");
+        return (
+          <SearchableSelect
+            label="Gruppe"
+            value={value}
+            onChange={setValue}
+            options={OPTIONS.map((o) => ({ value: String(o.value), label: o.label }))}
+          />
+        );
+      }
+      const { user } = renderWithApp(<Harness />, { authenticated: false });
+      await user.click(screen.getByRole("button", { name: /Gruppe:/ }));
+      const panel = document.querySelector(".ms-dropdown") as HTMLElement;
+      expect(panel.style.top).toBe("134px");
+      expect(observers).toHaveLength(1);
+
+      // Nothing re-renders and no scroll or resize event fires: only the observer sees the move.
+      triggerTop = 160;
+      expect(panel.style.top).toBe("134px");
+      act(() => observers[0].fire());
+      expect(panel.style.top).toBe("194px");
+    } finally {
+      rect.mockRestore();
+      globalThis.ResizeObserver = original;
+    }
+  });
 });
 
 describe("Select (form single-select)", () => {

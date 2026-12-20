@@ -11,6 +11,7 @@ from contrib.models import CommonModel
 from contrib.rules import has_global_perm
 from django.conf import settings
 from django.db import models
+from django.db import transaction
 from django.db.models import Q
 from django.db.models import Sum
 from django.utils import timezone
@@ -381,38 +382,76 @@ class Statement(CommonModel):
         """Hand a submitted statement back to its creator as a draft.
 
         What was decided about the submitted version does not carry over to
-        the next one: see :meth:`_start_approval_afresh`.
+        the next one: see :meth:`_start_approval_afresh`. Returns whether it
+        went ahead, which it does only if the statement is still submitted and
+        not paid out once it is locked (:meth:`_lock`).
         """
-        self._start_approval_afresh("the statement was rejected")
-        self.status = self.UNSUBMITTED
-        self.save()
-        self._uncover_bills()
-        audit.event("statement.rejected", obj=self)
+        with transaction.atomic():
+            self._lock()
+            if self.status != self.SUBMITTED:
+                return False
+            self._start_approval_afresh("the statement was rejected")
+            self.status = self.UNSUBMITTED
+            self.save()
+            self._uncover_bills()
+            audit.event("statement.rejected", obj=self)
+        return True
 
     def unconfirm(self):
         """Take a confirmed statement back to submitted, to be approved again.
 
         As with :meth:`reject`, the signatures and decisions that paid it out
-        do not count towards paying it out again.
+        do not count towards paying it out again, and it returns whether it
+        went ahead: only a statement that is still paid out once it is locked
+        is taken back.
         """
-        self._start_approval_afresh("the statement's confirmation was undone")
-        self._uncover_bills()
-        self.status = self.SUBMITTED
-        self.confirmed_date = None
-        self.confirmed_by = None
-        self.save()
-        freeze_obligations(self)
-        audit.event("statement.unconfirmed", obj=self)
+        with transaction.atomic():
+            self._lock()
+            if self.status != self.CONFIRMED:
+                return False
+            self._start_approval_afresh("the statement's confirmation was undone")
+            self._uncover_bills()
+            self.status = self.SUBMITTED
+            self.confirmed_date = None
+            self.confirmed_by = None
+            self.save()
+            freeze_obligations(self)
+            audit.event("statement.unconfirmed", obj=self)
+        return True
+
+    def _lock(self):
+        """Lock the statement's row until the transaction ends, and re-read its stage.
+
+        :meth:`reject`, :meth:`unconfirm`, :meth:`approve` and
+        :meth:`apply_override` check the stage and then write on it. Under the
+        lock they run one after the other: a signature or an override can no
+        longer go in between a reset withdrawing the signatures and the reset
+        changing the stage, where it would have counted on the next
+        submission, and a reset can no longer take back a statement that was
+        paid out since the request read it. Must be called
+        inside ``transaction.atomic()``.
+
+        What the instance worked out from its old stage — the approval states
+        and the resolved rules — is dropped with it, so that the checks under
+        the lock read the statement as it is now.
+        """
+        self.refresh_from_db(
+            from_queryset=Statement._base_manager.select_for_update(), fields=["status"]
+        )
+        self.__dict__.pop("_live_states", None)
+        self.__dict__.pop("_frozen_result", None)
 
     def _start_approval_afresh(self, why):
         """Forget the signatures and the approval steps' decisions.
 
         For a statement going back a stage. The signatures were given on the
         statement as it stood then, and it may come back for approval changed,
-        so they are deleted rather than counted again, and the steps' recorded
-        decisions are retired (:func:`~finance.engine.statements.forget_decisions`).
+        so they are withdrawn rather than counted again — kept, with the time
+        they were withdrawn, as the record of who signed the earlier version —
+        and the steps' recorded decisions are retired
+        (:func:`~finance.engine.statements.forget_decisions`).
         """
-        self.approval_set.all().delete()
+        self.approval_set.update(withdrawn_at=timezone.now(), current=None)
         forget_decisions(self, why)
         self.__dict__.pop("_live_states", None)
 
@@ -650,8 +689,8 @@ class Statement(CommonModel):
         docstring of `transaction_issues`.
         """
         total_transactions = 0
-        for transaction in self.transaction_set.all():
-            total_transactions += transaction.amount
+        for trans in self.transaction_set.all():
+            total_transactions += trans.amount
         return self.total == total_transactions
 
     @property
@@ -828,24 +867,31 @@ class Statement(CommonModel):
         to delete them and start blank, which cost an override its record and
         handed a waived payout back to the board on nothing worse than a
         finance officer covering a receipt (#555).
+
+        The stage is checked and the signature written under the statement's
+        lock (:meth:`_lock`), so a :meth:`reject` or :meth:`unconfirm` running
+        at the same time goes either before, and this signs nothing, or after,
+        and withdraws this signature with the others.
         """
-        if not self.submitted or self.confirmed:
-            return False
-        if not self._has_signed(member, user):
-            Approval.objects.create(statement=self, member=member, user=user, note=note)
-            audit.event("statement.approved", obj=self, member=getattr(member, "pk", None))
-        self.__dict__.pop("_live_states", None)
-        states = self.live_approval_states
-        # Only the rows that have not been answered yet, so that the write can
-        # go one way and the column cannot be revised.
-        for row in self.approval_constraint_set.filter(satisfied=False):
-            state = next((s for s in states if s.name == row.name), None)
-            if state is not None and state.satisfied:
-                row.satisfied = True
-                row.save(update_fields=["satisfied"])
-        if not fully_approved(states):
-            return False
-        return self._pay_out(member)
+        with transaction.atomic():
+            self._lock()
+            if not self.submitted or self.confirmed:
+                return False
+            if not self._has_signed(member, user):
+                Approval.objects.create(statement=self, member=member, user=user, note=note)
+                audit.event("statement.approved", obj=self, member=getattr(member, "pk", None))
+            self.__dict__.pop("_live_states", None)
+            states = self.live_approval_states
+            # Only the rows that have not been answered yet, so that the write
+            # can go one way and the column cannot be revised.
+            for row in self.approval_constraint_set.filter(satisfied=False):
+                state = next((s for s in states if s.name == row.name), None)
+                if state is not None and state.satisfied:
+                    row.satisfied = True
+                    row.save(update_fields=["satisfied"])
+            if not fully_approved(states):
+                return False
+            return self._pay_out(member)
 
     def _has_signed(self, member, user):
         """Whether this signer already has a signature on this statement.
@@ -905,19 +951,36 @@ class Statement(CommonModel):
         The refusals themselves live in :meth:`override_refusal`, because the
         API endpoint has to report *which* one it was and a second hand-kept
         copy of this list is what let the new refusal answer 200 there.
-        Returns whether the statement ended up confirmed.
+        Returns whether the statement ended up confirmed; :meth:`apply_override`
+        says which refusal it was, if any.
         """
-        if self.override_refusal(name, member) is not None:
-            return False
-        row = self.approval_constraint_set.filter(name=name).first()
-        row.overridden_by = member
-        row.overridden_at = timezone.now()
-        row.override_reason = reason
-        row.save(update_fields=["overridden_by", "overridden_at", "override_reason"])
-        self.__dict__.pop("_live_states", None)
-        if not self.fully_approved:
-            return False
-        return self._pay_out(member)
+        return self.apply_override(name, member, reason)[1]
+
+    def apply_override(self, name, member, reason):
+        """Record an override, and say why it was refused or whether it paid out.
+
+        Returns ``(refusal, confirmed)``, ``refusal`` being the words of
+        :meth:`override_refusal` or ``None``. As in :meth:`approve`, the
+        refusals are asked and the override written under the statement's
+        lock (:meth:`_lock`): an instance read before a :meth:`reject` or
+        :meth:`unconfirm` committed can neither write a waiver onto the
+        statement that was just reset nor pay it out, also when the statement
+        has no bills whose cover the reset would have taken back.
+        """
+        with transaction.atomic():
+            self._lock()
+            refusal = self.override_refusal(name, member)
+            if refusal is not None:
+                return refusal, False
+            row = self.approval_constraint_set.filter(name=name).first()
+            row.overridden_by = member
+            row.overridden_at = timezone.now()
+            row.override_reason = reason
+            row.save(update_fields=["overridden_by", "overridden_at", "override_reason"])
+            self.__dict__.pop("_live_states", None)
+            if not self.fully_approved:
+                return None, False
+            return None, self._pay_out(member)
 
     def override_refusal(self, name, member):
         """Why ``member`` may not waive the step ``name``, in words, or ``None``.
@@ -1012,10 +1075,14 @@ class Statement(CommonModel):
     def excludes_signer(self, member):
         """Whether a forbid of the rules excludes ``member`` from a step that applies.
 
-        :meth:`confirm` is a signature like :meth:`approve`, but it pays out
-        whenever the quorum is met, which after an unconfirm it can be by the
-        signatures given before. Without this, the payee a forbid excludes from
-        every step could not approve their own payout but could confirm it.
+        :meth:`confirm` is a signature like :meth:`approve`, but what it is for
+        is the payout, and that goes ahead whenever the quorum is met — also
+        when others met it before and the payout was held back (the
+        transactions did not add up, say). Without this, the payee a forbid
+        excludes from every step could not approve their own payout but could
+        confirm it. Going back a stage leaves no such quorum behind, since
+        :meth:`reject` and :meth:`unconfirm` withdraw the signatures; this
+        still refuses the first signature after that.
 
         Only the steps that apply to this statement count, as for
         :meth:`may_be_approved_by`: a step the rules do not ask for here (the

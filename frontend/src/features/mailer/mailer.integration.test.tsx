@@ -149,6 +149,23 @@ describe("mailer — E-Mail-Adressen", () => {
     ).toBeInTheDocument();
   });
 
+  it("reports a creation that never reached the server, keeping the form filled in", async () => {
+    useMe({ permissions: ["mailer.add_emailaddress"] });
+    listReturns();
+    server.use(http.post(api("/api/mailer/email-addresses"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/mailer/addresses");
+    await user.click(await screen.findByRole("button", { name: "Neue Adresse" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText(/^Name/), "kontakt");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    // Not an ApiError, so there is nothing to attach to a field: the typed
+    // name just stays, ready for another try.
+    expect(dialog.getByDisplayValue("kontakt")).toBeInTheDocument();
+  });
+
   it("shows and edits the external address of an alias", async () => {
     addressBase();
     let put: Record<string, unknown> | null = null;
@@ -396,6 +413,20 @@ describe("mailer — E-Mail-Adressen", () => {
     expect(screen.getByText(/Leite nur E-Mails weiter, die von einer der internen Domains/)).toBeInTheDocument();
   });
 
+  it("names the groups allowed to send through an alias, read-only and in the edit form", async () => {
+    addressBase();
+    const withSenders = { ...ADDRESS, allowed_senders: [{ id: 6, name: "Materialteam" }] };
+    server.use(
+      http.get(api("/api/mailer/email-addresses/2"), () => HttpResponse.json(withSenders)),
+    );
+    const { user } = renderRoute("/kompass/mailer/addresses/2");
+
+    expect(await screen.findByText("Materialteam")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    // Carried into the form's own selection, not just echoed back read-only.
+    expect(screen.getAllByText("Materialteam").length).toBeGreaterThan(0);
+  });
+
   it("saves an edit and reports a rejected one", async () => {
     addressBase();
     let put: Record<string, unknown> | null = null;
@@ -422,6 +453,21 @@ describe("mailer — E-Mail-Adressen", () => {
 
     await waitFor(() => expect(put).not.toBeNull());
     expect(put).toMatchObject({ name: "jugendreferat" });
+  });
+
+  it("reports an edit that never reached the server, staying in edit mode", async () => {
+    addressBase();
+    server.use(
+      http.get(api("/api/mailer/email-addresses/2"), () => HttpResponse.json(ADDRESS)),
+      http.put(api("/api/mailer/email-addresses/2"), () => HttpResponse.error()),
+    );
+    const { user } = renderRoute("/kompass/mailer/addresses/2");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    // Not an ApiError, so there are no field errors to show instead.
+    expect(screen.getByDisplayValue("jugend")).toBeInTheDocument();
   });
 
   it("leaves edit mode on Abbrechen", async () => {
@@ -1550,6 +1596,53 @@ describe("mailer — Nachrichten", () => {
 
     expect(await screen.findAllByText("Der Inhalt fehlt.")).not.toHaveLength(0);
     expect(screen.getByRole("button", { name: "Speichern" })).toBeInTheDocument();
+  });
+
+  it("shows the reply addresses and keeps them on save", async () => {
+    detailReturns({
+      reply_to: [{ id: 9, name: "Tobias Werner" }],
+      reply_to_email_address: [{ id: 2, email: "jugend@example.org" }],
+    });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.put(api("/api/mailer/messages/4"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(MESSAGE);
+      }),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/4");
+    expect(await screen.findByText("Tobias Werner")).toBeInTheDocument();
+    expect(screen.getByText("jugend@example.org")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(patched).not.toBeNull());
+    expect(patched).toMatchObject({ reply_to: [9], reply_to_email_address: [2] });
+  });
+
+  it("goes back from a message through the browser history", async () => {
+    detailReturns();
+    const back = vi.spyOn(history, "back").mockImplementation(() => {});
+    const { user } = renderRoute("/kompass/mailer/messages/4");
+    await user.click(await screen.findByRole("button", { name: "Zurück" }));
+    expect(back).toHaveBeenCalled();
+  });
+
+  it("reports a refused delete and keeps the message", async () => {
+    detailReturns();
+    server.use(
+      http.delete(api("/api/mailer/messages/4"), () =>
+        HttpResponse.json({ detail: "Wird gerade gesendet." }, { status: 409 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/mailer/messages/4");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Löschen" }),
+    );
+    expect(await screen.findByText("Wird gerade gesendet.")).toBeInTheDocument();
+    expect(screen.queryByText("Nachricht gelöscht.")).not.toBeInTheDocument();
   });
 
   it("leaves edit mode on Abbrechen", async () => {

@@ -1648,6 +1648,18 @@ describe("material — Mein Material", () => {
     await user.click(await d.findByLabelText(/S1/));
     await user.type(d.getByLabelText("Anderes Teil per ID"), "S9");
     await user.click(d.getByRole("button", { name: "Hinzufügen" }));
+    // A piece added by ID is ticked; it can be unticked and ticked again, and
+    // scanning it once more does not add it twice.
+    const s9 = await d.findByLabelText(/S9/);
+    expect(s9).toBeChecked();
+    await user.click(s9);
+    expect(await d.findByRole("button", { name: "3 Teile ausgeben" })).toBeInTheDocument();
+    await user.type(d.getByLabelText("Anderes Teil per ID"), "S9");
+    await user.click(d.getByRole("button", { name: "Hinzufügen" }));
+    expect(await d.findByRole("button", { name: "4 Teile ausgeben" })).toBeInTheDocument();
+    expect(d.getAllByLabelText(/S9/)).toHaveLength(1);
+    await user.click(d.getByLabelText(/S9/));
+    await user.click(d.getByLabelText(/S9/));
     await user.click(await d.findByRole("button", { name: "4 Teile ausgeben" }));
     await waitFor(() =>
       expect(calls.loans).toEqual({
@@ -1860,6 +1872,11 @@ describe("material — Ausgabe", () => {
     await user.type(d.getByLabelText("Teil per ID"), "E1351");
     await user.click(d.getByRole("button", { name: "Hinzufügen" }));
     await d.findByText("E1351");
+    // Scanning the same piece again does not list it twice.
+    await user.type(d.getByLabelText("Teil per ID"), "E1351");
+    await user.click(d.getByRole("button", { name: "Hinzufügen" }));
+    await waitFor(() => expect(d.getByLabelText("Teil per ID")).toHaveValue(""));
+    expect(d.getAllByText("E1351")).toHaveLength(1);
     await user.click(d.getByRole("button", { name: "Größen ohne ID" }));
     await user.click(dropdown().getByRole("button", { name: "Friends 1" }));
     expect(d.getByLabelText("Anzahl Friends 1")).toHaveValue(1);

@@ -111,6 +111,18 @@ describe("useInlineDraft", () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  it("skips a late edit that arrives for a row already marked removed", async () => {
+    // Can happen when a field's own change handler fires after Remove was
+    // already clicked for that row (e.g. a blur racing the click).
+    const { result, update, remove, flush } = setup();
+    const row = result.current.rows[0];
+    act(() => result.current.removeRow(row));
+    act(() => result.current.setRow(row, { prename: "Zu spät", phone: "z" }));
+    await flush();
+    expect(remove).toHaveBeenCalledWith(1);
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it("edits a staged row in place rather than creating two", async () => {
     const { result, create, flush } = setup();
     act(() => result.current.addRow({ prename: "Neu", phone: "" }));

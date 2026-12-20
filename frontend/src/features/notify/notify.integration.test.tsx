@@ -193,6 +193,33 @@ describe("notification rules", () => {
     );
   });
 
+  it("opens a rule from the list and changes who receives it", async () => {
+    base();
+    let put: Record<string, unknown> | null = null;
+    server.use(
+      http.get(api("/api/members/"), () =>
+        HttpResponse.json([
+          { id: 9, name: "Ida Kasse" },
+          { id: 10, name: "Jonas Pult" },
+        ]),
+      ),
+      http.put(api("/api/notify/rules/2"), async ({ request }) => {
+        put = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(RULE);
+      }),
+    );
+    const { user } = renderRoute("/kompass/notifications/rules");
+    await user.click(await screen.findByText("Abrechnung eingereicht"));
+    expect(currentUrl()).toBe("/kompass/notifications/rules/2");
+
+    await user.click(await screen.findByRole("button", { name: "Vorstand entfernen" }));
+    await user.click(screen.getByRole("button", { name: "+ Person hinzufügen" }));
+    await user.click(screen.getByRole("button", { name: "Jonas Pult" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(put).not.toBeNull());
+    expect(put).toMatchObject({ to_groups: [], to_members: [9, 10] });
+  });
+
   it("goes back and reports a refused deletion", async () => {
     base();
     server.use(

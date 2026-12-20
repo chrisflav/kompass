@@ -253,7 +253,10 @@ function BillCreateForm({ onDone }: { onDone: () => void }) {
           value={form.statement_id}
           onChange={(v) => setForm({ ...form, statement_id: v })}
           // Only drafts the caller may change take bills (a submitted one none).
-          options={(statements.data ?? [])
+          // The list page only offers "Neuer Beleg" once that same query has
+          // resolved with at least one such draft, so by the time this form
+          // mounts the data is guaranteed to be present (same cache key).
+          options={statements.data!
             .filter((s: StatementBrief) => allows(s, "change"))
             .map((s: StatementBrief) => ({
               value: s.id,
@@ -624,9 +627,8 @@ function BillProofUpload({ bill }: { bill: BillOut }) {
         type="button"
         busy={mutation.isPending}
         disabled={!proof}
-        onClick={() => {
-          if (proof) mutation.mutate(proof);
-        }}
+        // `disabled` above means this only ever fires with a file picked.
+        onClick={() => mutation.mutate(proof as File)}
       >
         Hochladen
       </Button>

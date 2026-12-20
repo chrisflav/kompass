@@ -13,6 +13,7 @@ import {
   useMe,
 } from "../../test/server";
 import {
+  currentUrl,
   fillEveryField,
   pickEverySelect,
   renderRoute,
@@ -597,6 +598,36 @@ describe("members list — extras", () => {
     expect(await screen.findByText("1 Teilnehmer*in zur Ausfahrt hinzugefügt.")).toBeInTheDocument();
   });
 
+  it("adds the selection to an existing note list and opens it", async () => {
+    useMe({ permissions: ["members.add_membernotelist"] });
+    membersListReturns();
+    server.use(
+      http.get(api("/api/members/selection/targets"), () =>
+        HttpResponse.json([{ kind: "note_list", entries: [{ id: 77, display: "Packliste" }] }]),
+      ),
+      http.post(api("/api/members/selection/add"), () =>
+        HttpResponse.json({ kind: "note_list", target_id: 77, count: 2 }),
+      ),
+      http.get(api("/api/members/note-lists/77"), () =>
+        HttpResponse.json({ id: 77, title: "Packliste", date: null, participants: [] }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/members");
+    await user.click(await screen.findByLabelText("Zeile auswählen"));
+    await user.click(screen.getByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Zu Bestehendem hinzufügen" }));
+
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(await dialog.findByRole("button", { name: "Art" }));
+    await user.click(dropdown().getByRole("button", { name: "Notizliste" }));
+    await user.click(dialog.getByRole("button", { name: "Eintrag" }));
+    await user.click(dropdown().getByRole("button", { name: "Packliste" }));
+    await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
+
+    expect(await screen.findByText("2 Teilnehmende zur Notizliste hinzugefügt.")).toBeInTheDocument();
+    await waitFor(() => expect(currentUrl()).toBe("/kompass/notelists/77"));
+  });
+
   it("names the recipients added to an existing message", async () => {
     useMe({ permissions: ["mailer.add_global_message"] });
     membersListReturns([MEMBER_BRIEF, { ...MEMBER_BRIEF, id: 43, name: "Bert Berg" }]);
@@ -858,6 +889,75 @@ describe("member detail — uploads and actions", () => {
     await user.click(screen.getAllByRole("button", { name: "Hochladen" })[1]);
     expect(
       await screen.findByText(/Serverfehler — die Aktion konnte nicht ausgeführt werden/),
+    ).toBeInTheDocument();
+  });
+
+  it("reports a failed image removal", async () => {
+    detailReturns({ image: "/media/anna.jpg" });
+    server.use(
+      http.delete(api("/api/members/42/image"), () =>
+        HttpResponse.json({ detail: "Kein Bild." }, { status: 404 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    const imageBlock = (
+      document.querySelectorAll('input[type="file"]')[1] as HTMLElement
+    ).closest(".stack") as HTMLElement;
+    await user.click(within(imageBlock).getByRole("button", { name: "Entfernen" }));
+    expect(await screen.findByText("Nicht gefunden.")).toBeInTheDocument();
+  });
+
+  it("reports a failed confirmation unconfirm", async () => {
+    detailReturns();
+    server.use(
+      http.post(api("/api/members/42/unconfirm"), () =>
+        HttpResponse.json({ detail: "Nicht erlaubt." }, { status: 403 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "Bestätigung aufheben" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Aufheben" }),
+    );
+    expect(await screen.findByText("Dazu fehlt dir die Berechtigung.")).toBeInTheDocument();
+  });
+
+  it("confirms and reports a failed DAV membership confirmation", async () => {
+    detailReturns({ dav_badge_no: "114/1234" });
+    server.use(
+      http.post(api("/api/members/42/dav-confirmation"), () =>
+        HttpResponse.json({ detail: "Schon bestätigt." }, { status: 409 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "DAV-Mitgliedschaft bestätigen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Ja" }),
+    );
+    expect(await screen.findByText("Schon bestätigt.")).toBeInTheDocument();
+  });
+
+  it("takes back a DAV membership confirmation", async () => {
+    detailReturns({ dav_badge_no: "114/1234", dav_badge_confirmed_date: "2026-01-01" });
+    let confirmed = true;
+    server.use(
+      http.delete(api("/api/members/42/dav-confirmation"), () => {
+        confirmed = false;
+        return HttpResponse.json({});
+      }),
+    );
+    const { user } = renderRoute("/kompass/members/42");
+    await user.click(await screen.findByRole("button", { name: /Aktionen/ }));
+    await user.click(screen.getByRole("button", { name: "DAV-Bestätigung zurücknehmen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Ja" }),
+    );
+    await waitFor(() => expect(confirmed).toBe(false));
+    expect(
+      await screen.findByText("Bestätigung der DAV-Mitgliedschaft zurückgenommen."),
     ).toBeInTheDocument();
   });
 

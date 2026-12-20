@@ -874,7 +874,6 @@ function SubmitAction({ message }: { message: MessageOut }) {
     },
   );
 
-  if (message.sent) return null;
   return (
     <Button
       type="button"
@@ -928,11 +927,8 @@ function Attachments({
     { enabled: messageId !== null },
   );
   /** The message to upload to: known up front, or created by Save just now. */
-  const target = (): number => {
-    const id = typeof message === "number" ? message : message.current;
-    if (id === null) throw new Error("Die Nachricht ist noch nicht gespeichert.");
-    return id;
-  };
+  const target = (): number =>
+    typeof message === "number" ? message : (message.current as number);
   const refresh = (id: number) => {
     qc.invalidateQueries({ queryKey: ["mailer", "messages", id, "attachments"] });
     qc.invalidateQueries({ queryKey: ["mailer", "messages", id] });
@@ -966,9 +962,8 @@ function Attachments({
 
   // A failed upload names its file, so the user knows which one to add again.
   async function upload(d: AttachmentData) {
-    if (!d.file) return;
     try {
-      await uploadM.mutateAsync({ id: target(), file: d.file });
+      await uploadM.mutateAsync({ id: target(), file: d.file as File });
     } catch (e) {
       throw new Error(`„${d.filename}“: ${errorDetail(e)}`);
     }
@@ -982,7 +977,6 @@ function Attachments({
     serverRows,
     editing,
     create: upload,
-    update: () => Promise.resolve(),
     remove: (id) => deleteM.mutateAsync(id),
     registerFlush,
   });

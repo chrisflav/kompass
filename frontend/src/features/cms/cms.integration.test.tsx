@@ -965,6 +965,22 @@ describe("cms — Beiträge", () => {
     expect(screen.getAllByText("—").length).toBeGreaterThan(0);
   });
 
+  it("shows a post's groups, and carries them into the edit form", async () => {
+    detailReturns({ groups: [{ id: 5, name: "Klettergruppe" }], group_ids: [5] });
+    const { user } = renderRoute("/kompass/cms/posts/5");
+
+    // Read mode: the group names are joined into the value cell.
+    expect(await screen.findByText("Klettergruppe")).toBeInTheDocument();
+
+    // Edit mode: the draft is seeded from the post's groups, so the
+    // MultiSelect starts with the same group already selected (as a badge,
+    // with its own "entfernen" button — not just the read-mode text).
+    await user.click(screen.getByRole("button", { name: "Bearbeiten" }));
+    expect(
+      await screen.findByRole("button", { name: "Klettergruppe entfernen" }),
+    ).toBeInTheDocument();
+  });
+
   it("shows an em dash for a post without a slug", async () => {
     listReturns([{ ...POST_BRIEF, urlname: "", section_urlname: null }]);
     renderRoute("/kompass/cms/posts");
@@ -1161,6 +1177,50 @@ describe("cms — Beiträge", () => {
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
     await waitFor(() => expect(put).toMatchObject({ tag: "Betreuung" }));
+  });
+
+  it("adds a member to an existing person group's selection", async () => {
+    detailReturns();
+    let put: Record<string, unknown> | null = null;
+    server.use(
+      http.get(api("/api/startpage/member-on-posts"), () =>
+        HttpResponse.json([{ id: 21, post_id: 5, tag: "Jugendleitung" }]),
+      ),
+      http.get(api("/api/startpage/member-on-posts/21"), () =>
+        HttpResponse.json({
+          id: 21,
+          post_id: 5,
+          tag: "Jugendleitung",
+          description: "",
+          members: [{ id: 7, name: "Hannah Beckers" }],
+        }),
+      ),
+      http.get(api("/api/members/"), () =>
+        HttpResponse.json([
+          { id: 7, name: "Hannah Beckers" },
+          { id: 9, name: "Tobias Werner" },
+        ]),
+      ),
+      http.put(api("/api/startpage/posts/5"), () => HttpResponse.json(POST)),
+      http.put(api("/api/startpage/member-on-posts/21"), async ({ request }) => {
+        put = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ id: 21 });
+      }),
+    );
+    const { user } = renderRoute("/kompass/cms/posts/5");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "Personen" }));
+
+    // The row's own MultiSelect (not the "+ Person" add dialog's).
+    await user.click(await screen.findByRole("button", { name: "+ Teilnehmende hinzufügen" }));
+    await user.click(dropdown().getByRole("button", { name: "Tobias Werner" }));
+
+    // The row now shows both members as badges, carried from the edited draft.
+    expect(screen.getByRole("button", { name: "Tobias Werner entfernen" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hannah Beckers entfernen" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(put).toMatchObject({ member_ids: [7, 9] }));
   });
 
   it("saves without uploading when an image row carries no file", async () => {

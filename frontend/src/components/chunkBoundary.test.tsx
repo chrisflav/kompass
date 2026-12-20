@@ -1,5 +1,5 @@
 import { screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import { Prose } from "../features/public/site/shared";
 import { renderRoute, renderWithApp } from "../test/utils";
@@ -16,7 +16,7 @@ vi.mock("../kompassRoutes", () => {
 });
 
 const realLocation = window.location;
-let reload: ReturnType<typeof vi.fn>;
+let reload: Mock<() => void>;
 
 beforeEach(() => {
   reload = vi.fn();

@@ -250,11 +250,15 @@ describe("activities — Ausfahrten list", () => {
   });
 
   it("sorts by every column in both directions", async () => {
-    listReturns([BRIEF, { ...BRIEF, id: 4, code: "F26-02", name: "", place: "", approved: null }]);
+    listReturns([
+      BRIEF,
+      { ...BRIEF, id: 4, code: "F26-02", name: "", place: "", approved: null },
+      { ...BRIEF, id: 5, code: "F26-03", approved: false },
+    ]);
     const { user } = renderRoute("/kompass/excursions");
     await screen.findByText("F26-01");
     await sortByEveryColumn(user);
-    expect(screen.getAllByRole("row")).toHaveLength(3);
+    expect(screen.getAllByRole("row")).toHaveLength(4);
   });
 
   it("crosses over to the activity categories", async () => {
@@ -536,6 +540,21 @@ describe("activities — Ausfahrten list", () => {
     await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
+
+  it("reports a network failure on create without field errors", async () => {
+    listReturns();
+    server.use(http.post(api("/api/members/excursions"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/excursions");
+    await user.click(await screen.findByRole("button", { name: "Neue Ausfahrt" }));
+
+    const dialog = within(screen.getByRole("dialog"));
+    await user.type(dialog.getByLabelText("Aktivität"), "Skifreizeit");
+    await user.click(dialog.getByRole("button", { name: "Anlegen" }));
+    // A network failure (no response at all) isn't an ApiError, so there is no
+    // field to blame — just a toast naming the failure generically.
+    expect(await screen.findByText(/Keine Verbindung zum Server/)).toBeInTheDocument();
+    expect(dialog.queryByText(/fehlt/)).not.toBeInTheDocument();
+  });
 });
 
 const APPROVER = [
@@ -708,6 +727,33 @@ describe("activities — Ausfahrt detail", () => {
 
     await waitFor(() => expect(patched).not.toBeNull());
     expect(patched).toMatchObject({ approved: null });
+  });
+
+  it("edits a previously rejected excursion, clearing its comment to null", async () => {
+    useMe({ permissions: APPROVER });
+    detailReturns({ approved: false, approval_comments: "Zu riskant" });
+    let patched: Record<string, unknown> | null = null;
+    server.use(
+      http.patch(api("/api/members/excursions/3"), async ({ request }) => {
+        patched = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(EXCURSION);
+      }),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "Genehmigung" }));
+
+    const panel = within(document.querySelector(".tab-panel:not([hidden])") as HTMLElement);
+    // The edit form starts on the record's own "Abgelehnt", not the default.
+    expect(panel.getByRole("button", { name: /Abgelehnt/ })).toBeInTheDocument();
+    await user.clear(panel.getByDisplayValue("Zu riskant"));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+
+    await waitFor(() => expect(patched).not.toBeNull());
+    // Unchanged "Abgelehnt" is left out of the PATCH; the cleared comment is
+    // sent as null rather than an empty string.
+    expect(patched).not.toHaveProperty("approved");
+    expect(patched).toMatchObject({ approval_comments: null });
   });
 
   it("adds a participant on save", async () => {
@@ -960,11 +1006,14 @@ describe("activities — Ausfahrt detail", () => {
     const place = screen.getByDisplayValue("Südtirol");
     await user.clear(place);
     await user.type(place, "Tirol");
+    // Cleared out entirely: sent as null, not as an empty string.
+    await user.clear(screen.getByDisplayValue("Gipfel"));
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
     await waitFor(() => expect(patched).not.toBeNull());
     expect(patched).toMatchObject({
       place: "Tirol",
+      destination: null,
       difficulty: 2,
       tour_type: 0,
       group_ids: [5],
@@ -987,6 +1036,18 @@ describe("activities — Ausfahrt detail", () => {
 
     await user.click(screen.getByRole("button", { name: "Abbrechen" }));
     expect(screen.queryByDisplayValue("Südtirol")).not.toBeInTheDocument();
+  });
+
+  it("reports a network failure on save without routing it onto a field", async () => {
+    detailReturns();
+    server.use(http.patch(api("/api/members/excursions/3"), () => HttpResponse.error()));
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    // Not an ApiError, so no field error — just the generic network toast —
+    // and editing stays on so the unsaved changes are not lost.
+    expect(await screen.findAllByText(/Keine Verbindung zum Server/)).not.toHaveLength(0);
+    expect(screen.getByDisplayValue("Südtirol")).toBeInTheDocument();
   });
 
   it("offers every document download", async () => {
@@ -1117,6 +1178,24 @@ describe("activities — Ausfahrt detail", () => {
     );
     await waitFor(() => expect(deleted).toBe(true));
     expect(await screen.findByText("Ausfahrt gelöscht.")).toBeInTheDocument();
+  });
+
+  it("reports a failed delete instead of leaving the page", async () => {
+    useMe({ permissions: ["members.delete_global_freizeit"] });
+    detailReturns();
+    server.use(
+      http.delete(api("/api/members/excursions/3"), () =>
+        HttpResponse.json({ detail: "Es gibt noch eine Abrechnung." }, { status: 409 }),
+      ),
+    );
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Löschen" }));
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Löschen" }),
+    );
+    expect(await screen.findByText("Es gibt noch eine Abrechnung.")).toBeInTheDocument();
+    // Still on the detail page, not navigated away as on success.
+    expect(screen.getByText("Südtirol")).toBeInTheDocument();
   });
 
   it("hides the delete button without the permission", async () => {
@@ -1447,6 +1526,39 @@ describe("activities — Ausfahrt LJP-Antrag", () => {
     expect(screen.getByText(/Überschneidung im Zeitplan/)).toBeInTheDocument();
   });
 
+  it("moves an entry whose start is cleared to the end, out of the overlap check", async () => {
+    detailReturns({}, {
+      ...LJP,
+      interventions: [
+        { id: 7, date_start: "2026-02-14T09:00:00Z", duration: 2, activity: "Materialkunde" },
+        { id: 8, date_start: "2026-02-14T10:00:00Z", duration: 1, activity: "Knoten" },
+      ],
+    });
+    const { user } = renderRoute("/kompass/excursions/3");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    await user.click(screen.getByRole("tab", { name: "LJP-Antrag" }));
+    await screen.findByDisplayValue("Materialkunde");
+    expect(screen.getByText(/Überschneidung im Zeitplan/)).toBeInTheDocument();
+
+    const first = screen.getByDisplayValue("Materialkunde").closest("tr") as HTMLElement;
+    await user.clear(first.querySelector('input[type="datetime-local"]') as HTMLInputElement);
+
+    // Without a start it can neither be placed nor overlap: it waits at the end.
+    const rows = screen.getAllByRole("row");
+    expect(within(rows[rows.length - 1]).getByDisplayValue("Materialkunde")).toBeInTheDocument();
+    expect(screen.queryByText(/Überschneidung im Zeitplan/)).not.toBeInTheDocument();
+
+    // The large activity editor's "Abbrechen" discards like its ×.
+    await user.click(
+      within(rows[1]).getByRole("button", { name: "Aktion / Methode im großen Fenster bearbeiten" }),
+    );
+    const dialog = within(await screen.findByRole("dialog", { name: "Aktion / Methode" }));
+    await user.type(dialog.getByLabelText("Aktion / Methode"), " und mehr");
+    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByDisplayValue("Knoten")).toBeInTheDocument();
+  });
+
   it("starts a new entry where the last one ended", async () => {
     detailReturns({}, {
       ...LJP,
@@ -1488,6 +1600,12 @@ describe("activities — Ausfahrt LJP-Antrag", () => {
     await user.type(duration, "250");
     await user.tab();
     expect(duration.value).toBe("99.99");
+
+    // Cleared back out: the duration is optional, so blurring an empty field
+    // leaves it empty rather than turning it into "0".
+    await user.clear(duration);
+    await user.tab();
+    expect(duration.value).toBe("");
   });
 
   it("sends an entry without a duration as null and shows it as a dash", async () => {
@@ -1622,7 +1740,8 @@ describe("activities — Ausfahrt LJP-Antrag", () => {
     await user.click(expand);
     let dialog = within(await screen.findByRole("dialog", { name: "Aktion / Methode" }));
     await user.type(dialog.getByLabelText("Aktion / Methode"), " und Verworfenes");
-    await user.click(dialog.getByRole("button", { name: "Abbrechen" }));
+    // Closed via the dialog's own × rather than "Abbrechen" — same discard.
+    await user.click(dialog.getByRole("button", { name: "Schließen" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(cell.value).toBe("Materialkunde");
 
