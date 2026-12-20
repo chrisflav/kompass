@@ -854,10 +854,15 @@ def invite_waiter_to_group(request, waiter_id: int, payload: schemas.WaiterInvit
     ``confirm_without_contact_email`` (the SPA shows the same text, from
     ``GroupOut.missing_contact_email_warning``, as a warning to acknowledge);
     with the flag set the invitation goes out without CC.
+
+    The registration that follows puts the applicant into the group, so a
+    group whose access list grants rights needs what adding a member to it
+    needs (:func:`guards.check_rights_groups`, 422).
     """
     guards.guard_invite_waiter(request)
     waiter = get_object_or_404(MemberWaitingList, pk=waiter_id)
     group = get_object_or_404(Group, pk=payload.group_id)
+    guards.check_rights_groups(request, "group_id", [group.pk])
     warning = group.missing_contact_email_warning()
     if warning and not payload.confirm_without_contact_email:
         raise ValidationError({"confirm_without_contact_email": warning})
@@ -876,10 +881,13 @@ def promote_waiter(request, waiter_id: int, payload: schemas.WaiterPromoteIn):
     the waiting list does not collect, such as the address and the signed
     registration form; it is completed and confirmed through the registration
     endpoints. The waiter is removed, so this needs both inviting and deleting
-    the entry (:func:`~members.api.guards.guard_promote_waiter`).
+    the entry (:func:`~members.api.guards.guard_promote_waiter`), and a group
+    whose access list grants rights needs what adding a member to it needs
+    (:func:`guards.check_rights_groups`, 422).
     """
     waiter = get_authorized(request, MemberWaitingList, waiter_id, guards.guard_promote_waiter)
     group = get_object_or_404(Group, pk=payload.group_id)
+    guards.check_rights_groups(request, "group_id", [group.pk])
     with transaction.atomic():
         member = Member.create_from_waiter(waiter, group)
     return 201, MemberUnconfirmedProxy.objects.get(pk=member.pk)

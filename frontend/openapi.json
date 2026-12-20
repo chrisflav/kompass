@@ -1577,7 +1577,7 @@
             }
           }
         },
-        "description": "Invite a waiting-list applicant to a group.\n\nMirrors ``MemberWaitingListAdmin.invite_view`` (the \"Invite to group\" extra\nbutton): gated on the global ``members.change_global_memberwaitinglist``\npermission, and delegates\nto the authoritative ``MemberWaitingList.invite_to_group`` model method\n(which creates the ``InvitationToGroup`` and sends the invitation mail using\nthe group's default text template).\n\nLike the admin's two-step form, an optional ``text`` overrides the group's\ndefault invitation template (``group.get_invitation_text_template()``, which\nis what the SPA prefills the editable text with); when omitted, the model\nfalls back to that default.\n\nA group without a contact email is refused with a 422 on\n``confirm_without_contact_email`` (the SPA shows the same text, from\n``GroupOut.missing_contact_email_warning``, as a warning to acknowledge);\nwith the flag set the invitation goes out without CC.",
+        "description": "Invite a waiting-list applicant to a group.\n\nMirrors ``MemberWaitingListAdmin.invite_view`` (the \"Invite to group\" extra\nbutton): gated on the global ``members.change_global_memberwaitinglist``\npermission, and delegates\nto the authoritative ``MemberWaitingList.invite_to_group`` model method\n(which creates the ``InvitationToGroup`` and sends the invitation mail using\nthe group's default text template).\n\nLike the admin's two-step form, an optional ``text`` overrides the group's\ndefault invitation template (``group.get_invitation_text_template()``, which\nis what the SPA prefills the editable text with); when omitted, the model\nfalls back to that default.\n\nA group without a contact email is refused with a 422 on\n``confirm_without_contact_email`` (the SPA shows the same text, from\n``GroupOut.missing_contact_email_warning``, as a warning to acknowledge);\nwith the flag set the invitation goes out without CC.\n\nThe registration that follows puts the applicant into the group, so a\ngroup whose access list grants rights needs what adding a member to it\nneeds (:func:`guards.check_rights_groups`, 422).",
         "tags": [
           "members"
         ],
@@ -1625,7 +1625,7 @@
             }
           }
         },
-        "description": "Turn a waiting-list applicant directly into an unconfirmed registration.\n\nThe counterpart of :func:`demote_to_waiter` (#265): the applicant skips the\ninvitation and the registration form, and no mail is sent. The registration\ncarries the waiter's data (see ``Member.create_from_waiter``) and lacks what\nthe waiting list does not collect, such as the address and the signed\nregistration form; it is completed and confirmed through the registration\nendpoints. The waiter is removed, so this needs both inviting and deleting\nthe entry (:func:`~members.api.guards.guard_promote_waiter`).",
+        "description": "Turn a waiting-list applicant directly into an unconfirmed registration.\n\nThe counterpart of :func:`demote_to_waiter` (#265): the applicant skips the\ninvitation and the registration form, and no mail is sent. The registration\ncarries the waiter's data (see ``Member.create_from_waiter``) and lacks what\nthe waiting list does not collect, such as the address and the signed\nregistration form; it is completed and confirmed through the registration\nendpoints. The waiter is removed, so this needs both inviting and deleting\nthe entry (:func:`~members.api.guards.guard_promote_waiter`), and a group\nwhose access list grants rights needs what adding a member to it needs\n(:func:`guards.check_rights_groups`, 422).",
         "tags": [
           "members"
         ],
@@ -24481,6 +24481,14 @@
             },
             "title": "Signatures",
             "type": "array"
+          },
+          "withdrawn_signatures": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/WithdrawnSignatureOut"
+            },
+            "title": "Withdrawn Signatures",
+            "type": "array"
           }
         },
         "required": [
@@ -24489,6 +24497,42 @@
           "may_approve"
         ],
         "title": "StatementApprovalOut",
+        "type": "object"
+      },
+      "WithdrawnSignatureOut": {
+        "description": "A signature on an earlier version, withdrawn when the statement went back a stage.",
+        "properties": {
+          "member": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "withdrawn_at": {
+            "format": "date-time",
+            "title": "Withdrawn At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "withdrawn_at"
+        ],
+        "title": "WithdrawnSignatureOut",
         "type": "object"
       },
       "ApprovalCreate": {

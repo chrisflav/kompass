@@ -638,7 +638,7 @@ def forget_decisions(statement: Any, why: str) -> None:
     decision, so the next resolution carries nothing however it comes out,
     also for a step it does not name. An override that is dropped this way is
     named on the copy, with ``why``. The caller resolves the statement again
-    afterwards; the signatures themselves are the caller's to delete.
+    afterwards; the signatures themselves are the caller's to withdraw.
     """
     now = timezone.now()
     copies = []

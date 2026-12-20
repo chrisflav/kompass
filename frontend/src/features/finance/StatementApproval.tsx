@@ -207,6 +207,24 @@ function Approval({
             ))}
           </ul>
         )}
+        {approval.withdrawn_signatures.length > 0 && (
+          <>
+            <p className="fieldset-help">
+              Unterschriften auf einer früheren Fassung, zurückgezogen, als die Abrechnung
+              zurückgegeben wurde. Sie zählen nicht mehr.
+            </p>
+            <ul className="plain-list muted">
+              {approval.withdrawn_signatures.map((signature, index) => (
+                <li key={index}>
+                  {signature.member?.name ?? "unbekannte Person"} ·{" "}
+                  {new Date(signature.at).toLocaleString("de-DE")}
+                  {signature.note ? ` · ${signature.note}` : ""} · zurückgezogen am{" "}
+                  {new Date(signature.withdrawn_at).toLocaleString("de-DE")}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </section>
 
       {overriding && (

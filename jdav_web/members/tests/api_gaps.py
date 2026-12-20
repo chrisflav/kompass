@@ -29,6 +29,7 @@ from members.models import Member
 from members.models import MemberNoteList
 from members.models import MemberTraining
 from members.models import MemberWaitingList
+from members.models import PermissionGroup
 from members.models import TrainingCategory
 
 from .api import grant
@@ -365,6 +366,27 @@ class ApiGapsTestCase(ApiTestMixin, TestCase):
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(mail.outbox[-1].cc, [self.group.contact_email.email])
+
+    def test_invite_waiter_to_a_group_with_access_rights(self):
+        """The registration joins the group, so its rights need the right to grant them."""
+        rights = Group.objects.create(name="Leiterrunde")
+        PermissionGroup.objects.create(group=rights).list_groups.add(self.group)
+        manager = grant(self.admin_user, "change_global_memberwaitinglist")
+        waiter = self._make_waiter()
+        path = "/api/members/waiters/{}/invite".format(waiter.pk)
+        payload = {"group_id": rights.pk, "confirm_without_contact_email": True}
+        r = self.client.post(
+            path, data=payload, content_type="application/json", **self.auth(manager)
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn(str(rights.pk), r.json()["errors"]["group_id"][0])
+        self.assertFalse(InvitationToGroup.objects.filter(waiter=waiter).exists())
+        editor = grant(manager, "change_permissiongroup")
+        r = self.client.post(
+            path, data=payload, content_type="application/json", **self.auth(editor)
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(InvitationToGroup.objects.filter(waiter=waiter, group=rights).exists())
 
     # --- klettertreff -----------------------------------------------------
 
