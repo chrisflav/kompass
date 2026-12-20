@@ -146,6 +146,11 @@ describe("material — Tags", () => {
     expect(
       screen.queryByRole("button", { name: /entfernen/ }),
     ).not.toBeInTheDocument();
+    // A tag is found by the types it carries as well as by its name.
+    await user.type(screen.getByPlaceholderText("Suchen…"), "bandschlinge");
+    await waitFor(() => expect(screen.queryByText("Höhle")).not.toBeInTheDocument());
+    expect(screen.getByText("Hochtour")).toBeInTheDocument();
+    await user.clear(screen.getByPlaceholderText("Suchen…"));
     await sortByEveryColumn(user);
     expect(screen.getByRole("link", { name: "Bandschlinge 120 cm" })).toHaveAttribute(
       "href",
@@ -242,6 +247,13 @@ describe("material — Tags", () => {
     const { user } = renderRoute("/kompass/material/categories");
     await user.click(await screen.findByRole("button", { name: "Hochtour umbenennen" }));
     await user.click((await dialog()).getByRole("button", { name: "Abbrechen" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+
+    // The dialog's × leaves the name as it was, too.
+    await user.click(screen.getByRole("button", { name: "Hochtour umbenennen" }));
+    await user.click((await dialog()).getByRole("button", { name: "Schließen" }));
     await waitFor(() =>
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
