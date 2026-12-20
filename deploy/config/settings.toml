@@ -45,6 +45,8 @@ statement_reminder_count = 3
 # go out at midnight (see "Waiting list and crisis intervention lists" in the docs).
 # waiting_confirmation = "10:00"
 # crisis_intervention_notification = "10:00"
+# When the anonymised snapshots are taken (and expired ones deleted); see [api].
+# anonymised_snapshots = "00:00"
 
 [links]
 registration_form = "download-me"
@@ -142,6 +144,19 @@ num_proxies = 1
 # secret_key_throttle_rate = '120/h'
 # public_form_throttle_rate = '20/h'
 # invitation_throttle_rate = '60/h'
+# Anonymised, read-only access tokens for AI agents ("Anonymised access tokens"
+# in the development manual). Off until the legal points there are signed off.
+# anonymised_enabled = false
+# The smallest number of persons a published cell counts; never below 3.
+# anonymised_min_cell_size = 5
+# Days after a quarter before its event tables are frozen.
+# anonymised_freeze_days = 14
+# Full years after which a year's snapshots are deleted.
+# anonymised_snapshot_years = 5
+# Resolved feedback older than this many months is not given to an agent.
+# anonymised_feedback_months = 12
+# The AI providers whose processing agreement covers feedback, named in the token dialog.
+# anonymised_feedback_providers = []
 
 [mail]
 host = 'host'

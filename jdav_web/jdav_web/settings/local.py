@@ -67,6 +67,7 @@ WAITING_CONFIRMATION_TIME = get_var("schedules", "waiting_confirmation", default
 CRISIS_INTERVENTION_NOTIFICATION_TIME = get_var(
     "schedules", "crisis_intervention_notification", default="10:00"
 )
+ANONYMISED_SNAPSHOTS_TIME = get_var("schedules", "anonymised_snapshots", default="00:00")
 
 # misc
 

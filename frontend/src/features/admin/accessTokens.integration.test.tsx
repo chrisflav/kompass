@@ -11,6 +11,7 @@ const TOKEN = {
   id: 1,
   name: "Feedback abholen",
   read_only: true,
+  anonymised: false,
   created: "2026-10-19T20:00:00Z",
   expires: "2099-11-18T20:00:00Z",
   user: { id: 2, username: "hannah.becker" },
@@ -38,6 +39,71 @@ describe("access tokens", () => {
     expect(screen.getByText("nur lesen")).toBeInTheDocument();
     expect(screen.getByText("lesen und schreiben")).toBeInTheDocument();
     expect(screen.getByText("abgelaufen")).toBeInTheDocument();
+  });
+
+  it("labels anonymised tokens clearly", async () => {
+    listReturns([{ ...TOKEN, name: "Agent", anonymised: true }]);
+    renderRoute("/kompass/tokens");
+    expect(await screen.findByText("anonymisiert, nur lesen")).toBeInTheDocument();
+    expect(screen.queryByText("nur lesen")).toBeNull();
+  });
+
+  it("creates an anonymised token for an agent while they are switched on", async () => {
+    useMe({ permissions: [CREATE] });
+    listReturns([]);
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.get(api("/api/logindata/tokens/options"), () =>
+        HttpResponse.json({ anonymised: true, feedback_providers: ["Anthropic (Claude)"] }),
+      ),
+      http.post(api("/api/logindata/tokens"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(
+          { ...TOKEN, anonymised: true, token: "kompass_pat_agent" },
+          { status: 201 },
+        );
+      }),
+    );
+    const { user } = renderRoute("/kompass/tokens");
+    await user.click(await screen.findByRole("button", { name: "Neues Token" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText(/Name/), "Agent");
+    await user.click(await dialog.findByRole("button", { name: /^Art/ }));
+    await user.click(dropdown().getByRole("button", { name: "Anonymisiert (für KI-Agenten)" }));
+    // Always read-only: there is nothing to choose.
+    expect(dialog.queryByRole("button", { name: /^Rechte/ })).toBeNull();
+    expect(dialog.getByText(/nur die anonymisierten Tabellen/)).toBeInTheDocument();
+    expect(dialog.getByText(/nur an diese Anbieter: Anthropic \(Claude\)/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Erstellen" }));
+
+    await waitFor(() => expect(body).toMatchObject({ anonymised: true, read_only: true }));
+    const shown = within(await screen.findByRole("dialog", { name: "Token erstellt" }));
+    expect(shown.getByText(/\/api\/anonymised\/catalogue/)).toBeInTheDocument();
+  });
+
+  it("says when no provider may read feedback, and shows the server's refusal", async () => {
+    useMe({ permissions: [CREATE] });
+    listReturns([]);
+    server.use(
+      http.get(api("/api/logindata/tokens/options"), () =>
+        HttpResponse.json({ anonymised: true, feedback_providers: [] }),
+      ),
+      http.post(api("/api/logindata/tokens"), () =>
+        HttpResponse.json(
+          { detail: ["Abgeschaltet."], errors: { anonymised: ["Abgeschaltet."] } },
+          { status: 422 },
+        ),
+      ),
+    );
+    const { user } = renderRoute("/kompass/tokens");
+    await user.click(await screen.findByRole("button", { name: "Neues Token" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.type(dialog.getByLabelText(/Name/), "Agent");
+    await user.click(await dialog.findByRole("button", { name: /^Art/ }));
+    await user.click(dropdown().getByRole("button", { name: "Anonymisiert (für KI-Agenten)" }));
+    expect(dialog.getByText(/Kein KI-Anbieter ist für Feedback freigegeben/)).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Erstellen" }));
+    expect(await dialog.findByText("Abgeschaltet.")).toHaveClass("field-error");
   });
 
   it("says so when there are none, and offers no creation without the permission", async () => {
@@ -73,7 +139,13 @@ describe("access tokens", () => {
     await user.click(dialog.getByRole("button", { name: "Erstellen" }));
 
     await waitFor(() =>
-      expect(body).toEqual({ name: "Claude", read_only: false, days: 90, user_id: null }),
+      expect(body).toEqual({
+        name: "Claude",
+        read_only: false,
+        anonymised: false,
+        days: 90,
+        user_id: null,
+      }),
     );
     const shown = within(await screen.findByRole("dialog", { name: "Token erstellt" }));
     expect(shown.getByText("kompass_pat_geheim")).toBeInTheDocument();
@@ -114,6 +186,8 @@ describe("access tokens", () => {
     await user.click(dialog.getByRole("button", { name: /^Gültigkeit/ }));
     await user.click(dropdown().getByRole("button", { name: "Unbegrenzt" }));
     expect(dialog.getByText(/Läuft nie ab/)).toBeInTheDocument();
+    // Anonymised tokens are switched off: not offered.
+    expect(dialog.queryByRole("button", { name: /^Art/ })).toBeNull();
     // Only a superuser picks the account.
     expect(dialog.queryByRole("button", { name: /^Konto/ })).toBeNull();
     await user.click(dialog.getByRole("button", { name: "Erstellen" }));

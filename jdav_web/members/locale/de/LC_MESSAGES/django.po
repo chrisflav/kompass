@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-19 23:04+0100\n"
+"POT-Creation-Date: 2026-12-20 04:57+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,6 +17,101 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "under 10"
+msgstr "unter 10"
+
+msgid "10 to 11"
+msgstr "10 bis 11"
+
+msgid "12 to 13"
+msgstr "12 bis 13"
+
+msgid "14 to 15"
+msgstr "14 bis 15"
+
+msgid "16 to 17"
+msgstr "16 bis 17"
+
+msgid "18 to 26"
+msgstr "18 bis 26"
+
+msgid "27 and over"
+msgstr "27 und älter"
+
+msgid "unknown"
+msgstr "unbekannt"
+
+msgid "male"
+msgstr "männlich"
+
+msgid "female"
+msgstr "weiblich"
+
+msgid "diverse"
+msgstr "divers"
+
+msgid ""
+"A concurrent run stored a snapshot of the same period. Nothing was stored."
+msgstr ""
+"Ein gleichzeitiger Lauf hat einen Snapshot desselben Zeitraums gespeichert. "
+"Es wurde nichts gespeichert."
+
+msgid "A revision needs a reason."
+msgstr "Eine Revision braucht eine Begründung."
+
+msgid "Anonymised access is switched off."
+msgstr "Der anonymisierte Zugang ist abgeschaltet."
+
+msgid "A revision's reason is published: give no date, number or ID in it."
+msgstr ""
+"Die Begründung einer Revision wird veröffentlicht: gib darin kein Datum, "
+"keine Zahl und keine ID an."
+
+msgid "A revision's reason is published: name no member and no group in it."
+msgstr ""
+"Die Begründung einer Revision wird veröffentlicht: nenne darin kein Mitglied "
+"und keine Gruppe."
+
+msgid "Name a quarter such as 2026-Q3."
+msgstr "Gib ein Quartal wie 2026-Q3 an."
+
+msgid "A quarter's member tables can only be revised within 14 days after it."
+msgstr ""
+"Die Mitgliedertabellen eines Quartals können nur innerhalb von 14 Tagen nach "
+"seinem Ende revidiert werden."
+
+msgid "There is no snapshot of that quarter to revise."
+msgstr "Von diesem Quartal gibt es keinen Stand, der revidiert werden könnte."
+
+msgid "Name a year such as 2026."
+msgstr "Gib ein Jahr wie 2026 an."
+
+msgid "There is no snapshot of that year to revise."
+msgstr "Von diesem Jahr gibt es keinen Stand, der revidiert werden könnte."
+
+#, python-format
+msgid "Group %(id)s"
+msgstr "Gruppe %(id)s"
+
+msgid "You may read none of the anonymised tables."
+msgstr "Du darfst keine der anonymisierten Tabellen lesen."
+
+msgid "Give \"latest\" or a revision number."
+msgstr "Gib \"latest\" oder eine Revisionsnummer an."
+
+msgid "Give a quarter such as 2026-Q3."
+msgstr "Gib ein Quartal wie 2026-Q3 an."
+
+msgid "Give a year such as 2026."
+msgstr "Gib ein Jahr wie 2026 an."
+
+#, python-format
+msgid "Give a limit from 1 to %(max)s."
+msgstr "Gib ein Limit von 1 bis %(max)s an."
+
+msgid "Give an offset of 0 or more."
+msgstr "Gib einen Offset von 0 oder mehr an."
 
 msgid ""
 "This excursion does not have a LJP proposal. Please add one and try again."
@@ -314,6 +409,42 @@ msgstr "Aktivität"
 
 msgid "Activities"
 msgstr "Aktivitäten"
+
+msgid "table"
+msgstr "Tabelle"
+
+msgid "period"
+msgstr "Zeitraum"
+
+msgid "year"
+msgstr "Jahr"
+
+msgid "revision"
+msgstr "Revision"
+
+msgid "reason"
+msgstr "Begründung"
+
+msgid "taken at"
+msgstr "erstellt am"
+
+msgid "minimum cell size"
+msgstr "Mindestgröße einer Zelle"
+
+msgid "algorithm"
+msgstr "Algorithmus"
+
+msgid "cells"
+msgstr "Zellen"
+
+msgid "A stored snapshot never changes."
+msgstr "Ein gespeicherter Stand ändert sich nie."
+
+msgid "anonymised snapshot"
+msgstr "anonymisierter Stand"
+
+msgid "anonymised snapshots"
+msgstr "anonymisierte Stände"
 
 msgid "prename"
 msgstr "Vorname"

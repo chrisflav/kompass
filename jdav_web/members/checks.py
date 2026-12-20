@@ -1,4 +1,4 @@
-"""System checks for the hidden fields (see ``members.field_config``)."""
+"""System checks for the hidden fields (see ``members.field_config``) and the anonymised tables."""
 
 from django.conf import settings
 from django.core import checks
@@ -61,3 +61,22 @@ def check_field_exclude(app_configs, **kwargs):
                 )
             )
     return errors
+
+
+#: The smallest threshold of the anonymised tables; official statistics use 3.
+MIN_CELL_SIZE_FLOOR = 3
+
+
+@checks.register()
+def check_anonymised_min_cell_size(app_configs, **kwargs):
+    """Refuse a threshold *k* of the anonymised tables below 3 (see ``members.anonymised``)."""
+    k = settings.API_ANONYMISED_MIN_CELL_SIZE
+    if k >= MIN_CELL_SIZE_FLOOR:
+        return []
+    return [
+        checks.Error(
+            f"[api] anonymised_min_cell_size is {k}, below {MIN_CELL_SIZE_FLOOR}.",
+            hint="Cells counting fewer persons would identify them; 5 is the default.",
+            id="members.E005",
+        )
+    ]

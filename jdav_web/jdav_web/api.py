@@ -93,6 +93,7 @@ def _register_routers():
     from ludwigsburgalpin.api.router import router as ludwigsburgalpin_router
     from mailer.api.public import router as mailer_public_router
     from mailer.api.router import router as mailer_router
+    from members.api.anonymised import router as members_anonymised_router
     from members.api.documents import router as members_documents_router
     from members.api.excursion_registration import router as members_excursion_registration_router
     from members.api.inlines_excursion import router as members_inlines_excursion_router
@@ -142,6 +143,9 @@ def _register_routers():
     # (the feedback button is on the public site too) and attributes the
     # sender when a bearer token is present.
     api.add_router("/feedback", feedback_router, tags=["feedback"])
+    # The only routes an anonymised access token reaches, and only to read
+    # (``contrib.api.auth.AnonymisedBearer``, the router's own auth).
+    api.add_router("/anonymised", members_anonymised_router, tags=["anonymised"])
 
     # Public (unauthenticated, secret-key or read-only) surfaces. Every route in
     # these routers sets auth=None itself, so the prefix carries no ambient auth.

@@ -52,7 +52,8 @@ class PersonalAccessToken(models.Model):
 
     It is an ordinary django-oauth-toolkit access token without an application,
     so the API's bearer auth takes it unchanged. This row adds what the user
-    named it and whether it may only read, which ``contrib.api.auth`` enforces.
+    named it, whether it may only read and whether it is anonymised, which
+    ``contrib.api.auth`` enforces.
     Revoking deletes the access token, and this row with it.
     """
 
@@ -61,6 +62,9 @@ class PersonalAccessToken(models.Model):
     )
     name = models.CharField(_("name"), max_length=100)
     read_only = models.BooleanField(_("read only"), default=True)
+    # Only for /api/anonymised/, and only to read (see contrib.api.auth); set
+    # when the token is created and never changed.
+    anonymised = models.BooleanField(_("anonymised"), default=False, editable=False)
     created = models.DateTimeField(_("created"), auto_now_add=True)
     # The owner is the access token's user; a superuser may create a token for
     # another account, and this keeps who did.

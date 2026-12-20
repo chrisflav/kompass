@@ -371,6 +371,10 @@ const baseHandlers = [
   // Every sign-out tells the backend; a test checking what it sends overrides it.
   http.get(api("/api/logindata/csrf"), () => HttpResponse.json({ token: "csrf-token" })),
   http.post(api("/api/logindata/logout"), () => new HttpResponse(null, { status: 204 })),
+  // Anonymised tokens are off unless a test switches them on.
+  http.get(api("/api/logindata/tokens/options"), () =>
+    HttpResponse.json({ anonymised: false, feedback_providers: [] }),
+  ),
   http.get(api("/api/startpage/public/site"), () => HttpResponse.json(DEFAULT_SITE)),
   // The deployment wrote no texts of its own unless a test says otherwise.
   http.get(api("/api/startpage/public/content"), () =>

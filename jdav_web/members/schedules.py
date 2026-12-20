@@ -1,10 +1,13 @@
-"""The beat entries of the waiting list and crisis intervention list tasks, kept after ``migrate``.
+"""The beat entries of the members tasks, kept after ``migrate``.
 
 Until 3.0 these were created by hand in the admin's periodic-task pages. With the admin gone,
 ``ensure_beat_schedules`` creates them after every ``migrate`` (which every start of the master
 container runs) at the times of day ``[schedules]`` in ``settings.toml`` gives, in ``TIME_ZONE``,
 so changing a time there takes effect on the next start. An entry made by hand for the same task is taken over (renamed
 and rescheduled) rather than duplicated; further ones are left alone.
+
+The anonymised snapshots (``members.anonymised``) are taken daily too; whether the feature is on
+is checked by the task itself, so that expired snapshots are deleted while it is off.
 
 The crisis intervention lists always go out at midnight: the leaders' heads-up names that time
 (``Freizeit.notify_leaders_crisis_intervention_list``).
@@ -35,6 +38,11 @@ SCHEDULES = [
         "members.tasks.send_crisis_intervention_list",
         None,
     ),
+    (
+        "members: take anonymised snapshots",
+        "members.tasks.take_anonymised_snapshots",
+        "ANONYMISED_SNAPSHOTS_TIME",
+    ),
 ]
 
 
@@ -48,9 +56,7 @@ def parse_time(setting, value):
         hour = minute = -1
     if not (0 <= hour < 24 and 0 <= minute < 60):
         raise ImproperlyConfigured(
-            '{} must be a time of day like "07:30", or "" to switch the task off; got {!r}.'.format(
-                setting, value
-            )
+            f'{setting} must be a time of day like "07:30", or "" to switch the task off; got {value!r}.'
         )
     return str(hour), str(minute)
 

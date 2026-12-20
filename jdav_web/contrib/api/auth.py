@@ -28,6 +28,13 @@ token, as only such an account could enter the Django admin
 signing out (``OAuth2Bearer(allow_without_access=True)``), which the frontend's
 "no access" screen needs. Routes without authentication (``auth=None``) and
 :func:`optional_bearer` are not affected.
+
+An *anonymised* personal access token (``PersonalAccessToken.anonymised``) is
+for an agent that must never see personal data. It may only read (``GET`` or
+``HEAD``), and only :class:`AnonymisedBearer`, which the ``/api/anonymised/``
+router alone uses, accepts it: every other bearer refuses it, so a route opts
+in rather than having to opt out. See the development manual's "Anonymised
+access tokens".
 """
 
 from django.conf import settings
@@ -39,6 +46,8 @@ from oauth2_provider.models import get_access_token_model
 from .perms import Forbidden
 
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+#: What an anonymised token may do; stricter than :data:`SAFE_METHODS`.
+READ_METHODS = ("GET", "HEAD")
 
 SETUP_REQUIRED = _(
     "Two-factor authentication is mandatory for your account. "
@@ -53,6 +62,22 @@ NO_ACCESS = _(
 #: The ``code`` of the 403 answering a token whose account has no Kompass access,
 #: so that the frontend can tell it from any other refusal.
 NO_ACCESS_CODE = "no_access"
+
+ANONYMISED_READ_ONLY = _("Anonymised access tokens may only read.")
+ANONYMISED_READ_ONLY_CODE = "anonymised_read_only"
+
+ANONYMISED_ONLY = _(
+    "Anonymised access tokens may only be used for the anonymised tables (/api/anonymised/)."
+)
+ANONYMISED_ONLY_CODE = "anonymised_token"
+
+ANONYMISED_DISABLED = _("Anonymised access is switched off.")
+ANONYMISED_DISABLED_CODE = "anonymised_disabled"
+
+ANONYMISED_APPLICATION = _(
+    "Only personal access tokens and the signed-in web interface may read the anonymised tables."
+)
+ANONYMISED_APPLICATION_CODE = "anonymised_application"
 
 
 def has_kompass_access(user):
@@ -75,7 +100,9 @@ def is_api_token(access_token):
     return access_token.allow_scopes([settings.KOMPASS_API_SCOPE])
 
 
-def user_for_token(token, request=None, allow_setup_pending=False, require_access=False):
+def user_for_token(
+    token, request=None, allow_setup_pending=False, require_access=False, allow_anonymised=False
+):
     """Resolve a bearer token to its user, or ``None`` if it is unusable.
 
     A token of a deactivated account is unusable, whatever its expiry, and so
@@ -83,7 +110,12 @@ def user_for_token(token, request=None, allow_setup_pending=False, require_acces
     ``require_access``, one of an account without Kompass access is refused
     (403) with :data:`NO_ACCESS`; this comes first, as such an account has no
     use for a second factor in Kompass. One of an account that must set up a
-    second factor first is refused (403), unless ``allow_setup_pending``. With ``request``, the token is recorded on it as
+    second factor first is refused (403), unless ``allow_setup_pending``.
+
+    An anonymised personal token is refused (403) for any method but ``GET``
+    and ``HEAD``, and, unless ``allow_anonymised``, whatever the method and
+    also without a ``request``: no caller that did not ask for one gets its
+    user. With ``request``, the token is recorded on it as
     ``request.access_token`` (and a personal one as ``request.personal_token``),
     and a read-only personal token is refused (403) for any method that is not
     safe.
@@ -106,6 +138,11 @@ def user_for_token(token, request=None, allow_setup_pending=False, require_acces
     if not allow_setup_pending and two_factor.needs_setup(user):
         raise Forbidden(SETUP_REQUIRED)
     personal = getattr(access_token, "personal", None)
+    if personal is not None and personal.anonymised:
+        if request is not None and request.method not in READ_METHODS:
+            raise Forbidden(ANONYMISED_READ_ONLY, code=ANONYMISED_READ_ONLY_CODE)
+        if not allow_anonymised:
+            raise Forbidden(ANONYMISED_ONLY, code=ANONYMISED_ONLY_CODE)
     if request is not None:
         if personal is not None and personal.read_only and request.method not in SAFE_METHODS:
             raise Forbidden(_("This access token may only read."))
@@ -125,6 +162,9 @@ class OAuth2Bearer(HttpBearer):
     account without Kompass access; both for signing out only.
     """
 
+    #: Whether an anonymised personal token is accepted; only by :class:`AnonymisedBearer`.
+    allow_anonymised = False
+
     def __init__(self, allow_setup_pending=False, allow_without_access=False):
         super().__init__()
         self.allow_setup_pending = allow_setup_pending
@@ -136,13 +176,42 @@ class OAuth2Bearer(HttpBearer):
             request,
             allow_setup_pending=self.allow_setup_pending,
             require_access=not self.allow_without_access,
+            allow_anonymised=self.allow_anonymised,
         )
         if user is None:
             return None
+        self.check(request)
         # Bind the authenticated user so downstream permission checks
         # (user.has_perm, user.member) resolve against the token's user.
         request.user = user
         return user
+
+    def check(self, request):
+        """Refuse (403) a resolved token the route does not take; every one passes here."""
+
+
+class AnonymisedBearer(OAuth2Bearer):
+    """The bearer of ``/api/anonymised/``: also accepts an anonymised personal token.
+
+    Every token is refused (403) while ``API_ANONYMISED_ENABLED`` is off. The
+    other credentials accepted are an ordinary personal token and the web
+    interface's own sign-in, so that an owner can see what an agent would. A
+    third-party application's token is refused, even with the ``kompass-api``
+    scope: the user consented to that application using Kompass on their
+    behalf, not to it reading the tables meant for agents.
+    """
+
+    allow_anonymised = True
+
+    def check(self, request):
+        if not settings.API_ANONYMISED_ENABLED:
+            raise Forbidden(ANONYMISED_DISABLED, code=ANONYMISED_DISABLED_CODE)
+        access_token = request.access_token
+        application = access_token.application
+        if request.personal_token is None and (
+            application is None or application.client_id != settings.FRONTEND_OAUTH_CLIENT_ID
+        ):
+            raise Forbidden(ANONYMISED_APPLICATION, code=ANONYMISED_APPLICATION_CODE)
 
 
 def optional_bearer(request):
@@ -155,7 +224,8 @@ def optional_bearer(request):
     ``request.user`` anonymous even when a valid token was sent.
 
     The one exception is a read-only personal access token sent to write: it
-    is refused like anywhere else rather than quietly treated as anonymous. An
+    is refused like anywhere else rather than quietly treated as anonymous,
+    and so is an anonymised one, which may write nowhere. An
     account that still has to set up a mandatory second factor is accepted:
     refusing it would cost its note, which anyone may send without an account.
     """

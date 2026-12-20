@@ -5197,6 +5197,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/anonymised/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Catalogue
+         * @description The groups, age bands and genders the tables use, and the stored snapshots.
+         */
+        get: operations["members_api_anonymised_catalogue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/anonymised/tables/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Table
+         * @description One table: the event tables of a ``year`` (its frozen quarters so far, and
+         *     the year once complete), the member tables of a ``quarter`` (``2026-Q3``).
+         *
+         *     ``revision`` (default ``latest``) selects a whole revision set, so that the
+         *     quarters and the year column always come from the same one. A period
+         *     without a snapshot is a 404.
+         */
+        get: operations["members_api_anonymised_read_table"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/anonymised/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Feedback
+         * @description Feedback, newest first, with e-mail addresses and phone numbers masked.
+         *
+         *     Not anonymous: a note may name or describe its sender or others. Only the
+         *     note's ID, text, date and status and the answers' text and date are given;
+         *     resolved notes older than ``API_ANONYMISED_FEEDBACK_MONTHS`` are left out.
+         */
+        get: operations["members_api_anonymised_read_feedback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/members/public/echo/{key}": {
         parameters: {
             query?: never;
@@ -5910,6 +5979,26 @@ export interface paths {
          * @description Create a token for the requesting user; the answer is the only time it is shown.
          */
         post: operations["logindata_api_tokens_router_create_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/logindata/tokens/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Token Options
+         * @description What a new token may be.
+         */
+        get: operations["logindata_api_tokens_router_token_options"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -12908,6 +12997,132 @@ export interface components {
             resolve: boolean;
         };
         /**
+         * AnonymisedCatalogue
+         * @description What there is to read: groups, age bands, genders, the tables the user may
+         *     read with their snapshots, and whether the feedback list may be read. No counts.
+         */
+        AnonymisedCatalogue: {
+            /** Groups */
+            groups: components["schemas"]["AnonymisedGroup"][];
+            /** Age Bands */
+            age_bands: components["schemas"]["AnonymisedLabel"][];
+            /** Genders */
+            genders: components["schemas"]["AnonymisedLabel"][];
+            /** Tables */
+            tables: string[];
+            /** Feedback */
+            feedback: boolean;
+            /** Snapshots */
+            snapshots: components["schemas"]["AnonymisedSnapshotInfo"][];
+        };
+        /** AnonymisedGroup */
+        AnonymisedGroup: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /** AnonymisedLabel */
+        AnonymisedLabel: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /** AnonymisedSnapshotInfo */
+        AnonymisedSnapshotInfo: {
+            /** Table */
+            table: string;
+            /** Period */
+            period: string;
+            /** Revision */
+            revision: number;
+            /** Reason */
+            reason: string;
+            /**
+             * Taken At
+             * Format: date-time
+             */
+            taken_at: string;
+            /** K */
+            k: number;
+            /** Algorithm */
+            algorithm: string;
+        };
+        /**
+         * AnonymisedCell
+         * @description One cell: its row (a group ID, ``"all"``, ``"none"``, an age band or
+         *     ``"total"``), its column, and its values, ``null`` where suppressed.
+         */
+        AnonymisedCell: {
+            /** Row */
+            row: number | string;
+            /** Column */
+            column: string;
+            /** Suppressed */
+            suppressed: boolean;
+            /** Values */
+            values: {
+                [key: string]: number | null;
+            };
+        };
+        /**
+         * AnonymisedTable
+         * @description One table of one period, from one revision set.
+         */
+        AnonymisedTable: {
+            /** Table */
+            table: string;
+            /** Period */
+            period: string;
+            /** Revision */
+            revision: number;
+            /** Reason */
+            reason: string;
+            /** Measures */
+            measures: string[];
+            /** Snapshots */
+            snapshots: components["schemas"]["AnonymisedSnapshotInfo"][];
+            /** Cells */
+            cells: components["schemas"]["AnonymisedCell"][];
+        };
+        /** AnonymisedFeedback */
+        AnonymisedFeedback: {
+            /** Id */
+            id: number;
+            /** Message */
+            message: string;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "resolved";
+            /** Responses */
+            responses: components["schemas"]["AnonymisedFeedbackResponse"][];
+        };
+        /** AnonymisedFeedbackPage */
+        AnonymisedFeedbackPage: {
+            /** Count */
+            count: number;
+            /** Items */
+            items: components["schemas"]["AnonymisedFeedback"][];
+        };
+        /** AnonymisedFeedbackResponse */
+        AnonymisedFeedbackResponse: {
+            /** Message */
+            message: string;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+        };
+        /**
          * EchoVerifyOut
          * @description Result of verifying an echo key (mirrors the password prompt step).
          */
@@ -13681,6 +13896,8 @@ export interface components {
             name: string;
             /** Read Only */
             read_only: boolean;
+            /** Anonymised */
+            anonymised: boolean;
             /**
              * Created
              * Format: date-time
@@ -13709,6 +13926,8 @@ export interface components {
             name: string;
             /** Read Only */
             read_only: boolean;
+            /** Anonymised */
+            anonymised: boolean;
             /**
              * Created
              * Format: date-time
@@ -13743,6 +13962,22 @@ export interface components {
             days: number | null;
             /** User Id */
             user_id?: number | null;
+            /**
+             * Anonymised
+             * @default false
+             */
+            anonymised: boolean;
+        };
+        /**
+         * TokenOptions
+         * @description What the token dialog offers: ``anonymised`` while that is switched on,
+         *     and the AI providers approved for reading feedback with such a token.
+         */
+        TokenOptions: {
+            /** Anonymised */
+            anonymised: boolean;
+            /** Feedback Providers */
+            feedback_providers: string[];
         };
         /** FactorOut */
         FactorOut: {
@@ -21776,6 +22011,75 @@ export interface operations {
             };
         };
     };
+    members_api_anonymised_catalogue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnonymisedCatalogue"];
+                };
+            };
+        };
+    };
+    members_api_anonymised_read_table: {
+        parameters: {
+            query?: {
+                year?: string;
+                quarter?: string;
+                revision?: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnonymisedTable"];
+                };
+            };
+        };
+    };
+    members_api_anonymised_read_feedback: {
+        parameters: {
+            query?: {
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnonymisedFeedbackPage"];
+                };
+            };
+        };
+    };
     members_api_public_echo_verify: {
         parameters: {
             query?: never;
@@ -22946,6 +23250,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonalTokenCreated"];
+                };
+            };
+        };
+    };
+    logindata_api_tokens_router_token_options: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenOptions"];
                 };
             };
         };
