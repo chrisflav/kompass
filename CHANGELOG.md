@@ -5,7 +5,7 @@ All notable changes to Kompass. Versions are tagged `vX.Y.Z`; see
 work. Numbers in parentheses are pull requests on
 [chrisflav/kompass](https://github.com/chrisflav/kompass/pulls?q=is%3Apr+is%3Amerged).
 
-## Unreleased
+## 3.1.0 (2026-12-21)
 
 ### Upgrade notes
 

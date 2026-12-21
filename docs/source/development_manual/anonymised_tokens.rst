@@ -6,10 +6,10 @@ Anonymised access tokens (for agents)
 
 .. note::
 
-   This is implemented and **switched off** (``API_ANONYMISED_ENABLED``,
-   default off). It stays off until the
-   :ref:`legal points <development_manual/anonymised_tokens/gdpr>` are signed
-   off.
+   This is implemented and **switched off** by default
+   (``API_ANONYMISED_ENABLED``). The
+   :ref:`legal points <development_manual/anonymised_tokens/gdpr>` were signed
+   off on 2026-12-21 (see *Sign-off* there), so an instance may switch it on.
 
 An agent (an LLM-based assistant, or a script run by one) should be able to
 answer questions such as "how many people attended Klettertreffs over the past
@@ -712,6 +712,11 @@ referring to this page; a short DPIA screening (minors, new technology and,
 for feedback, possible special-category data are EDPB indicators) covering
 both the snapshots and the feedback route; the provider agreement for
 feedback, covering Art. 9 data and data about minors.
+
+**Sign-off.** Christian signed off the points above on 2026-12-21. Free-text
+feedback, which may contain special-category data and data about minors, is
+accepted with the existing notice in the feedback dialog (Art. 13) under this
+sign-off; it is neither excluded nor made subject to a separate consent.
 
 
 Settings
