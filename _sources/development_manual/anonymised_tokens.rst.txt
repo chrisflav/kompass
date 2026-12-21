@@ -6,10 +6,11 @@ Anonymised access tokens (for agents)
 
 .. note::
 
-   This is implemented and **switched off** (``API_ANONYMISED_ENABLED``,
-   default off). It stays off until the
-   :ref:`legal points <development_manual/anonymised_tokens/gdpr>` are signed
-   off.
+   This is implemented and **switched off** by default
+   (``API_ANONYMISED_ENABLED``). The
+   :ref:`legal points <development_manual/anonymised_tokens/gdpr>` were signed
+   off on 2026-12-21 (see *Sign-off* there). An instance switches it on once
+   it has the documents listed there.
 
 An agent (an LLM-based assistant, or a script run by one) should be able to
 answer questions such as "how many people attended Klettertreffs over the past
@@ -35,9 +36,10 @@ All decisions are taken:
   :ref:`feedback <development_manual/anonymised_tokens/feedback>`, e-mail
   and phone numbers masked, resolved notes older than 12 months left out.
 * **Threshold k.** 5, configurable, never below 3.
-* **Legal sign-off.** Christian signs off the
-  :ref:`legal points <development_manual/anonymised_tokens/gdpr>` himself
-  before the feature is switched on.
+* **Legal sign-off.** Christian signed off the
+  :ref:`legal points <development_manual/anonymised_tokens/gdpr>` himself on
+  2026-12-21; an instance switches the feature on once it has the documents
+  listed under *Sign-off*.
 * **Writes.** None for now: anonymised tokens are read-only.
 
 The decisions about writes are listed under
@@ -697,8 +699,9 @@ others. It may also contain **special-category data** (Art. 9, e.g. health:
 basis Art. 6(1)(f), improving the software, what the note was sent for. For
 Art. 9 data an exception under Art. 9(2) is also needed; writing it into a
 note does not make it "manifestly made public" (Art. 9(2)(e)). Masking does
-not remove it, so the sign-off must decide whether that is acceptable or
-how such notes are kept out, and the provider terms must assume it occurs. The
+not remove it, so the sign-off had to decide whether that is acceptable or
+how such notes are kept out (see *Sign-off* below), and the provider terms
+must assume it occurs. The
 provider is a processor here: the **Art. 28 agreement** (no training on the
 data, deletion) and, outside the EEA, a Chapter V basis must explicitly
 cover special-category data and data about minors in free text; the token
@@ -713,6 +716,17 @@ for feedback, possible special-category data are EDPB indicators) covering
 both the snapshots and the feedback route; the provider agreement for
 feedback, covering Art. 9 data and data about minors.
 
+**Sign-off.** Christian signed off the points above on 2026-12-21. On the
+free-text question he decided, as the controller's accepted risk, to keep
+free-text feedback in the anonymised route, with the existing notice in the
+feedback dialog (Art. 13), rather than excluding it or asking for a separate
+consent. The notice informs senders; it is not itself an Art. 9(2) basis, and
+the missing basis is part of the accepted risk. Before an instance switches the feature
+on, it still needs: the provider agreement (Art. 28, and a Chapter V basis
+outside the EEA) covering special-category data and data about minors in free
+text; the Art. 30 entry; the DPIA screening; and, if needed, the sentence in
+the privacy notice.
+
 
 Settings
 ========
@@ -722,7 +736,7 @@ All in ``[api]`` of ``settings.toml``, besides the time of the daily task:
 .. code-block:: toml
 
    [api]
-   anonymised_enabled = false          # API_ANONYMISED_ENABLED, off until signed off
+   anonymised_enabled = false          # API_ANONYMISED_ENABLED, off by default
    anonymised_min_cell_size = 5        # k, never below 3 (system check members.E005)
    anonymised_freeze_days = 14         # API_ANONYMISED_FREEZE_DAYS
    anonymised_snapshot_years = 5       # API_ANONYMISED_SNAPSHOT_YEARS

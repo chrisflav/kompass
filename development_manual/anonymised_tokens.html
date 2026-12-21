@@ -21,9 +21,9 @@
 <meta content="#ffffff" media="(prefers-color-scheme: light)" name="theme-color"/>
 <meta content="#030711" media="(prefers-color-scheme: dark)" name="theme-color"/>
 <meta content="width=device-width, initial-scale=1" name="viewport"/>
-<title>Anonymised access tokens (for agents) | Kompass 3.0.0 Dokumentation</title>
-<meta content="Anonymised access tokens (for agents) | Kompass 3.0.0 Dokumentation" property="og:title"/>
-<meta content="Anonymised access tokens (for agents) | Kompass 3.0.0 Dokumentation" name="twitter:title"/>
+<title>Anonymised access tokens (for agents) | Kompass 3.1.0 Dokumentation</title>
+<meta content="Anonymised access tokens (for agents) | Kompass 3.1.0 Dokumentation" property="og:title"/>
+<meta content="Anonymised access tokens (for agents) | Kompass 3.1.0 Dokumentation" name="twitter:title"/>
 <link href="../_static/pygments.css?v=9588741d" rel="stylesheet" type="text/css"/>
 <link href="../_static/pygments_dark.css" id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css"/>
 <link href="../_static/theme.css?v=979577e3" rel="stylesheet" type="text/css"/>
@@ -39,7 +39,7 @@
     </a><header class="sticky top-0 z-40 w-full border-b shadow-xs border-border bg-background/90 backdrop-blur"><div class="container flex items-center h-14">
 <div class="hidden mr-4 md:flex">
 <a class="flex items-center mr-6" href="../index.html">
-<img alt="Logo" class="mr-2 dark:invert" height="24" src="../_static/favicon.svg" width="24"/><span class="hidden font-bold sm:inline-block text-clip whitespace-nowrap">Kompass 3.0.0 Dokumentation</span>
+<img alt="Logo" class="mr-2 dark:invert" height="24" src="../_static/favicon.svg" width="24"/><span class="hidden font-bold sm:inline-block text-clip whitespace-nowrap">Kompass 3.1.0 Dokumentation</span>
 </a><nav class="flex items-center gap-6 text-sm font-medium">
 <a class="transition-colors hover:text-foreground/80 text-foreground/60" href="../index.html">Docs</a>
 <a class="transition-colors hover:text-foreground/80 text-foreground/60" href="../about.html">About</a>
@@ -73,7 +73,7 @@
 </header>
 <div class="flex-1"><div class="container md:grid md:grid-cols-[220px_minmax(0,1fr)] md:gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10"><aside :aria-hidden="!showSidebar" :class="{ 'translate-x-0': showSidebar }" class="fixed inset-y-0 left-0 md:top-14 z-50 md:z-30 bg-background md:bg-transparent transition-all duration-100 -translate-x-full md:translate-x-0 ml-0 p-6 md:p-0 md:-ml-2 md:h-[calc(100vh-3.5rem)] w-5/6 md:w-full overflow-y-auto border-r border-border md:sticky" id="left-sidebar">
 <a class="justify-start text-sm md:!hidden bg-background" href="../index.html">
-<img alt="Logo" class="mr-2 dark:invert" height="16" src="../_static/favicon.svg" width="16"/><span class="font-bold text-clip whitespace-nowrap">Kompass 3.0.0 Dokumentation</span>
+<img alt="Logo" class="mr-2 dark:invert" height="16" src="../_static/favicon.svg" width="16"/><span class="font-bold text-clip whitespace-nowrap">Kompass 3.1.0 Dokumentation</span>
 </a>
 <div class="relative overflow-hidden md:overflow-auto my-4 md:my-0">
 <div class="overflow-y-auto h-full w-full relative pr-6"><nav class="flex md:hidden flex-col font-medium mt-4">
@@ -130,7 +130,7 @@
 <div class="w-full min-w-0 mx-auto">
 <nav aria-label="breadcrumbs" class="flex items-center mb-4 space-x-1 text-sm text-muted-foreground">
 <a class="overflow-hidden text-ellipsis whitespace-nowrap hover:text-foreground" href="../index.html">
-<span class="hidden md:inline">Kompass 3.0.0 Dokumentation</span>
+<span class="hidden md:inline">Kompass 3.1.0 Dokumentation</span>
 <svg aria-label="Home" class="md:hidden" fill="currentColor" height="18" stroke="none" viewbox="0 96 960 960" width="18" xmlns="http://www.w3.org/2000/svg">
 <path d="M240 856h120V616h240v240h120V496L480 316 240 496v360Zm-80 80V456l320-240 320 240v480H520V696h-80v240H160Zm320-350Z"></path>
 </svg>
@@ -143,10 +143,11 @@
 <span id="development-manual-anonymised-tokens"></span><h1>Anonymised access tokens (for agents)<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#anonymised-access-tokens-for-agents">¶</a></h1>
 <div class="admonition note">
 <p class="admonition-title">Bemerkung</p>
-<p>This is implemented and <strong>switched off</strong> (<code class="docutils literal notranslate"><span class="pre">API_ANONYMISED_ENABLED</span></code>,
-default off). It stays off until the
-<a class="reference internal" href="#development-manual-anonymised-tokens-gdpr"><span class="std std-ref">legal points</span></a> are signed
-off.</p>
+<p>This is implemented and <strong>switched off</strong> by default
+(<code class="docutils literal notranslate"><span class="pre">API_ANONYMISED_ENABLED</span></code>). The
+<a class="reference internal" href="#development-manual-anonymised-tokens-gdpr"><span class="std std-ref">legal points</span></a> were signed
+off on 2026-12-21 (see <em>Sign-off</em> there). An instance switches it on once
+it has the documents listed there.</p>
 </div>
 <p>An agent (an LLM-based assistant, or a script run by one) should be able to
 answer questions such as „how many people attended Klettertreffs over the past
@@ -167,9 +168,10 @@ the feedback list only to owners with <code class="docutils literal notranslate"
 <a class="reference internal" href="#development-manual-anonymised-tokens-feedback"><span class="std std-ref">feedback</span></a>, e-mail
 and phone numbers masked, resolved notes older than 12 months left out.</p></li>
 <li><p><strong>Threshold k.</strong> 5, configurable, never below 3.</p></li>
-<li><p><strong>Legal sign-off.</strong> Christian signs off the
-<a class="reference internal" href="#development-manual-anonymised-tokens-gdpr"><span class="std std-ref">legal points</span></a> himself
-before the feature is switched on.</p></li>
+<li><p><strong>Legal sign-off.</strong> Christian signed off the
+<a class="reference internal" href="#development-manual-anonymised-tokens-gdpr"><span class="std std-ref">legal points</span></a> himself on
+2026-12-21; an instance switches the feature on once it has the documents
+listed under <em>Sign-off</em>.</p></li>
 <li><p><strong>Writes.</strong> None for now: anonymised tokens are read-only.</p></li>
 </ul>
 <p>The decisions about writes are listed under
@@ -779,8 +781,9 @@ others. It may also contain <strong>special-category data</strong> (Art. 9, e.g.
 basis Art. 6(1)(f), improving the software, what the note was sent for. For
 Art. 9 data an exception under Art. 9(2) is also needed; writing it into a
 note does not make it „manifestly made public“ (Art. 9(2)(e)). Masking does
-not remove it, so the sign-off must decide whether that is acceptable or
-how such notes are kept out, and the provider terms must assume it occurs. The
+not remove it, so the sign-off had to decide whether that is acceptable or
+how such notes are kept out (see <em>Sign-off</em> below), and the provider terms
+must assume it occurs. The
 provider is a processor here: the <strong>Art. 28 agreement</strong> (no training on the
 data, deletion) and, outside the EEA, a Chapter V basis must explicitly
 cover special-category data and data about minors in free text; the token
@@ -793,12 +796,22 @@ referring to this page; a short DPIA screening (minors, new technology and,
 for feedback, possible special-category data are EDPB indicators) covering
 both the snapshots and the feedback route; the provider agreement for
 feedback, covering Art. 9 data and data about minors.</p>
+<p><strong>Sign-off.</strong> Christian signed off the points above on 2026-12-21. On the
+free-text question he decided, as the controller’s accepted risk, to keep
+free-text feedback in the anonymised route, with the existing notice in the
+feedback dialog (Art. 13), rather than excluding it or asking for a separate
+consent. The notice informs senders; it is not itself an Art. 9(2) basis, and
+the missing basis is part of the accepted risk. Before an instance switches the feature
+on, it still needs: the provider agreement (Art. 28, and a Chapter V basis
+outside the EEA) covering special-category data and data about minors in free
+text; the Art. 30 entry; the DPIA screening; and, if needed, the sentence in
+the privacy notice.</p>
 </section>
 <section id="settings">
 <h2>Settings<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#settings" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#settings'">¶</a></h2>
 <p>All in <code class="docutils literal notranslate"><span class="pre">[api]</span></code> of <code class="docutils literal notranslate"><span class="pre">settings.toml</span></code>, besides the time of the daily task:</p>
 <div class="highlight-toml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="k">[api]</span>
-</span><span id="line-2"><span class="n">anonymised_enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span><span class="w">          </span><span class="c1"># API_ANONYMISED_ENABLED, off until signed off</span>
+</span><span id="line-2"><span class="n">anonymised_enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span><span class="w">          </span><span class="c1"># API_ANONYMISED_ENABLED, off by default</span>
 </span><span id="line-3"><span class="n">anonymised_min_cell_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span><span class="w">        </span><span class="c1"># k, never below 3 (system check members.E005)</span>
 </span><span id="line-4"><span class="n">anonymised_freeze_days</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">14</span><span class="w">         </span><span class="c1"># API_ANONYMISED_FREEZE_DAYS</span>
 </span><span id="line-5"><span class="n">anonymised_snapshot_years</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">5</span><span class="w">       </span><span class="c1"># API_ANONYMISED_SNAPSHOT_YEARS</span>
@@ -962,7 +975,7 @@ OAuth applications (would need an OAuth scope).</p>
 </svg>
   Back to top
 </button>
-<script src="../_static/documentation_options.js?v=d1b894ff"></script>
+<script src="../_static/documentation_options.js?v=a06ddea6"></script>
 <script src="../_static/doctools.js?v=fd6eb6e6"></script>
 <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script defer="defer" src="../_static/theme.js?v=d6a9845b"></script>
