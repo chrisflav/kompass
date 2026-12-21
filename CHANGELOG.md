@@ -5,7 +5,7 @@ All notable changes to Kompass. Versions are tagged `vX.Y.Z`; see
 work. Numbers in parentheses are pull requests on
 [chrisflav/kompass](https://github.com/chrisflav/kompass/pulls?q=is%3Apr+is%3Amerged).
 
-## Unreleased
+## 3.1.0 (2026-12-21)
 
 ### Upgrade notes
 
@@ -68,9 +68,10 @@ work. Numbers in parentheses are pull requests on
   Snapshots are suppressed outside any database transaction, and stored under a lock of their
   year, so that two runs storing snapshots of the same year store one after the other.
   Tokens of third-party applications are refused on `/api/anonymised/` even with the
-  `kompass-api` scope. **The feature stays off** (`[api] anonymised_enabled = false`) until the
-  legal points in the development manual's "Anonymised access tokens" are signed off; while it is
-  off, no such token can be created, `/api/anonymised/` refuses every token and no snapshot is
+  `kompass-api` scope. **The feature is off by default** (`[api] anonymised_enabled = false`). The
+  legal points in the development manual's "Anonymised access tokens" were signed off on
+  2026-12-21; an instance switches it on once it has the documents listed there (provider
+  agreement, Art. 30 entry, DPIA screening). While it is off, no such token can be created, `/api/anonymised/` refuses every token and no snapshot is
   taken. Migrations `logindata` 0009 and `members` 0071 add the token flag and the snapshots.
 
 - **A note on each waiting-list invitation** (taxis #684). Whoever manages the waiting list can
