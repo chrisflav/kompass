@@ -720,8 +720,8 @@ feedback, covering Art. 9 data and data about minors.
 free-text question he decided, as the controller's accepted risk, to keep
 free-text feedback in the anonymised route, with the existing notice in the
 feedback dialog (Art. 13), rather than excluding it or asking for a separate
-consent. The notice informs senders; it is not itself an Art. 9(2) basis, which
-the sign-off takes responsibility for. Before an instance switches the feature
+consent. The notice informs senders; it is not itself an Art. 9(2) basis, and
+the missing basis is part of the accepted risk. Before an instance switches the feature
 on, it still needs: the provider agreement (Art. 28, and a Chapter V basis
 outside the EEA) covering special-category data and data about minors in free
 text; the Art. 30 entry; the DPIA screening; and, if needed, the sentence in
