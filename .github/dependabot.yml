@@ -20,6 +20,12 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # The Python version is part of the code base: `requires-python`, mypy's
+      # `python_version` and the locked dependencies in `uv.lock` all assume it.
+      # A new Python minor version needs an upgrade of its own, so only digest
+      # and patch updates of the python images are proposed here.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-minor"]
     commit-message:
       prefix: "chore(docker)"
 
