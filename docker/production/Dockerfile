@@ -52,7 +52,7 @@ RUN /tmp/runtime-packages.sh > /runtime-packages.txt \
 # install from trixie, but each is cached on its own, so the copies can come
 # from an older point release than the TeX Live in `base` until the cache is
 # rebuilt; the check in `base` compiles them against it.
-FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747 AS tex-extras
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS tex-extras
 RUN apt-get update \
     && mkdir -p /tmp/debs /tmp/root && cd /tmp/debs \
     && apt-get download texlive-fonts-extra texlive-latex-extra \
@@ -67,7 +67,7 @@ RUN apt-get update \
     && mv /tmp/root/usr/share/texlive/texmf-dist /texmf \
     && rm -rf /texmf/doc /texmf/source /tmp/debs /tmp/root /var/lib/apt/lists/*
 
-FROM python:3.13-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS base
+FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS base
 
 # Fail a `RUN` whose pipeline fails anywhere, not only in its last command.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
