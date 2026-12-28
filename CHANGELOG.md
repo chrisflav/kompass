@@ -5,6 +5,29 @@ All notable changes to Kompass. Versions are tagged `vX.Y.Z`; see
 work. Numbers in parentheses are pull requests on
 [chrisflav/kompass](https://github.com/chrisflav/kompass/pulls?q=is%3Apr+is%3Amerged).
 
+## Unreleased
+
+### Changes
+
+- **The message list is faster**: `/api/mailer/messages` loads the groups of its messages into a
+  plain list instead of building a queryset per message, which took most of the time of a long
+  list (2000 messages: 170 ms → 130 ms per request on SQLite). The response is unchanged.
+  New tests check that the template and e-mail address lists run the same number of queries
+  however many rows they have.
+- Small simplifications without a change in behaviour: the uploads of link icons, registration
+  forms and training certificates name the shared lists of accepted types, `normalize_name` loses
+  two flags no caller set, and duplicated test fixtures and frontend helpers are shared.
+
+### Removed
+
+- **More leftovers of the old administration**: the column labels, sort fields and boolean
+  markers (`short_description`, `admin_order_field`, `boolean`) on the methods of messages,
+  members, waiters, invitations, start-page sections and posts and material; the admin columns of
+  the old material inventory (`quantity_real`, `admin_thumbnail`, `ownership_overview`,
+  `not_too_old`, with `yearsago` and `MAX_TIME_MATERIAL`) and its unused fixture
+  `material/materials.json`; and the write of the long-removed `invited_for_group` field when a
+  waiter is invited to a group. In the frontend: `useHelpTexts`, which no page used.
+
 ## 3.1.0 (2026-12-21)
 
 ### Upgrade notes
