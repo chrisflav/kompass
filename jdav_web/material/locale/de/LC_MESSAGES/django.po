@@ -48,18 +48,6 @@ msgstr "Lebenszeit (Jahre)"
 msgid "photo"
 msgstr "Bild"
 
-msgid "Quantity"
-msgstr "Anzahl"
-
-msgid "Thumbnail"
-msgstr "Bild"
-
-msgid "Owners"
-msgstr "Verantwortliche"
-
-msgid "Not too old?"
-msgstr "Nicht zu alt?"
-
 msgid "material part"
 msgstr "Materialteil"
 

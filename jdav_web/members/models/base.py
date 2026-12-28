@@ -147,9 +147,6 @@ class Person(Contact):
         """Age of member"""
         return relativedelta(datetime.today(), self.birth_date).years
 
-    age.admin_order_field = "birth_date"
-    age.short_description = _("age")
-
     def age_at(self, date: date):
         """Age of member at a given date"""
         return relativedelta(date.replace(tzinfo=None), self.birth_date).years

@@ -430,8 +430,6 @@ class Message(CommonModel):
             recipients.append(gettext("Some other members"))
         return ", ".join(recipients)
 
-    get_recipients.short_description = _("recipients")
-
     @classmethod
     def prefetch_recipients(cls, messages):
         """Load what ``get_recipients`` reads for all ``messages`` at once.
