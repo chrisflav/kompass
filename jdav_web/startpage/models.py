@@ -33,8 +33,6 @@ class Section(models.Model):
             return _("deactivated")
         return "/bereich/{}".format(self.urlname)
 
-    absolute_urlname.short_description = "URL"
-
 
 class Post(models.Model):
     """
@@ -70,16 +68,12 @@ class Post(models.Model):
         else:
             return self.section.title
 
-    absolute_section.short_description = _("Section")
-
     def absolute_urlname(self):
         """The post's page on the public website, or that there is none."""
         if settings.STARTPAGE_REDIRECT_URL:
             return _("deactivated")
         section = "aktuelles" if self.section is None else self.section.urlname
         return "/beitrag/{}/{}".format(section, self.urlname)
-
-    absolute_urlname.short_description = "URL"
 
 
 class Image(models.Model):

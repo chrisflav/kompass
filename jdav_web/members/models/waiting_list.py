@@ -69,8 +69,6 @@ class MemberWaitingList(Person):
         else:
             return "-"
 
-    latest_group_invitation.short_description = _("Latest group invitation")
-
     def waiting_confirmed(self):
         """Returns if the persons waiting status is considered to be confirmed."""
         if self.sent_reminders > 0:
@@ -84,10 +82,6 @@ class MemberWaitingList(Person):
         else:
             # if there exist no pending or expired reminders, the waiter remains confirmed
             return True
-
-    waiting_confirmed.admin_order_field = "last_wait_confirmation"
-    waiting_confirmed.boolean = True
-    waiting_confirmed.short_description = _("Waiting status confirmed")
 
     def ask_for_wait_confirmation(self):
         """Sends an email to the person asking them to confirm their intention to wait."""
@@ -143,8 +137,6 @@ class MemberWaitingList(Person):
         Invite waiter to given group. Stores a new group invitation
         and sends a personalized e-mail based on the passed template.
         """
-        self.invited_for_group = group
-        self.save()
         if not text_template:
             text_template = group.get_invitation_text_template()
         invitation = InvitationToGroup(group=group, waiter=self, created_by=creator)

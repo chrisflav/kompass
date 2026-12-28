@@ -2,27 +2,20 @@ import { renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { DetailRow } from "../components/ui";
-import { useFieldsetHelp, useHelpTexts, useRowHints, useSectionHelp } from "./helpTexts";
-
-describe("useHelpTexts", () => {
-  it("returns the model's recovered help text for a field", () => {
-    const { result } = renderHook(() => useHelpTexts());
-    expect(result.current("freizeit", "destination")).toBe("z.B. ein Gipfel");
-  });
-
-  it("returns undefined for a field or model it knows nothing about", () => {
-    const { result } = renderHook(() => useHelpTexts());
-    expect(result.current("freizeit", "name")).toBeUndefined();
-    expect(result.current("gibtesnicht", "destination")).toBeUndefined();
-  });
-});
+import { useFieldsetHelp, useRowHints, useSectionHelp } from "./helpTexts";
 
 describe("LJP proposal help texts", () => {
   it("explains methods, pedagogical and alpine goals", () => {
-    const { result } = renderHook(() => useHelpTexts());
-    expect(result.current("ljpproposal", "methods")).toMatch(/Methoden/);
-    expect(result.current("ljpproposal", "pedagogical_goals")).toMatch(/als Gruppe/);
-    expect(result.current("ljpproposal", "alpine_goals")).toMatch(/bergsportlichen/);
+    const { result } = renderHook(() => useRowHints());
+    const rows: DetailRow[] = ["methods", "pedagogical_goals", "alpine_goals"].map((field) => ({
+      label: field,
+      value: "",
+      field,
+    }));
+    const [methods, pedagogical, alpine] = result.current(rows, "ljpproposal");
+    expect(methods.hint).toMatch(/Methoden/);
+    expect(pedagogical.hint).toMatch(/als Gruppe/);
+    expect(alpine.hint).toMatch(/bergsportlichen/);
   });
 });
 

@@ -302,9 +302,6 @@ msgstr "Versand"
 msgid "sending state changed at"
 msgstr "Versandstatus geändert am"
 
-msgid "recipients"
-msgstr "Empfänger*innen"
-
 msgid "message"
 msgstr "Nachricht"
 

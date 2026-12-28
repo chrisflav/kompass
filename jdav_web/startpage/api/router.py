@@ -276,7 +276,7 @@ def upload_link_icon(request, link_id: int, icon: UploadedFile = File(...)):
     """Set a link's icon, honoring the field's 5 MiB / image content-type limit."""
     authorize(request, "startpage.change_link")
     link = get_object_or_404(Link, pk=link_id)
-    _validate_upload(icon, 5, content_types=["image/jpeg", "image/png", "image/gif"])
+    _validate_upload(icon, 5, content_types=IMAGE_TYPES)
     link.icon = icon
     link.save()
     return link

@@ -807,7 +807,7 @@ const RECIPIENT_PLACEHOLDERS = ["prename", "name"];
  * Whether the message is sent personalised, as the API decides it (D-T2): it
  * was made from a template and names `{prename}` or `{name}`.
  */
-export function isPersonalised(m: { subject: string; content: string; template?: unknown }) {
+function isPersonalised(m: { subject: string; content: string; template?: unknown }) {
   return (
     m.template != null &&
     RECIPIENT_PLACEHOLDERS.some((p) => `${m.subject}\n${m.content}`.includes(`{${p}}`))
@@ -815,7 +815,7 @@ export function isPersonalised(m: { subject: string; content: string; template?:
 }
 
 /** The `{placeholders}` that would reach the recipients as written, each once. */
-export function literalPlaceholders(m: { subject: string; content: string; template?: unknown }) {
+function literalPlaceholders(m: { subject: string; content: string; template?: unknown }) {
   const personalised = isPersonalised(m);
   const found = [...`${m.subject}\n${m.content}`.matchAll(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g)]
     .map((match) => match[1])
@@ -838,7 +838,7 @@ function sendQuestion(m: { subject: string; content: string; template?: unknown 
  * edit, by clearing it or typing or pasting over all of it, drops the
  * template: the message is then the user's own and is sent as written.
  */
-export function withContent(form: MessageFormState, content: string): MessageFormState {
+function withContent(form: MessageFormState, content: string): MessageFormState {
   const old = form.content;
   let prefix = 0;
   while (prefix < old.length && prefix < content.length && old[prefix] === content[prefix])

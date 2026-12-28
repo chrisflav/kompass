@@ -90,8 +90,6 @@ class InvitationToGroup(CommonModel):
     def status(self):
         return self.STATUS_LABELS[self.status_code()]
 
-    status.short_description = _("Status")
-
     def send_confirm_confirmation(self):
         self.waiter.send_mail(
             _("Trial group meeting confirmed"),

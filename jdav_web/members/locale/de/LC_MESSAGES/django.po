@@ -476,9 +476,6 @@ msgstr "Gender"
 msgid "comments"
 msgstr "Kommentare"
 
-msgid "age"
-msgstr "Alter"
-
 msgid "Monday"
 msgstr "Montag"
 
@@ -1221,12 +1218,6 @@ msgstr "Verpasste Erinnerungen"
 
 msgid "Waiters"
 msgstr "Warteliste"
-
-msgid "Latest group invitation"
-msgstr "Letzte Gruppeneinladung"
-
-msgid "Waiting status confirmed"
-msgstr "Wartelistenplatz bestätigt"
 
 msgid "Waiting confirmation needed"
 msgstr "Wartelistenplatzbestätigung erforderlich"
