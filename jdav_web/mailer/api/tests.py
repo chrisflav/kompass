@@ -499,6 +499,29 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
         path = "/api/mailer/messages?since={}".format(since.isoformat())
         self.assert_list_queries_do_not_grow(self.admin_user, self.admin, path)
 
+    def test_message_list_recipients_as_each_message_names_them(self):
+        # The list loads the groups and members in bulk; each row must read as
+        # the message itself would without them.
+        self.make_recipient_messages(4, self.admin)
+        r = self.client.get("/api/mailer/messages", **self.auth(self.admin_user))
+        self.assertEqual(r.status_code, 200)
+        listed = {m["id"]: m["recipients"] for m in r.json()}
+        self.assertEqual(
+            listed, {m.pk: m.get_recipients() for m in Message.objects.filter(pk__in=listed)}
+        )
+
+    def test_email_address_list_queries_do_not_grow_with_addresses(self):
+        def grow(n):
+            for _address in range(n):
+                address = EmailAddress.objects.create(
+                    name="liste{}".format(EmailAddress.objects.count())
+                )
+                address.to_groups.add(self.group)
+                self.add_members_with_groups(address.to_members, 1)
+
+        body = self.assert_detail_queries_do_not_grow("/api/mailer/email-addresses", grow)
+        self.assertEqual(len(body), 6)
+
     def add_members_with_groups(self, manager, n):
         """Add ``n`` new members, each in a group of its own, to ``manager``."""
         for _member in range(n):
@@ -1702,6 +1725,30 @@ class TemplateApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(
             self.names(self.get(self.manager_user, "?others=1")), ["Eigen", "Fremd", "Geteilt"]
         )
+
+    def test_list_queries_do_not_grow_with_templates(self):
+        def count(path):
+            ContentType.objects.clear_cache()
+            with CaptureQueriesContext(connection) as queries:
+                r = self.get(self.manager_user, path)
+            self.assertEqual(r.status_code, 200)
+            return len(r.json()), len(queries)
+
+        def grow(n):
+            for author in [self.writer, self.colleague, self.manager][:n]:
+                MailTemplate.objects.create(name="Mehr", subject="S", body="B", created_by=author)
+                MailTemplate.objects.create(
+                    name="Mehr geteilt", subject="S", body="B", shared=True, created_by=author
+                )
+
+        grow(1)
+        # Warms the per-process caches, so the first count includes no lookup the second skips.
+        count("?others=1")
+        few, few_queries = count("?others=1")
+        grow(3)
+        many, many_queries = count("?others=1")
+        self.assertEqual((few, many), (5, 11))
+        self.assertEqual(many_queries, few_queries)
 
     def test_retrieve(self):
         r = self.get(self.writer_user, "/{}".format(self.own.pk))

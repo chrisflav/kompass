@@ -414,7 +414,11 @@ class Message(CommonModel):
         return self.subject
 
     def get_recipients(self):
-        recipients = [g.name for g in self.to_groups.all()]
+        # ``_recipient_groups`` is set by ``prefetch_recipients``
+        groups = getattr(self, "_recipient_groups", None)
+        if groups is None:
+            groups = self.to_groups.all()
+        recipients = [g.name for g in groups]
         if self.to_freizeit is not None:
             recipients.append(self.to_freizeit.name)
         if self.to_notelist is not None:
@@ -440,7 +444,15 @@ class Message(CommonModel):
         includes confirmed members.
         """
         messages = list(messages)
-        models.prefetch_related_objects(messages, "to_freizeit", "to_notelist", "to_groups")
+        # A list in an attribute rather than a prefetched ``to_groups``: that
+        # would build a queryset for every message, the larger part of the
+        # time a long list of messages takes.
+        models.prefetch_related_objects(
+            messages,
+            "to_freizeit",
+            "to_notelist",
+            models.Prefetch("to_groups", to_attr="_recipient_groups"),
+        )
         through = cls.to_members.through
         counts = dict(
             through.objects.filter(message__in=messages, member__confirmed=True)
