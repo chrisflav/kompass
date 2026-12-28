@@ -12,6 +12,7 @@ from contrib.testing import image_bytes
 from contrib.testing import jpeg_upload
 from contrib.testing import mpo_bytes
 from contrib.testing import pdf_upload
+from contrib.testing import spy_render_dirs
 from django import template
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -483,17 +484,6 @@ class MemberTestCase(BasicMemberTestCase):
         self.assertQuerySetEqual(filtered, [message], ordered=False)
 
 
-def spy_render_dirs():
-    """Patch ``new_render_dir`` to record the render directories it hands out."""
-    created = []
-
-    def record():
-        created.append(new_render_dir())
-        return created[-1]
-
-    return mock.patch("members.pdf.new_render_dir", side_effect=record), created
-
-
 class PDFTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -803,7 +793,7 @@ class PDFTestCase(TestCase):
         """A served file is offered under its clean name and nothing of it stays on disk."""
         context = dict(memberlist=self.ex, settings=settings, mode="basic")
         name = normalize_filename("Foo Bar")
-        spy, created = spy_render_dirs()
+        spy, created = spy_render_dirs("members.pdf.new_render_dir")
         # What the documents say is test_seminar_report's business.
         with spy, fake_renderer():
             pdf = render_tex("Foo Bar", "members/seminar_report.tex", context)
@@ -841,7 +831,7 @@ class PDFTestCase(TestCase):
             weekdays=[entry[1] for entry in WEEKDAYS],
             header_text="",
         )
-        spy, created = spy_render_dirs()
+        spy, created = spy_render_dirs("members.pdf.new_render_dir")
         with spy, self.assertRaises(TexRenderError), self.assertLogs("members.pdf", "ERROR"):
             render_tex("Leere Checkliste", "members/group_checklist.tex", context)
         self.assertEqual(len(created), 1)
@@ -859,7 +849,7 @@ class PDFTestCase(TestCase):
             "members.pdf.run_sandboxed", side_effect=FileNotFoundError("pdflatex")
         )
         unreadable = mock.patch("members.pdf.pdf_add_attachments", side_effect=OSError)
-        spy, created = spy_render_dirs()
+        spy, created = spy_render_dirs("members.pdf.new_render_dir")
         with spy:
             with self.assertRaises(template.TemplateDoesNotExist):
                 render_tex("Foo Bar", "members/missing.tex", context)
@@ -1131,7 +1121,7 @@ class FreizeitTestCase(BasicMemberTestCase):
         self.ex2.add_members(Member.objects.filter(pk=self.lara.pk))
         mail.outbox = []
 
-        spy, created = spy_render_dirs()
+        spy, created = spy_render_dirs("members.pdf.new_render_dir")
         with spy:
             self.ex2.send_crisis_intervention_list()
 
@@ -1157,7 +1147,7 @@ class FreizeitTestCase(BasicMemberTestCase):
     def test_send_crisis_intervention_list_leaves_nothing_behind_on_errors(self):
         """Preparing the mail can raise too, and then the rendered list must not stay behind."""
         self.ex2.crisis_intervention_list_sent = False
-        spy, created = spy_render_dirs()
+        spy, created = spy_render_dirs("members.pdf.new_render_dir")
         with spy, mock.patch("django.utils.timezone.localtime", side_effect=ValueError):
             with self.assertRaises(ValueError):
                 self.ex2.send_crisis_intervention_list()

@@ -44,6 +44,7 @@ from contrib.api.perms import set_relations
 from contrib.api.resolvers import attr
 from contrib.api.resolvers import patch_of
 from contrib.uploads import accept_upload
+from contrib.uploads import DOCUMENT_TYPES
 from contrib.uploads import store_file
 from django.shortcuts import get_object_or_404
 from members.models import EmergencyContact
@@ -245,7 +246,7 @@ def delete_member_document(request, document_id: int):
 
 # --- registration form (Member.registration_form file) --------------------
 
-REGISTRATION_FORM_CONTENT_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/gif"]
+REGISTRATION_FORM_CONTENT_TYPES = DOCUMENT_TYPES
 REGISTRATION_FORM_MAX_MB = 5
 
 
@@ -356,7 +357,7 @@ def clear_member_image(request, member_id: int):
 
 # --- training certificate (MemberTraining.certificate file) ----------------
 
-CERTIFICATE_CONTENT_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/gif"]
+CERTIFICATE_CONTENT_TYPES = DOCUMENT_TYPES
 CERTIFICATE_MAX_MB = 5
 
 

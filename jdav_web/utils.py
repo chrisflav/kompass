@@ -68,11 +68,8 @@ def cvt_to_decimal(f):
     return Decimal(f).quantize(Decimal(".01"), rounding=ROUND_HALF_DOWN)
 
 
-def normalize_name(raw, nospaces=True, noumlaut=True):
-    if noumlaut:
-        raw = raw.replace("ö", "oe").replace("ä", "ae").replace("ü", "ue")
-    if nospaces:
-        raw = raw.replace(" ", "_")
+def normalize_name(raw):
+    raw = raw.replace("ö", "oe").replace("ä", "ae").replace("ü", "ue").replace(" ", "_")
     return unicodedata.normalize("NFKD", raw).encode("ascii", "ignore").decode("ascii")
 
 

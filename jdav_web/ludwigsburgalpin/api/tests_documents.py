@@ -6,7 +6,6 @@ which reuses ``TerminAdmin.make_overview``. The router is mounted centrally at
 ``/api/ludwigsburgalpin/documents``.
 """
 
-import datetime
 from functools import partial
 
 from contrib.testing import ApiTestMixin
@@ -16,25 +15,12 @@ from contrib.testing import grant_permissions
 from contrib.testing import spy_render_dirs
 from django.contrib.auth.models import User
 from django.test import TestCase
-from ludwigsburgalpin.models import Termin
+from ludwigsburgalpin.testing import make_termin
 
 BASE = "/api/ludwigsburgalpin/documents"
 
 
 grant = partial(grant_permissions, app_label="ludwigsburgalpin")
-
-
-def make_termin(title="Zugspitze"):
-    return Termin.objects.create(
-        title=title,
-        subtitle="Untertitel",
-        start_date=datetime.date(2026, 7, 1),
-        end_date=datetime.date(2026, 7, 3),
-        group="ASG",
-        responsible="Max Mustermann",
-        email="max@example.com",
-        category="BW",
-    )
 
 
 class LudwigsburgalpinDocumentsApiTestCase(ApiTestMixin, TestCase):
