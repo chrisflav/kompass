@@ -73,11 +73,6 @@ const FIELDSET_HELP: Record<string, Record<string, string>> = {
   },
 };
 
-/** Lookup `help(model, field)` for a field's help text. */
-export function useHelpTexts(): (model: string, field: string) => string | undefined {
-  return (model, field) => FIELD_HELP[model]?.[field] || undefined;
-}
-
 /**
  * Returns a helper that attaches each model's help text to detail rows by their
  * backend field name: `hint(rows, "freizeit")`. Existing `hint`s are preserved.

@@ -23,6 +23,7 @@ import {
   useConfirmDialog,
   useToast,
   formatDate,
+  formatDateTime,
 } from "../../components/ui";
 import type { components } from "../../api/schema";
 
@@ -49,11 +50,6 @@ const INVITATION_STATUS: Record<InvitationStatus, { label: string; tone: BadgeTo
 function invitationBadge(status: InvitationStatus | null | undefined, label: string) {
   if (!status) return label || "—";
   return <Badge tone={INVITATION_STATUS[status].tone}>{label}</Badge>;
-}
-
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return "—";
-  return new Date(value).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
 }
 
 /** Tri-state waiting-status badge: null = pending, true = confirmed, false = expired. */
