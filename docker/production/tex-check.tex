@@ -15,10 +15,12 @@
 \usepackage{float}
 \usepackage{graphicx}
 \usepackage{ltablex}
+\usepackage{pbox}
 \usepackage{ragged2e}
 \usepackage{rotating}
 \usepackage{tabularx}
 \usepackage{textpos}
+\usepackage{tikz}
 \usepackage{titlesec}
 \usepackage[code=Code39,X=.48mm,ratio=3.5,H=0.5cm]{makebarcode}
 \usepackage[colorlinks, breaklinks]{hyperref}
@@ -28,4 +30,10 @@ Text \textbf{fett} \textit{kursiv} \textsl{geneigt} \texttt{Schreibmaschine}
 $\alpha + \beta = \sum_i x_i$ $\checkmark$ $\square$ {\Large groß} {\footnotesize klein}
 
 \barcode{KOMPASS}
+
+\pbox{3cm}{Zeile eins\\Zeile zwei}
+
+\begin{tikzpicture}
+\draw (0,0) rectangle (1,1);
+\end{tikzpicture}
 \end{document}

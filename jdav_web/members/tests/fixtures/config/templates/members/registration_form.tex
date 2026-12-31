@@ -1,0 +1,21 @@
+{% extends "members/tex_base.tex" %}
+{% block extra-preamble %}
+\usepackage{tikz}
+\usepackage{pbox}
+{% endblock extra-preamble %}
+{% block title %}Anmeldung zur Jugendgruppe{% endblock title %}
+{% block content %}
+\begin{tabular}{ll}
+  Name: & {{ member.prename }} {{ member.lastname }} \\
+  Geburtsdatum: & {{ member.birth_date_str }} \\
+\end{tabular}
+
+\vspace{1cm}
+\begin{tikzpicture}
+\draw[thick] (0,0) rectangle (0.3,0.3);
+\end{tikzpicture}
+Einverstanden
+
+\vspace{1cm}
+\pbox{10cm}{Ort, Datum, Unterschrift\\(bei Minderjährigen der Erziehungsberechtigten)}
+{% endblock content %}

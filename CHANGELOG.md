@@ -9,6 +9,7 @@ work. Numbers in parentheses are pull requests on
 
 ### Changes
 
+- The production image includes tikz and pbox, for section templates that use them.
 - **The message list is faster**: `/api/mailer/messages` loads the groups of its messages into a
   plain list instead of building a queryset per message, which took most of the time of a long
   list (2000 messages: 170 ms → 130 ms per request on SQLite). The response is unchanged.

@@ -7,6 +7,7 @@ Each flow is covered on its happy path and its invalid-key path.
 """
 
 import datetime
+import os
 import shutil
 import uuid
 from unittest import mock
@@ -21,6 +22,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
 from members.models import DIVERSE
@@ -29,6 +31,7 @@ from members.models import InvitationToGroup
 from members.models import Member
 from members.models import MemberWaitingList
 from members.models import RegistrationPassword
+from members.tests.tex_injection import pdf_text
 from oauth2_provider.models import get_access_token_model
 from oauth2_provider.models import get_application_model
 
@@ -46,6 +49,22 @@ CONTACTS = [{"prename": "Anna", "lastname": "Contact", "phone_number": "+49 1", 
 
 
 HAS_PDFLATEX = shutil.which("pdflatex") is not None
+
+# A section's config directory overrides `members/registration_form.tex` by putting its own
+# version first in the "tex" engine's template `DIRS` (see jdav_web/jdav_web/settings/components
+# base.py and docs/source/development_manual/deployment.rst). Ludwigsburg's form loads tikz and
+# pbox, so this fixture does the same, to catch the production image missing either package.
+SECTION_TEMPLATES_DIR = os.path.join(os.path.dirname(__file__), "fixtures", "config", "templates")
+
+
+def with_section_registration_form(test_func):
+    templates = [
+        {**engine, "DIRS": [SECTION_TEMPLATES_DIR, *engine["DIRS"]]}
+        if engine.get("NAME") == "tex"
+        else engine
+        for engine in settings.TEMPLATES
+    ]
+    return override_settings(TEMPLATES=templates)(test_func)
 
 
 class PublicEchoApiTestCase(AuditTestMixin, TestCase):
@@ -419,6 +438,14 @@ class PublicUploadRegistrationFormApiTestCase(TestCase):
         r = self.client.get("{}/registration-form/{}".format(BASE, "uploadkey123"))
         self.assertEqual(r.status_code, 200, body(r))
         self.assertEqual(r["Content-Type"], "application/pdf")
+
+    @skipUnless(HAS_PDFLATEX, "pdflatex not available")
+    @with_section_registration_form
+    def test_download_the_form_with_a_section_template_using_tikz_and_pbox(self):
+        r = self.client.get("{}/registration-form/{}".format(BASE, "uploadkey123"))
+        self.assertEqual(r.status_code, 200, body(r))
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertIn("Upload Test", pdf_text(r.getvalue()))
 
     def test_download_the_form_with_an_unknown_key(self):
         r = self.client.get("{}/registration-form/nope".format(BASE))

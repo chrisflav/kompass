@@ -45,25 +45,31 @@ RUN /tmp/runtime-packages.sh > /runtime-packages.txt \
 
 # The few TeX Live packages the document templates load that Debian only ships
 # inside very large collections: `cmbright` and its Type 1 fonts `hfbright`
-# from texlive-fonts-extra (1.4 GB installed), and four LaTeX packages from
-# texlive-latex-extra (which would pull in texlive-pictures as well). Taken out
-# of the Debian packages into a TEXMFLOCAL tree for `base` to copy.
-# docker/production/tex-check.tex lists what the templates use. Both stages
+# from texlive-fonts-extra (1.4 GB installed); `ltablex`, `makebarcode`,
+# `pbox`, `textpos` and `titlesec` from texlive-latex-extra; and `pgf` (which
+# `tikz` is part of) from texlive-pictures. `pgf` needs no other package at
+# runtime: `xcolor` is in texlive-latex-recommended, installed below already.
+# Taken out of the Debian packages into a TEXMFLOCAL tree for `base` to copy.
+# docker/production/tex-check.tex lists what the templates use. All stages
 # install from trixie, but each is cached on its own, so the copies can come
 # from an older point release than the TeX Live in `base` until the cache is
 # rebuilt; the check in `base` compiles them against it.
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS tex-extras
 RUN apt-get update \
     && mkdir -p /tmp/debs /tmp/root && cd /tmp/debs \
-    && apt-get download texlive-fonts-extra texlive-latex-extra \
+    && apt-get download texlive-fonts-extra texlive-latex-extra texlive-pictures \
     && dpkg-deb --fsys-tarfile texlive-fonts-extra_*.deb | tar -x -C /tmp/root --wildcards \
         './usr/share/texlive/texmf-dist/*/cmbright/*' \
         './usr/share/texlive/texmf-dist/*/hfbright/*' \
     && dpkg-deb --fsys-tarfile texlive-latex-extra_*.deb | tar -x -C /tmp/root --wildcards \
         './usr/share/texlive/texmf-dist/tex/latex/ltablex/*' \
         './usr/share/texlive/texmf-dist/tex/latex/makebarcode/*' \
+        './usr/share/texlive/texmf-dist/tex/latex/pbox/*' \
         './usr/share/texlive/texmf-dist/tex/latex/textpos/*' \
         './usr/share/texlive/texmf-dist/tex/latex/titlesec/*' \
+    && dpkg-deb --fsys-tarfile texlive-pictures_*.deb | tar -x -C /tmp/root --wildcards \
+        './usr/share/texlive/texmf-dist/tex/generic/pgf/*' \
+        './usr/share/texlive/texmf-dist/tex/latex/pgf/*' \
     && mv /tmp/root/usr/share/texlive/texmf-dist /texmf \
     && rm -rf /texmf/doc /texmf/source /tmp/debs /tmp/root /var/lib/apt/lists/*
 
