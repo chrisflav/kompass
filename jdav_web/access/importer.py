@@ -62,6 +62,7 @@ from django.apps import apps as global_apps
 from django.db import transaction
 from django.utils import translation
 from django.utils.translation import gettext as _
+from logindata.models import SIGNUP_GROUP
 
 from . import capabilities
 from .mapping import classify
@@ -75,9 +76,6 @@ from .scopes import Scope
 logger = logging.getLogger("kompass.access")
 
 MIGRATION = "migration"
-
-#: The name of the permission group new accounts join today (``initial_user_setup``).
-SIGNUP_GROUP = "Standard"
 
 #: What each level of a member access list becomes (3.1, step 3): the member
 #: rule decides about registrations too today, so each level counts twice.

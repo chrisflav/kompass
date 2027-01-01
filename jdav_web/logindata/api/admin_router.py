@@ -41,6 +41,7 @@ from contrib.api.perms import Forbidden
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
@@ -55,9 +56,11 @@ from logindata.rights import account_refusal
 from logindata.rights import credential_refusal
 from logindata.rights import group_deletion_refusal
 from logindata.rights import group_requirement_change_refusal
+from logindata.rights import is_signup_group
 from logindata.rights import MISSING_PERMISSIONS
 from logindata.rights import missing_permissions
 from logindata.rights import requirement_change_refusal
+from logindata.rights import signup_group_rename_refusal
 from ninja import Router
 
 from .admin_schemas import AuthGroupBrief
@@ -383,9 +386,16 @@ def update_permission_group(request, group_id: int, payload: AuthGroupIn):
     refusal = group_requirement_change_refusal(request.user, group, payload.two_factor_requirement)
     if refusal:
         raise Forbidden(refusal)
-    group.name = payload.name
-    group.full_clean()
-    group.save()
+    was_signup = is_signup_group(group)
+    rename_refusal = signup_group_rename_refusal(request.user, group)
+    with transaction.atomic():
+        group.name = payload.name
+        group.full_clean()
+        group.save()
+        # Saved first, so the database says whether the new name is the one
+        # looked up at sign-up; a refused rename is rolled back.
+        if rename_refusal and is_signup_group(group) != was_signup:
+            raise Forbidden(rename_refusal)
     if payload.permission_ids is not None:
         group.permissions.set(Permission.objects.filter(pk__in=payload.permission_ids))
     if payload.two_factor_requirement is not None:

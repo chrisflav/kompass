@@ -13,6 +13,12 @@ The roles are named after accounts and member groups, so renaming one
 (``username``, ``Group.name``) re-runs the import too, as does deleting an
 account: its permission rows go with it without a signal of their own.
 
+Django sends ``pre_save``, ``post_save`` and ``post_delete`` with the class of
+the instance as sender, and the API saves accounts and permission groups as
+their proxies (``LoginDatum``, ``logindata.AuthGroup``). So those receivers are
+connected without a sender and pick by the concrete model: connected for
+``User`` alone, they would miss every change made through the API.
+
 Kompass access (``is_staff``) needs no syncing: the base role is held by every
 account that has it (:data:`access.models.BASE_ROLE`).
 """
@@ -56,16 +62,27 @@ class RenameWatch:
             importer.run(strict=False)
 
     def connect(self, model):
-        label = model._meta.label_lower
-        pre_save.connect(self.before, sender=model, dispatch_uid=f"access.rename.{label}.pre")
-        post_save.connect(self.after, sender=model, dispatch_uid=f"access.rename.{label}.post")
+        _by_model(pre_save, self.before, model, f"access.rename.{model._meta.label_lower}.pre")
+        _by_model(post_save, self.after, model, f"access.rename.{model._meta.label_lower}.post")
 
 
 _USERNAME = RenameWatch("username")
 _GROUP_NAME = RenameWatch("name")
 
 
+def _by_model(signal, receiver, model, uid):
+    """Connect ``receiver`` to ``signal`` for ``model`` and all its proxies."""
+
+    def for_model(sender, **kwargs):
+        if sender._meta.concrete_model is model:
+            receiver(sender=sender, **kwargs)
+
+    # ``weak=False``: nothing else holds the wrapper.
+    signal.connect(for_model, weak=False, dispatch_uid=uid)
+
+
 def connect():
+    from django.contrib.auth import get_user_model
     from finance.store import RoleAssignment as FinanceRole
     from members.models import Group
     from members.models import PermissionGroup
@@ -73,14 +90,15 @@ def connect():
 
     for model in (AuthGroup, PermissionGroup, PermissionMember, FinanceRole):
         label = model._meta.label_lower
-        post_save.connect(resync, sender=model, dispatch_uid=f"access.save.{label}")
-        post_delete.connect(resync, sender=model, dispatch_uid=f"access.delete.{label}")
-    from django.contrib.auth import get_user_model
+        _by_model(post_save, resync, model, f"access.save.{label}")
+        _by_model(post_delete, resync, model, f"access.delete.{label}")
 
     user_model = get_user_model()
     _USERNAME.connect(user_model)
     _GROUP_NAME.connect(Group)
-    post_delete.connect(resync, sender=user_model, dispatch_uid="access.delete.user")
+    _by_model(post_delete, resync, user_model, "access.delete.user")
+    # A proxy shares the concrete model's through tables, so these are sent with
+    # the same sender whichever class the relation is reached from.
     throughs = [
         AuthGroup.permissions.through,
         user_model.user_permissions.through,

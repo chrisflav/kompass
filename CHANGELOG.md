@@ -76,6 +76,15 @@ work. Numbers in parentheses are pull requests on
   permission codenames and the member access lists. A refusal's `detail` names the capability.
   The permission groups, an account's groups, the member access lists and Kompass access are
   still edited where they were: each change updates the roles made from them.
+- **Joining a member group whose access list grants rights needs those rights.** Adding a
+  member to such a group (as a member, through a registration, an invitation or a promotion from
+  the waiting list) gives them what the list grants, so it takes `roles.manage` and every
+  capability the list grants on the groups it names. Editing an access list takes the same:
+  `roles.manage` and every capability the new list grants on the groups it names.
+- **The sign-up permission group is guarded.** Every account registered through the sign-up
+  joins the permission group named "Standard". Renaming a group to or from that name, or
+  deleting it (after which every registration fails), is refused unless the caller holds every
+  permission of the group concerned.
 - Intended differences: the training list no longer lists trainings whose detail was refused
   (it followed the member list's access lists); a group leader's statement list also shows the
   statements of their groups' excursions, which they could already open; holders of

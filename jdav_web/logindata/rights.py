@@ -24,6 +24,8 @@ from members.models import PermissionGroup
 from members.models import PermissionMember
 
 from . import two_factor
+from .models import AuthGroup
+from .models import SIGNUP_GROUP
 from .models import TwoFactorRequirement
 
 SUPERUSER_ACCOUNT = _("Only a superuser may change a superuser account.")
@@ -39,6 +41,17 @@ EXEMPT_OWN_ACCOUNT = _(
 EXEMPT_GROUP = _(
     "You cannot exempt this permission group from two-factor authentication: it or one of its "
     "members has rights you do not hold yourself."
+)
+
+SIGNUP_GROUP_RENAME = _(
+    "Every new account joins the permission group “%(name)s” at sign-up. You cannot rename a "
+    "group to or from that name: the group has permissions you do not hold yourself: "
+    "%(permissions)s"
+)
+SIGNUP_GROUP_DELETION = _(
+    "Every new account joins the permission group “%(name)s” at sign-up, and without it no one "
+    "can register. You cannot delete it: it has permissions you do not hold yourself: "
+    "%(permissions)s"
 )
 
 
@@ -240,10 +253,43 @@ def group_requirement_change_refusal(actor, group, new):
     return None
 
 
+def is_signup_group(group):
+    """Whether ``group`` is, as saved, the one :func:`initial_user_setup` finds.
+
+    Asked of the database, which compares the name with the column's collation
+    (on MariaDB regardless of case), as the lookup at sign-up does.
+    """
+    return AuthGroup.objects.filter(pk=group.pk, name=SIGNUP_GROUP).exists()
+
+
+def _signup_group_refusal(actor, group, message):
+    missing = missing_permissions(actor, group.permissions.all())
+    if missing:
+        return message % {"name": SIGNUP_GROUP, "permissions": ", ".join(missing)}
+    return None
+
+
+def signup_group_rename_refusal(actor, group):
+    """Why ``actor`` may not make ``group`` the sign-up group or stop it being it, or ``None``.
+
+    Every new account gets the sign-up group's permissions, so a rename to its
+    name hands the group's permissions to everyone who registers, and a rename
+    from it takes away the group registrations need. Either takes holding all
+    the group's permissions. Whether a rename does either is for the caller to
+    tell (:func:`is_signup_group` before and after saving).
+    """
+    return _signup_group_refusal(actor, group, SIGNUP_GROUP_RENAME)
+
+
 def group_deletion_refusal(actor, group):
     """Why ``actor`` may not delete the permission group ``group``, or ``None``.
 
     Deleting a group that requires a second factor exempts its members as much
-    as setting it to "inherit" does.
+    as setting it to "inherit" does. Without the sign-up group every
+    registration fails, so deleting it takes holding all its permissions.
     """
+    if is_signup_group(group):
+        refusal = _signup_group_refusal(actor, group, SIGNUP_GROUP_DELETION)
+        if refusal:
+            return refusal
     return group_requirement_change_refusal(actor, group, TwoFactorRequirement.INHERIT)

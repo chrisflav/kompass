@@ -1071,6 +1071,26 @@ msgid "You cannot grant permissions you do not hold yourself: %(permissions)s"
 msgstr ""
 "Du kannst keine Rechte vergeben, die du selbst nicht hast: %(permissions)s"
 
+#, python-format
+msgid ""
+"Every new account joins the permission group “%(name)s” at sign-up. You "
+"cannot rename a group to or from that name: the group has permissions you do "
+"not hold yourself: %(permissions)s"
+msgstr ""
+"Jedes neu registrierte Konto tritt der Berechtigungsgruppe „%(name)s“ bei. Du "
+"kannst keine Gruppe in diesen Namen oder aus ihm umbenennen: Die Gruppe hat "
+"Rechte, die du selbst nicht hast: %(permissions)s"
+
+#, python-format
+msgid ""
+"Every new account joins the permission group “%(name)s” at sign-up, and "
+"without it no one can register. You cannot delete it: it has permissions you "
+"do not hold yourself: %(permissions)s"
+msgstr ""
+"Jedes neu registrierte Konto tritt der Berechtigungsgruppe „%(name)s“ bei, "
+"ohne sie kann sich niemand registrieren. Du kannst sie nicht löschen: Sie hat "
+"Rechte, die du selbst nicht hast: %(permissions)s"
+
 msgid ""
 "Only a superuser may exempt your own account from two-factor authentication."
 msgstr ""
