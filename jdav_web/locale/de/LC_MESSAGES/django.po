@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2027-01-01 23:02+0100\n"
+"POT-Creation-Date: 2027-01-02 00:41+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -33,6 +33,13 @@ msgstr ""
 "jedes Konto."
 
 msgid ""
+"This role is kept in step with the permission groups, member access lists "
+"and finance roles it was imported from: assign it there."
+msgstr ""
+"Diese Rolle folgt den Rechtegruppen, Zugriffslisten und Finanzrollen, aus "
+"denen sie übernommen wurde: Vergib sie dort."
+
+msgid ""
 "Only assignments made by hand can be changed here; the others follow where "
 "they come from."
 msgstr ""
@@ -45,9 +52,23 @@ msgstr ""
 "Der Kompass-Zugang wird am Konto vergeben („Kompass-Zugang“), nicht durch "
 "eine Rolle."
 
+msgid ""
+"Names starting with “~” or ending in “(Import)” are kept for the roles the "
+"import makes."
+msgstr ""
+"Namen, die mit „~“ beginnen oder auf „(Import)“ enden, sind für die Rollen "
+"des Imports reserviert."
+
+msgid "An assignment cannot start in the past."
+msgstr "Eine Zuweisung kann nicht in der Vergangenheit beginnen."
+
 #, python-format
-msgid "You cannot grant rights you do not hold yourself: %(rights)s"
-msgstr "Du kannst keine Rechte vergeben, die du selbst nicht hast: %(rights)s"
+msgid ""
+"You hold these rights only until %(date)s, so the assignment must end by "
+"then."
+msgstr ""
+"Du hast diese Rechte nur bis %(date)s, also muss die Zuweisung spätestens "
+"dann enden."
 
 msgid "Unknown capability."
 msgstr "Unbekanntes Recht."
@@ -64,11 +85,14 @@ msgstr "Nenne die Gruppen für den Umfang „bestimmte Gruppen“, und nur für 
 msgid "This capability is granted twice with the same scope."
 msgstr "Dieses Recht ist zweimal mit demselben Umfang vergeben."
 
+msgid "The end must not be before the start."
+msgstr "Das Ende darf nicht vor dem Beginn liegen."
+
 msgid "Unknown group."
 msgstr "Unbekannte Gruppe."
 
-msgid "The end must not be before the start."
-msgstr "Das Ende darf nicht vor dem Beginn liegen."
+msgid "Unknown template."
+msgstr "Unbekannte Vorlage."
 
 msgid "Name exactly one account, member or member group."
 msgstr "Nenne genau ein Konto, ein Mitglied oder eine Gruppe."
@@ -339,6 +363,10 @@ msgstr "Material, Website und Feedback"
 
 msgid "Administration"
 msgstr "Administration"
+
+#, python-format
+msgid "You cannot grant rights you do not hold yourself: %(rights)s"
+msgstr "Du kannst keine Rechte vergeben, die du selbst nicht hast: %(rights)s"
 
 msgid "Made from the permission group of the same name."
 msgstr "Aus der gleichnamigen Rechtegruppe übernommen."

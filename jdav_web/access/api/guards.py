@@ -12,26 +12,39 @@ That is the rule the permission-group editor applies to codenames
 Two kinds of role stay out of the editor's reach:
 
 * The roles the import made from the old tables (``origin`` set) are kept in
-  step with them (:mod:`access.sync`): their grants and the assignments the
-  import made are edited where they come from, the permission groups, the
-  member access lists and the finance roles. Such a role can still be assigned
-  by hand.
+  step with them (:mod:`access.sync`): their grants and who holds them are
+  edited where they come from, the permission groups, the member access lists
+  and the finance roles. The import changes their grants and deletes them
+  when their source goes, so they are not assigned by hand either: an
+  assignment made here would change with an editor that doesn't show it, or
+  vanish with the role. A finance role assigned here would also route no
+  finance rule, which read the finance roles' own assignments.
 * The base role and the role of the relations are held without an assignment
   (:data:`access.models.BASE_ROLE`, :data:`access.models.RELATIONS_ROLE`).
+
+An assignment starts today or later (no backdating), and ends no later than
+the caller covers the role's grants itself (:func:`access.escalation.covered_until`):
+a holder of rights that end may not hand them out, to itself or another, for
+longer. Names that the import gives its roles when a name is taken
+(``… (Import)``, ``~…``) are not available to roles made here.
 
 Nor may a role made here grant ``kompass.use``: Kompass access comes from the
 account's "Kompass-Zugang" (``is_staff``) and the base role, and handing it out
 by a role is a change of its own (section 2.10).
 """
 
+import re
+
 from contrib.api.perms import authorize
 from contrib.api.perms import authorize_any
 from contrib.api.perms import Forbidden
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 
 from .. import capabilities
+from .. import escalation
 from ..models import BASE_ROLE
 from ..models import RELATIONS_ROLE
 from ..models import RoleAssignment
@@ -42,6 +55,10 @@ from ..scopes import ScopeGrant
 
 IMPLICIT = (BASE_ROLE, RELATIONS_ROLE)
 
+#: The names the import gives its roles when the plain name is taken
+#: (``access.importer._names``), and while renaming them.
+RESERVED_NAME = re.compile(r"^~|\(Import( \d+)?\)$")
+
 IMPORTED = gettext_lazy(
     "This role is kept in step with the permission groups, member access lists and finance "
     "roles it was imported from: change it there."
@@ -50,51 +67,39 @@ IMPLICIT_ROLE = gettext_lazy(
     "This role is held without an assignment: by every account with Kompass access, or by "
     "every account."
 )
+IMPORTED_ASSIGNMENT = gettext_lazy(
+    "This role is kept in step with the permission groups, member access lists and finance "
+    "roles it was imported from: assign it there."
+)
 NOT_MANUAL = gettext_lazy(
     "Only assignments made by hand can be changed here; the others follow where they come from."
 )
 KOMPASS_USE_REFUSED = gettext_lazy(
     "Kompass access is given on the account (“Kompass-Zugang”), not by a role."
 )
-NOT_HELD = gettext_lazy("You cannot grant rights you do not hold yourself: %(rights)s")
+RESERVED = gettext_lazy(
+    "Names starting with “~” or ending in “(Import)” are kept for the roles the import makes."
+)
+BACKDATED = gettext_lazy("An assignment cannot start in the past.")
+OUTLASTS = gettext_lazy(
+    "You hold these rights only until %(date)s, so the assignment must end by then."
+)
 
 
 def guard_view_roles(request, *objects):
     authorize_any(request, "roles.view", "roles.manage")
 
 
-def _grant_of(row):
-    """The ``(capability, ScopeGrant)`` a ``Grant`` row stands for."""
-    scope = Scope(row.scope) if row.scope else Scope.ALL
-    return row.capability, ScopeGrant(scope, frozenset(g.pk for g in row.groups.all()))
-
-
 def role_grants(role):
-    return [_grant_of(row) for row in role.grants.prefetch_related("groups")]
-
-
-def describe(name, grant):
-    """``label (scope)`` of a grant, for a refusal the user reads."""
-    capability = capabilities.REGISTRY.get(name)
-    label = str(capability.label) if capability else name
-    if capability is None or not capability.scoped:
-        return label
-    if grant.scope == Scope.GROUPS:
-        from members.models import Group
-
-        names = Group.objects.filter(pk__in=grant.group_ids).order_by("name")
-        where = ", ".join(names.values_list("name", flat=True))
-        return f"{label} ({grant.scope.label}: {where})"
-    return f"{label} ({grant.scope.label})"
+    return escalation.grants_of_roles([role.pk])
 
 
 def check_covered(request, grants):
     """Refuse (403) unless the caller covers each of ``grants``
     (``(capability, ScopeGrant)`` pairs), naming those it does not."""
-    held = Grants.for_request(request)
-    missing = [describe(name, grant) for name, grant in grants if not held.covers(name, grant)]
+    missing = escalation.uncovered(Grants.for_request(request), grants)
     if missing:
-        raise Forbidden(NOT_HELD % {"rights": ", ".join(sorted(set(missing)))})
+        raise Forbidden(escalation.not_held(missing))
 
 
 def guard_change_role(request, role):
@@ -107,11 +112,13 @@ def guard_change_role(request, role):
 
 
 def guard_assign_role(request, role):
-    """Assigning ``role``, or changing or ending one of its assignments: any
-    role but the implicit ones, all of whose grants the caller covers."""
+    """Assigning ``role``, or changing or ending one of its assignments: a
+    role made in Kompass, all of whose grants the caller covers."""
     authorize(request, "roles.manage")
     if role.origin in IMPLICIT:
         raise ValidationError(IMPLICIT_ROLE)
+    if role.origin:
+        raise ValidationError(IMPORTED_ASSIGNMENT)
     check_covered(request, role_grants(role))
 
 
@@ -155,3 +162,31 @@ def wanted_grants(grants):
     if errors:
         raise ValidationError(errors)
     return wanted
+
+
+def check_name(name):
+    if RESERVED_NAME.search(name.strip()):
+        raise ValidationError({"name": [str(RESERVED)]})
+
+
+def check_validity(request, role, valid_from, valid_to, old=None):
+    """The dates of a new assignment of ``role``, or of ``old`` changed:
+    the end not before the start; a start moved not into the past; and an
+    end no later than the caller covers the role's grants
+    (:func:`access.escalation.covered_until`), unless the change only
+    brings the end forward."""
+    if valid_to is not None and valid_to < valid_from:
+        raise ValidationError({"valid_to": [_("The end must not be before the start.")]})
+    today = timezone.localdate()
+    if valid_from < today and (old is None or valid_from != old.valid_from):
+        raise ValidationError({"valid_from": [str(BACKDATED)]})
+    if old is not None and valid_from >= old.valid_from and _not_later(valid_to, old.valid_to):
+        return
+    until = escalation.covered_until(request.user, role_grants(role))
+    if until is not None and not _not_later(valid_to, until):
+        raise ValidationError({"valid_to": [OUTLASTS % {"date": until.strftime("%d.%m.%Y")}]})
+
+
+def _not_later(end, other):
+    """Whether the end ``end`` is no later than ``other`` (``None``: no end)."""
+    return other is None or (end is not None and end <= other)

@@ -2,9 +2,13 @@
 
 Reading takes ``roles.view`` or ``roles.manage``; every write takes
 ``roles.manage`` and covering the role's grants (:mod:`access.api.guards`).
-Imported roles are shown and may be assigned, but their grants and their
-imported assignments are edited in the old editors they are kept in step with
-(:mod:`access.sync`).
+Imported roles are shown, but their grants and who holds them are edited in
+the old editors they are kept in step with (:mod:`access.sync`).
+
+The holders and the subject picker name an account only to who may view
+accounts (``accounts.view`` or ``accounts.manage``), and a member only to who
+may list that member (``members.list``); member groups are named to everyone
+here, as the registry lists them for the ``groups`` scope.
 
 Ending an assignment sets its end (``valid_to``) and keeps the row, so the
 history stays; deleting one is for an assignment made by mistake.
@@ -32,6 +36,7 @@ from ..models import Grant
 from ..models import RELATIONS_ROLE
 from ..models import Role
 from ..models import RoleAssignment
+from ..policy import Grants
 from ..policy import KOMPASS_USE
 from ..scopes import Scope
 from . import guards
@@ -106,21 +111,44 @@ def _brief(role):
     }
 
 
-def _subject(assignment):
-    if assignment.user_id:
-        return {"kind": "user", "id": assignment.user_id, "name": assignment.user.username}
-    if assignment.group_id:
-        return {"kind": "group", "id": assignment.group_id, "name": assignment.group.name}
-    return {"kind": "member", "id": assignment.member_id, "name": assignment.member.name}
+def _sees_accounts(request):
+    grants = Grants.for_request(request)
+    return grants.can("accounts.view") or grants.can("accounts.manage")
 
 
-def _assignment(assignment, may_assign, today):
+def _listed_members(request, members):
+    return members.filter(Grants.for_request(request).q("members.list", Member))
+
+
+class _Names:
+    """Who of the holders the caller may name (the module docstring)."""
+
+    def __init__(self, request, assignments):
+        self.accounts = _sees_accounts(request)
+        ids = [a.member_id for a in assignments if a.member_id]
+        self.members = set(
+            _listed_members(request, Member._base_manager.filter(pk__in=ids)).values_list(
+                "pk", flat=True
+            )
+        )
+
+    def subject(self, assignment):
+        if assignment.user_id:
+            name = assignment.user.username if self.accounts else None
+            return {"kind": "user", "id": assignment.user_id, "name": name}
+        if assignment.group_id:
+            return {"kind": "group", "id": assignment.group_id, "name": assignment.group.name}
+        name = assignment.member.name if assignment.member_id in self.members else None
+        return {"kind": "member", "id": assignment.member_id, "name": name}
+
+
+def _assignment(assignment, names, may_assign, today):
     """``may_assign``: whether the caller may assign the role, which changing
     or deleting a manual assignment of it takes (``guard_change_assignment``)."""
     may = may_assign and assignment.source == RoleAssignment.MANUAL
     return {
         "id": assignment.pk,
-        "subject": _subject(assignment),
+        "subject": names.subject(assignment),
         "valid_from": assignment.valid_from,
         "valid_to": assignment.valid_to,
         "active": assignment.valid_from <= today
@@ -134,11 +162,12 @@ def _assignment(assignment, may_assign, today):
 def _detail(request, pk):
     role = get_object_or_404(_roles(), pk=pk)
     grants = role.grants.prefetch_related("groups").order_by("capability", "scope")
-    assignments = (
+    assignments = list(
         RoleAssignment.objects.filter(role=role)
         .select_related("user", "group", "member")
         .order_by("-valid_from", "pk")
     )
+    names = _Names(request, assignments)
     today = timezone.localdate()
     may_change = allowed(guards.guard_change_role, request, role)
     may_assign = allowed(guards.guard_assign_role, request, role)
@@ -152,7 +181,7 @@ def _detail(request, pk):
             }
             for grant in grants
         ],
-        "assignments": [_assignment(a, may_assign, today) for a in assignments],
+        "assignments": [_assignment(a, names, may_assign, today) for a in assignments],
         "permissions": {
             "change": may_change,
             "delete": may_change,
@@ -193,13 +222,17 @@ def _set_grants(role, wanted):
 
 @router.post("/roles", response={201: schemas.RoleOut})
 def create_role(request, payload: schemas.RoleIn):
-    """A new role with ``grants``, each of which the caller must cover."""
+    """A new role with ``grants``, each of which the caller must cover;
+    ``template``, the key of the built-in role it starts from, is recorded."""
     authorize(request, "roles.manage")
+    guards.check_name(payload.name)
+    if payload.template and payload.template not in role_templates.BY_KEY:
+        raise ValidationError({"template": [_("Unknown template.")]})
     wanted = guards.wanted_grants(payload.grants)
     _check_groups(wanted)
     guards.check_covered(request, wanted)
     with transaction.atomic():
-        role = Role(name=payload.name, description=payload.description)
+        role = Role(name=payload.name, description=payload.description, template=payload.template)
         role.full_clean()
         role.save()
         _set_grants(role, wanted)
@@ -212,6 +245,8 @@ def update_role(request, role_id: int, payload: schemas.RolePatch):
     grants the role has and those it is given."""
     role = get_authorized(request, Role, role_id, guards.guard_change_role)
     data = payload.dict(exclude_unset=True)
+    if data.get("name") is not None:
+        guards.check_name(data["name"])
     wanted = None
     if data.get("grants") is not None:
         wanted = guards.wanted_grants(payload.grants)
@@ -235,18 +270,15 @@ def delete_role(request, role_id: int):
     return 204, None
 
 
-def _dates(valid_from, valid_to):
-    if valid_to is not None and valid_to < valid_from:
-        raise ValidationError({"valid_to": [_("The end must not be before the start.")]})
-
-
 @router.post("/roles/{role_id}/assignments", response={201: schemas.RoleOut})
 def assign_role(request, role_id: int, payload: schemas.AssignmentIn):
-    """Give the role to an account, a member or a member group."""
+    """Give the role to an account, a (confirmed) member or a member group,
+    from today or later, and no longer than the caller covers its grants
+    (:func:`guards.check_validity`)."""
     role = get_authorized(request, Role, role_id, guards.guard_assign_role)
     subjects = {
         "user": (payload.user_id, User.objects),
-        "member": (payload.member_id, Member._base_manager),
+        "member": (payload.member_id, Member.objects),
         "group": (payload.group_id, Group.objects),
     }
     given = {kind: pk for kind, (pk, _q) in subjects.items() if pk is not None}
@@ -256,7 +288,7 @@ def assign_role(request, role_id: int, payload: schemas.AssignmentIn):
     if not subjects[kind][1].filter(pk=pk).exists():
         raise ValidationError({f"{kind}_id": [_("Unknown account, member or member group.")]})
     valid_from = payload.valid_from or timezone.localdate()
-    _dates(valid_from, payload.valid_to)
+    guards.check_validity(request, role, valid_from, payload.valid_to)
     RoleAssignment.objects.create(
         role=role,
         valid_from=valid_from,
@@ -279,16 +311,19 @@ def _assignment_of(request, role_id, assignment_id):
 @router.patch("/roles/{role_id}/assignments/{assignment_id}", response=schemas.RoleOut)
 def update_assignment(request, role_id: int, assignment_id: int, payload: schemas.AssignmentPatch):
     """Change the validity or the comment of an assignment made by hand;
-    ending one sets ``valid_to``."""
+    ending one sets ``valid_to``. Moving the start or the end out is checked
+    as a new assignment is (:func:`guards.check_validity`)."""
     assignment = _assignment_of(request, role_id, assignment_id)
     data = payload.dict(exclude_unset=True)
+    valid_from, valid_to = assignment.valid_from, assignment.valid_to
     if "valid_from" in data:
-        assignment.valid_from = data["valid_from"] or timezone.localdate()
+        valid_from = data["valid_from"] or timezone.localdate()
     if "valid_to" in data:
-        assignment.valid_to = data["valid_to"]
+        valid_to = data["valid_to"]
+    guards.check_validity(request, assignment.role, valid_from, valid_to, old=assignment)
+    assignment.valid_from, assignment.valid_to = valid_from, valid_to
     if data.get("comment") is not None:
         assignment.comment = data["comment"]
-    _dates(assignment.valid_from, assignment.valid_to)
     assignment.save()
     return _detail(request, role_id)
 
@@ -303,10 +338,13 @@ def delete_assignment(request, role_id: int, assignment_id: int):
 @router.get("/subjects", response=schemas.SubjectsOut)
 def search_subjects(request, q: str = ""):
     """Accounts, members and member groups whose name contains every word of
-    ``q``, for picking whom to assign a role to."""
+    ``q``, for picking whom to assign a role to: the accounts and members
+    the caller may name (the module docstring)."""
     authorize(request, "roles.manage")
     words = q.split()[:5]
-    users, members, groups = User.objects.all(), Member.objects.all(), Group.objects.all()
+    users = User.objects.all() if _sees_accounts(request) else User.objects.none()
+    members = _listed_members(request, Member.objects.all())
+    groups = Group.objects.all()
     for word in words:
         users = users.filter(username__icontains=word)
         members = members.filter(Q(prename__icontains=word) | Q(lastname__icontains=word))

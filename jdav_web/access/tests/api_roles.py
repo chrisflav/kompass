@@ -31,6 +31,9 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
             "ledgers.manage",
             "members.view@led_groups",
             ("members.edit@groups", [self.group_a, self.group_b]),
+            # Names the holders and the subjects.
+            "accounts.view",
+            "members.list@all",
         )
         self.viewer = self.account("viewer", "roles.view")
         self.nobody = self.account("nobody")
@@ -108,7 +111,7 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
         role = self.role("ledgers.manage", ("members.edit@groups", [self.group_a]))
         assign(role, user=self.nobody, comment="Kasse")
         assign(role, group=self.group_b)
-        assign(role, member=self.registration_a)  # unconfirmed members are named too
+        assign(role, member=self.member_a)
         migrated = assign(role, user=self.viewer, source=RoleAssignment.MIGRATION)
         body = self.ok(self.call(self.editor, "get", f"/roles/{role.pk}"))
         self.assertEqual(
@@ -128,7 +131,7 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
             {
                 ("user", "nobody"),
                 ("group", "B"),
-                ("member", self.registration_a.name),
+                ("member", self.member_a.name),
                 ("user", "viewer"),
             },
         )
@@ -139,6 +142,30 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
         # A viewer may do nothing.
         body = self.ok(self.call(self.viewer, "get", f"/roles/{role.pk}"))
         self.assertEqual(body["permissions"], {"change": False, "delete": False, "assign": False})
+
+    def test_holders_are_named_only_to_who_may_see_them(self):
+        role = self.role("ledgers.manage")
+        assign(role, user=self.nobody)
+        assign(role, member=self.member_a)
+        assign(role, group=self.group_b)
+        # Without accounts.view or members.list, only the group is named.
+        body = self.ok(self.call(self.viewer, "get", f"/roles/{role.pk}"))
+        names = {a["subject"]["kind"]: a["subject"]["name"] for a in body["assignments"]}
+        self.assertEqual(names, {"user": None, "member": None, "group": "B"})
+        # members.list reaches the members it lists: the groups one leads.
+        leading = self.account("leading", "roles.view", "accounts.manage")
+        assign(make_role("members.list@led_groups", name="Liste"), member=self.leader)
+        assign(role, member=self.member_b)
+        self.leader.user = leading
+        self.leader.save()
+        body = self.ok(self.call(leading, "get", f"/roles/{role.pk}"))
+        names = {
+            (a["subject"]["kind"], a["subject"]["id"]): a["subject"]["name"]
+            for a in body["assignments"]
+        }
+        self.assertEqual(names[("user", self.nobody.pk)], "nobody")
+        self.assertEqual(names[("member", self.member_a.pk)], self.member_a.name)
+        self.assertIsNone(names[("member", self.member_b.pk)])
 
     # --- creating and changing ---------------------------------------------------
 
@@ -224,6 +251,27 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
         response = self.call(self.editor, "post", "/roles", {"name": "Zugang"})
         self.assertEqual(response.status_code, 422)
 
+    def test_the_names_the_import_falls_back_to_are_refused(self):
+        role = self.role("ledgers.manage")
+        for name in ("Kasse (Import)", "Kasse (Import 2)", " ~auth.group:3", "~Kasse"):
+            response = self.call(self.editor, "post", "/roles", {"name": name})
+            self.assertEqual(response.status_code, 422, name)
+            self.assertIn("name", response.json()["errors"], name)
+            response = self.call(self.editor, "patch", f"/roles/{role.pk}", {"name": name})
+            self.assertEqual(response.status_code, 422, name)
+        self.assertEqual(Role.objects.get(pk=role.pk).name, "Kasse")
+        # Only as a suffix or a prefix.
+        self.ok(self.call(self.editor, "post", "/roles", {"name": "Import (Import) Kurs"}), 201)
+
+    def test_create_records_the_template(self):
+        body = self.ok(
+            self.call(self.editor, "post", "/roles", {"name": "X", "template": "kompass"}), 201
+        )
+        self.assertEqual(Role.objects.get(pk=body["id"]).template, "kompass")
+        response = self.call(self.editor, "post", "/roles", {"name": "Y", "template": "nope"})
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("template", response.json()["errors"])
+
     def test_writes_take_roles_manage(self):
         role = self.role("ledgers.manage")
         assignment = assign(role, user=self.nobody)
@@ -289,13 +337,33 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
             response = self.call(self.editor, method, f"/roles/{role.pk}", payload)
             self.assertEqual(response.status_code, 422)
             self.assertIn("übernommen wurde", str(response.json()))
-        # But they may be assigned by hand.
-        self.ok(
-            self.call(
-                self.editor, "post", f"/roles/{role.pk}/assignments", {"user_id": self.nobody.pk}
-            ),
-            201,
-        )
+
+    def test_imported_roles_are_not_assigned_by_hand(self):
+        """The import changes their grants and deletes them with their source,
+        and a finance role's holders are read from the finance roles."""
+        for origin in (
+            "auth.group:7",
+            "auth.user:3",
+            "auth.user:3:combined",
+            "members.permissiongroup:2",
+            "finance.role:kassenwart",
+        ):
+            role = self.role("ledgers.manage", name=origin, origin=origin)
+            # One made by hand before, say: it is not changed here either.
+            made = assign(role, user=self.viewer)
+            path = f"/roles/{role.pk}/assignments"
+            response = self.call(self.editor, "post", path, {"user_id": self.nobody.pk})
+            self.assertEqual(response.status_code, 422, origin)
+            self.assertIn("Vergib sie dort", str(response.json()))
+            for method, payload in (("patch", {"valid_to": None}), ("delete", None)):
+                response = self.call(self.editor, method, f"{path}/{made.pk}", payload)
+                self.assertEqual(response.status_code, 422, origin)
+            body = self.ok(self.call(self.editor, "get", f"/roles/{role.pk}"))
+            self.assertFalse(body["permissions"]["assign"])
+            self.assertEqual(
+                body["assignments"][0]["permissions"], {"change": False, "delete": False}
+            )
+        self.assertFalse(RoleAssignment.objects.filter(user=self.nobody).exclude(role=self.kompass))
 
     def test_delete_a_role(self):
         role = self.role("ledgers.manage")
@@ -326,7 +394,7 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
         end = TODAY + datetime.timedelta(days=30)
         for subject in (
             {"user_id": self.nobody.pk},
-            {"member_id": self.registration_a.pk},
+            {"member_id": self.member_a.pk},
             {
                 "group_id": self.group_a.pk,
                 "valid_from": str(start),
@@ -362,18 +430,42 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
             ({"user_id": 999999}, "user_id"),
             ({"group_id": 999999}, "group_id"),
             ({"member_id": 999999}, "member_id"),
+            # A registration is not a member yet.
+            ({"member_id": self.registration_a.pk}, "member_id"),
         ):
             response = self.call(self.editor, "post", path, payload)
             self.assertEqual(response.status_code, 422, payload)
             self.assertIn(field, str(response.json()))
+        later = TODAY + datetime.timedelta(days=30)
         response = self.call(
             self.editor,
             "post",
             path,
-            {"user_id": self.nobody.pk, "valid_from": "2027-02-01", "valid_to": "2027-01-01"},
+            {"user_id": self.nobody.pk, "valid_from": str(later), "valid_to": str(TODAY)},
         )
         self.assertEqual(response.status_code, 422)
         self.assertIn("valid_to", str(response.json()))
+
+    def test_an_assignment_does_not_start_in_the_past(self):
+        role = self.role("ledgers.manage")
+        yesterday = TODAY - datetime.timedelta(days=1)
+        path = f"/roles/{role.pk}/assignments"
+        response = self.call(
+            self.editor, "post", path, {"user_id": self.nobody.pk, "valid_from": str(yesterday)}
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("valid_from", response.json()["errors"])
+        self.assertFalse(RoleAssignment.objects.filter(role=role).exists())
+        # Nor is a start moved into the past, earlier or later than it was.
+        assignment = assign(role, user=self.nobody, valid_from=TODAY - datetime.timedelta(days=9))
+        for day in (10, 3):
+            start = TODAY - datetime.timedelta(days=day)
+            response = self.call(
+                self.editor, "patch", f"{path}/{assignment.pk}", {"valid_from": str(start)}
+            )
+            self.assertEqual(response.status_code, 422, day)
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.valid_from, TODAY - datetime.timedelta(days=9))
 
     def test_the_implicit_roles_are_not_assigned(self):
         base = Role.objects.create(name="Kompass", origin=BASE_ROLE)
@@ -416,6 +508,105 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
         response = self.call(self.editor, "delete", f"/roles/{role.pk}/assignments/{mine.pk}")
         self.assertEqual(response.status_code, 404)
 
+    # --- validity and the caller's own cover -------------------------------------
+
+    def holder_until(self, end, *later):
+        """An account that assigns roles and holds ``events.manage`` until
+        ``end``, and through ``later`` (``(start, end)`` pairs) after."""
+        user = self.account("befristet", "roles.manage")
+        held = make_role("events.manage", name="Termine")
+        assign(held, user=user, valid_to=end)
+        for start, until in later:
+            assign(held, user=user, valid_from=start, valid_to=until)
+        return user, held.assignments.get(valid_from=TODAY)
+
+    def test_an_assignment_ends_when_the_callers_cover_does(self):
+        day = datetime.timedelta(days=1)
+        holder, own = self.holder_until(TODAY + day)
+        role = self.role("events.manage", name="Termine verteilen")
+        path = f"/roles/{role.pk}/assignments"
+        for payload in (
+            {"user_id": holder.pk},
+            {"user_id": self.nobody.pk},
+            {"user_id": self.nobody.pk, "valid_to": str(TODAY + 2 * day)},
+        ):
+            response = self.call(holder, "post", path, payload)
+            self.assertEqual(response.status_code, 422, payload)
+            self.assertIn((TODAY + day).strftime("%d.%m.%Y"), str(response.json()))
+        self.assertFalse(RoleAssignment.objects.filter(role=role).exists())
+        self.ok(
+            self.call(holder, "post", path, {"user_id": self.nobody.pk, "valid_to": str(TODAY)}),
+            201,
+        )
+        # A role the holder holds itself: its own assignment is not extended.
+        held_path = f"/roles/{own.role_id}/assignments"
+        for payload in ({"valid_to": None}, {"valid_to": str(TODAY + 5 * day)}):
+            response = self.call(holder, "patch", f"{held_path}/{own.pk}", payload)
+            self.assertEqual(response.status_code, 422, payload)
+        response = self.call(holder, "post", held_path, {"user_id": holder.pk})
+        self.assertEqual(response.status_code, 422)
+        own.refresh_from_db()
+        self.assertEqual(own.valid_to, TODAY + day)
+        # Bringing the end forward, or a comment, is fine.
+        self.ok(self.call(holder, "patch", f"{held_path}/{own.pk}", {"comment": "Saison"}))
+        self.ok(self.call(holder, "patch", f"{held_path}/{own.pk}", {"valid_to": str(TODAY)}))
+
+    def test_a_comment_on_an_assignment_beyond_the_cover_may_change(self):
+        holder, _own = self.holder_until(TODAY)
+        role = self.role("events.manage", name="Termine verteilen")
+        other = assign(role, user=self.nobody)
+        path = f"/roles/{role.pk}/assignments/{other.pk}"
+        self.ok(self.call(holder, "patch", path, {"comment": "x"}))
+        response = self.call(holder, "patch", path, {"valid_from": str(TODAY)})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            self.call(holder, "patch", path, {"valid_to": None}).status_code, 200
+        )  # no change of the end
+        # Ending it needs no cover beyond today.
+        self.ok(self.call(holder, "patch", path, {"valid_to": str(TODAY)}))
+
+    def test_a_later_assignment_continues_the_cover(self):
+        day = datetime.timedelta(days=1)
+        holder, _own = self.holder_until(
+            TODAY + day, (TODAY + 2 * day, TODAY + 9 * day), (TODAY + 5 * day, None)
+        )
+        role = self.role("events.manage", name="Termine verteilen")
+        path = f"/roles/{role.pk}/assignments"
+        self.ok(self.call(holder, "post", path, {"user_id": self.nobody.pk}), 201)
+
+    def test_a_gap_in_the_cover_ends_it(self):
+        day = datetime.timedelta(days=1)
+        holder, _own = self.holder_until(TODAY + day, (TODAY + 3 * day, None))
+        role = self.role("events.manage", name="Termine verteilen")
+        path = f"/roles/{role.pk}/assignments"
+        response = self.call(holder, "post", path, {"user_id": self.nobody.pk})
+        self.assertEqual(response.status_code, 422)
+        self.assertIn((TODAY + day).strftime("%d.%m.%Y"), str(response.json()))
+
+    def test_cover_through_the_callers_member_and_groups_counts(self):
+        day = datetime.timedelta(days=1)
+        self.leader.user = self.editor
+        self.leader.save()
+        assign(make_role("roles.manage", name="Rollen"), user=self.editor)
+        held = make_role("events.manage", name="Termine")
+        assign(held, member=self.leader, valid_to=TODAY + day)
+        assign(held, group=self.group_c, valid_from=TODAY + 2 * day, valid_to=TODAY + 3 * day)
+        role = self.role("events.manage", name="Termine verteilen")
+        response = self.call(
+            self.editor, "post", f"/roles/{role.pk}/assignments", {"user_id": self.nobody.pk}
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn((TODAY + 3 * day).strftime("%d.%m.%Y"), str(response.json()))
+
+    def test_a_superuser_has_no_end(self):
+        root = User.objects.create_superuser("root", password="secret")
+        assign(self.kompass, user=root, valid_to=TODAY)
+        role = self.role("events.manage", name="Termine verteilen")
+        self.ok(
+            self.call(root, "post", f"/roles/{role.pk}/assignments", {"user_id": self.nobody.pk}),
+            201,
+        )
+
     # --- subjects ----------------------------------------------------------------
 
     def test_subjects_are_searched_by_every_word(self):
@@ -426,3 +617,20 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
         self.assertEqual([u["name"] for u in body["users"]], ["leiter", "tourleiter"])
         body = self.ok(self.call(self.editor, "get", "/subjects?q=B"))
         self.assertIn({"kind": "group", "id": self.group_b.pk, "name": "B"}, body["groups"])
+
+    def test_subjects_are_only_what_the_caller_may_see(self):
+        picker = self.account("picker", "roles.manage", "members.list@led_groups")
+        self.leader.user = picker
+        self.leader.save()
+        body = self.ok(self.call(picker, "get", "/subjects?q=a"))
+        self.assertEqual(body["users"], [])
+        # The leader leads A: Anna and Clara, not Bert of B.
+        self.assertEqual(
+            {m["name"] for m in body["members"]}, {self.member_a.name, self.member_ab.name}
+        )
+        self.assertIn(self.group_a.pk, {g["id"] for g in body["groups"]})
+        # A registration is never offered.
+        self.assertNotIn(
+            self.registration_a.name,
+            str(self.ok(self.call(self.editor, "get", "/subjects?q=Dora"))),
+        )

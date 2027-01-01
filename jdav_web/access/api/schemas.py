@@ -116,7 +116,8 @@ class SubjectOut(Schema):
 
     kind: str  # "user", "member" or "group"
     id: int
-    name: str
+    #: Null for an account or a member the caller may not see.
+    name: str | None = None
 
 
 class AssignmentPermissions(Schema):
@@ -172,6 +173,8 @@ class RoleIn(Schema):
     name: str
     description: str = ""
     grants: list[GrantIn] = []
+    #: The key of the built-in template the role starts from, if any.
+    template: str = ""
 
 
 class RolePatch(Schema):
@@ -182,7 +185,8 @@ class RolePatch(Schema):
 
 class AssignmentIn(Schema):
     """Exactly one of ``user_id``, ``member_id`` and ``group_id``. From today
-    and without an end unless given."""
+    and without an end unless given; not from a past day, and not beyond the
+    caller's own cover of the role's grants."""
 
     user_id: int | None = None
     member_id: int | None = None

@@ -714,11 +714,12 @@ def apply(the_plan, apps=global_apps):
         existing = {role.origin: role for role in Role.objects.exclude(origin="")}
         Role.objects.filter(origin__in=set(existing) - set(the_plan.roles)).delete()
         taken = set(Role.objects.filter(origin="").values_list("name", flat=True))
+        names = _names(the_plan.roles, taken)
         # Out of the way first, so that two roles may swap names.
         renamed = [
             role
             for origin, role in existing.items()
-            if origin in the_plan.roles and role.name != _name(the_plan.roles[origin], taken)
+            if origin in the_plan.roles and role.name != names[origin]
         ]
         for role in renamed:
             role.name = f"~{role.origin}"
@@ -726,7 +727,7 @@ def apply(the_plan, apps=global_apps):
         roles = {}
         for origin, spec in the_plan.roles.items():
             values = {
-                "name": _name(spec, taken),
+                "name": names[origin],
                 "key": spec.key,
                 "assign_on_signup": spec.assign_on_signup,
                 "description": spec.description,
@@ -764,9 +765,30 @@ def apply(the_plan, apps=global_apps):
                 row.save()
 
 
-def _name(spec, taken):
-    """The role's name, unless a role made in Kompass has it already."""
-    return spec.name if spec.name not in taken else f"{spec.name} (Import)"
+def _names(specs, taken):
+    """``{origin: name}`` for the roles of ``specs``: each its own name,
+    unless a role made in Kompass (``taken``) or another role of the plan has
+    it, and then the first free of "name (Import)", "name (Import 2)", ….
+    The role editor keeps those names and ``~…`` (the names while renaming)
+    for the import (``access.api.guards.RESERVED_NAME``), but a role made
+    before may have one, so none of them is assumed free."""
+    used = set(taken)
+    names, clashing = {}, []
+    for origin, spec in sorted(specs.items()):
+        if spec.name in used:
+            clashing.append(origin)
+        else:
+            used.add(spec.name)
+            names[origin] = spec.name
+    for origin in clashing:
+        base = specs[origin].name
+        name, count = f"{base} (Import)", 1
+        while name in used:
+            count += 1
+            name = f"{base} (Import {count})"
+        used.add(name)
+        names[origin] = name
+    return names
 
 
 def _set_grants(Grant, role, wanted):

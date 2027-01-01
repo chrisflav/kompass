@@ -10,7 +10,9 @@ from django.contrib.auth.models import Group as AuthGroup
 from django.contrib.auth.models import User
 from django.test import TestCase
 
+from .. import importer
 from ..models import Role
+from .fixtures import make_role
 from .fixtures import make_user
 from .ludwigsburg import permission
 from .merges import CASES
@@ -64,3 +66,33 @@ class AccountApiSyncTestCase(ApiTestMixin, TestCase):
         self.assertEqual(r.status_code, 204, r.content)
         self.assertFalse(Role.objects.filter(origin=origin).exists())
         self.assertFalse(self.combined_roles().exists())
+
+    def test_a_taken_name_and_its_fallback_do_not_stop_the_import(self):
+        """Roles made before the editor kept the fallback names could hold
+        "X (Import)" as well as "X": the import then takes the next free one."""
+        make_role(name="Vorstand")
+        make_role(name="Vorstand (Import)")
+        r = self.call("post", "/api/logindata/permission-groups", {"name": "Vorstand"})
+        self.assertEqual(r.status_code, 201, r.content)
+        group = AuthGroup.objects.get(name="Vorstand")
+        self.assertEqual(self.group_role(group).name, "Vorstand (Import 2)")
+        # A later run, and one after freeing the name, go through.
+        importer.run(strict=False)
+        Role.objects.filter(name="Vorstand", origin="").delete()
+        importer.run(strict=False)
+        self.assertEqual(self.group_role(group).name, "Vorstand")
+
+    def test_the_fallback_name_of_one_imported_role_may_be_anothers_own(self):
+        """A role made here holds the name of one permission group, and
+        another permission group is named like the first one's fallback."""
+        r = self.call(
+            "patch",
+            f"/api/logindata/permission-groups/{self.write.pk}",
+            {"name": "Kasse lesen (Import)"},
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        Role.objects.filter(pk=self.group_role(self.read).pk).update(name="~frei")
+        make_role(name="Kasse lesen")
+        importer.run(strict=False)
+        self.assertEqual(self.group_role(self.write).name, "Kasse lesen (Import)")
+        self.assertEqual(self.group_role(self.read).name, "Kasse lesen (Import 2)")
