@@ -19,6 +19,7 @@ from django.core.management.base import CommandError
 from django.test import TestCase
 from finance.models import Statement
 from finance.store import RoleAssignment as FinanceRole
+from logindata.models import SIGNUP_GROUP
 from members.models import PermissionMember
 
 from .. import capabilities
@@ -460,3 +461,19 @@ class LudwigsburgParityTestCase(ImportMixin, LudwigsburgFixture, TestCase):
                 differing = {(pk, capability.name, label(obj)) for obj in old ^ new}
                 with self.subTest(account=pk, capability=capability.name):
                     self.assertLessEqual(differing, intended)
+
+
+class SignupGroupCaseTestCase(TestCase):
+    """``assign_on_signup`` is decided like ``is_signup_group``: by the database's own
+    comparison, not Python's, so a sign-up group renamed to a different case is still
+    flagged. Skipped where the database compares names by case (SQLite)."""
+
+    def test_the_role_is_flagged_for_a_name_that_differs_only_in_case(self):
+        group = AuthGroup.objects.get(name=SIGNUP_GROUP)
+        group.name = SIGNUP_GROUP.lower()
+        group.save()
+        if not AuthGroup.objects.filter(pk=group.pk, name=SIGNUP_GROUP).exists():
+            self.skipTest("this database compares names by case")
+        importer.run()
+        role = Role.objects.get(origin=f"auth.group:{group.pk}")
+        self.assertTrue(role.assign_on_signup)
