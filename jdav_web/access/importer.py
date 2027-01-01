@@ -7,6 +7,11 @@ they become:
   its accounts; the one named "Standard" is assigned on sign-up;
 * every account's own permissions (``user_permissions``) a personal role, or
   the role of a permission group with exactly the same grants;
+* for every account that holds the codenames of a merged capability only
+  across several of its permission groups and its own permissions, together
+  but in none of them alone, a role "Combined rights" with that capability,
+  assigned to the account (Django adds up an account's permissions, so today
+  the account has the capability's rights);
 * every member access list (``PermissionGroup``, ``PermissionMember``) a role
   assigned to the member group or the member it belongs to, with its levels
   as ``groups(…)`` grants on members and registrations;
@@ -23,9 +28,10 @@ each account would lose and gain. :func:`run` writes the plan only if no
 account loses anything and no codename the mapping doesn't know is granted;
 otherwise it raises :class:`ImportRefused` with the comparison and writes
 nothing. A right gained (a widening) is listed and doesn't stop the import.
-A capability that merges several codenames is granted only where all of them
-are held (:func:`translate`), so holding part of one is a loss, not a
-widening.
+A capability that merges several codenames is granted only to an account that
+holds all of them, counting all its permission groups and its own permissions
+together as Django does (:func:`translate`, :func:`combined`). Holding only part
+of one is a loss, not a widening.
 
 Every role and assignment the import writes has an ``origin`` naming what it
 was made from, and the assignments ``source=migration``. A re-run updates
@@ -129,6 +135,8 @@ class AssignmentSpec:
 class Plan:
     roles: dict = field(default_factory=dict)  # origin -> RoleSpec
     assignments: dict = field(default_factory=dict)  # origin -> AssignmentSpec
+    #: account id -> the grants of its role "Combined rights" (:func:`combined`)
+    combined: dict = field(default_factory=dict)
 
 
 class ImportRefused(Exception):
@@ -177,6 +185,17 @@ def translate(codenames):
     return frozenset(
         grant for name, sources in SOURCES.items() if sources <= held for grant in full_scope(name)
     )
+
+
+def combined(snapshot, user_id):
+    """The grants account ``user_id`` holds only by adding up its permission
+    groups and its own permissions: a merged capability whose codenames no
+    single one of them holds all of, but all of them together do. A set
+    incomplete even together grants nothing (:func:`translate`)."""
+    parts = [snapshot.group_perms[pk] for pk in snapshot.user_groups.get(user_id, ())]
+    parts.append(snapshot.direct.get(user_id, set()))
+    separately = frozenset().union(*(translate(perms) for perms in parts))
+    return translate(snapshot.effective(user_id)) - separately
 
 
 def _codename(app_label, name):
@@ -317,6 +336,24 @@ def _plan(snapshot, result):
                 )
             )
         assignment(AssignmentSpec(f"auth.user:{user_id}", origin, user=user_id))
+
+    for user_id in sorted(set(snapshot.user_groups) | set(snapshot.direct)):
+        grants = combined(snapshot, user_id)
+        if not grants:
+            continue
+        result.combined[user_id] = grants
+        origin = role(
+            RoleSpec(
+                f"auth.user:{user_id}:combined",
+                _("Combined rights of {user}").format(user=snapshot.users[user_id]["username"]),
+                grants,
+                description=_(
+                    "Made from permissions this account holds only across several permission "
+                    "groups and its own permissions together."
+                ),
+            )
+        )
+        assignment(AssignmentSpec(origin, origin, user=user_id))
 
     for row_id, (group_id, fields) in sorted(snapshot.acl_group.items()):
         grants = _acl_grants(fields)
@@ -508,6 +545,8 @@ class Comparison:
     #: account id -> rights today's code derives in a way the comparison
     #: doesn't model, which the import doesn't carry over (see :func:`unchecked`)
     unchecked: dict = field(default_factory=dict)
+    #: account id -> the grants of its role "Combined rights" (:func:`combined`)
+    combined: dict = field(default_factory=dict)
 
     def lost(self):
         return {pk: sorted(old - new) for pk, (old, new) in self.accounts.items() if old - new}
@@ -547,6 +586,12 @@ class Comparison:
         for code, holders in sorted(self.unknown.items()):
             lines.append(f"  {code}: " + ", ".join(holders))
         if not self.unknown:
+            lines.append("  none")
+        lines.append("")
+        lines.append("== Combined across permission groups (imported as a role for the account) ==")
+        for pk, grants in sorted(self.combined.items()):
+            lines.append(f"  {account(pk)}: " + ", ".join(sorted(map(str, grants))))
+        if not self.combined:
             lines.append("  none")
         lines.append("")
         lines.append("== Gained (widenings, imported) ==")
@@ -649,6 +694,7 @@ def compare(snapshot, the_plan):
         unchecked={
             pk: rights for pk in sorted(snapshot.users) if (rights := unchecked(snapshot, pk))
         },
+        combined=dict(the_plan.combined),
     )
 
 

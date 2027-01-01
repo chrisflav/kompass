@@ -8,6 +8,7 @@ from django.test.utils import CaptureQueriesContext
 
 from .. import importer
 from ..mapping import merges
+from ..models import Role
 from ..policy import Grants
 from .fixtures import make_user
 from .ludwigsburg import permission
@@ -110,6 +111,105 @@ class MergedCapabilityTestCase(TestCase):
         self.assertFalse(Grants.for_user(user).can_all("ledgers.manage"))
         group.permissions.add(*(permission(code) for code in codenames))
         self.assertTrue(Grants.for_user(user).can_all("ledgers.manage"))
+
+
+class CombinedAcrossSourcesTestCase(TestCase):
+    """An account holds what all its permission groups and its own permissions
+    hold together, as Django adds them up: a merge split across them grants
+    the capability, through a role for the account."""
+
+    part, codenames = CASES["ledgers.manage"]
+
+    def setUp(self):
+        self.write = AuthGroup.objects.create(name="Kasse schreiben")
+        self.write.permissions.add(*(permission(c) for c in self.codenames if c != self.part))
+        self.read = AuthGroup.objects.create(name="Kasse lesen")
+        self.read.permissions.add(permission(self.part))
+        self.user = make_user("kasse")
+
+    def can(self):
+        return Grants.for_user(self.user).can_all("ledgers.manage")
+
+    def combined_roles(self):
+        return Role.objects.filter(origin=f"auth.user:{self.user.pk}:combined")
+
+    def assert_imported_combined(self):
+        comparison = importer.run(dry_run=True)
+        self.assertEqual(comparison.lost(), {})
+        self.assertEqual(comparison.gained(), {})
+        self.assertEqual(
+            {g.capability for g in comparison.combined[self.user.pk]}, {"ledgers.manage"}
+        )
+        text = comparison.text()
+        self.assertIn("== Combined across permission groups", text)
+        self.assertIn(f"account {self.user.pk}: ledgers.manage", text)
+        self.assertFalse(comparison.refused)
+        importer.run()
+        self.assertTrue(self.can())
+        role = self.combined_roles().get()
+        self.assertEqual(list(role.assignments.values_list("user", flat=True)), [self.user.pk])
+        # The permission groups' own roles hold only what is complete inside them.
+        for group in self.user.groups.all():
+            role = Role.objects.get(origin=f"auth.group:{group.pk}")
+            self.assertFalse(role.grants.filter(capability="ledgers.manage").exists())
+
+    def test_the_import_adds_up_two_permission_groups(self):
+        self.user.groups.add(self.write, self.read)
+        self.assert_imported_combined()
+
+    def test_the_import_adds_up_a_permission_group_and_own_permissions(self):
+        self.read.delete()
+        self.user.groups.add(self.write)
+        self.user.user_permissions.add(permission(self.part))
+        self.assert_imported_combined()
+
+    def test_incomplete_across_all_sources_is_lost(self):
+        self.user.groups.add(self.write)
+        comparison = importer.run(dry_run=True)
+        self.assertEqual(
+            comparison.lost(), {self.user.pk: sorted(set(self.codenames) - {self.part})}
+        )
+        self.assertEqual(comparison.combined, {})
+        with self.assertRaises(importer.ImportRefused):
+            importer.run()
+
+    def test_the_import_removes_the_combined_role_when_the_set_breaks(self):
+        self.user.groups.add(self.write, self.read)
+        importer.run()
+        self.assertTrue(self.combined_roles().exists())
+        self.read.permissions.remove(permission(self.part))
+        with self.assertRaises(importer.ImportRefused):
+            importer.run()
+        importer.run(strict=False)
+        self.assertFalse(self.combined_roles().exists())
+        self.assertFalse(self.can())
+
+    def test_the_sync_follows_memberships(self):
+        self.user.groups.add(self.write)
+        self.assertFalse(self.can())
+        self.user.groups.add(self.read)
+        self.assertTrue(self.can())
+        self.user.groups.remove(self.read)
+        self.assertFalse(self.can())
+        self.assertFalse(self.combined_roles().exists())
+
+    def test_the_sync_follows_own_permissions(self):
+        self.user.groups.add(self.write)
+        self.user.user_permissions.add(permission(self.part))
+        self.assertTrue(self.can())
+        self.user.user_permissions.remove(permission(self.part))
+        self.assertFalse(self.can())
+
+    def test_the_sync_follows_the_permission_groups(self):
+        self.user.groups.add(self.write, self.read)
+        self.assertTrue(self.can())
+        self.read.permissions.remove(permission(self.part))
+        self.assertFalse(self.can())
+        self.assertFalse(self.combined_roles().exists())
+        self.read.permissions.add(permission(self.part))
+        self.assertTrue(self.can())
+        self.read.delete()
+        self.assertFalse(self.can())
 
 
 class ImportLockTestCase(TestCase):
