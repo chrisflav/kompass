@@ -108,20 +108,64 @@ class GroupInlineApiTestCase(ApiTestMixin, TestCase):
     def test_create_permission_group_authorized(self):
         r = self.client.post(
             "/api/members/groups/{}/permission-groups".format(self.group.pk),
+            data={"view_group_ids": [self.group.pk]},
+            content_type="application/json",
+            **self.auth(self.viewer_of_everyone()),
+        )
+        self.assertEqual(r.status_code, 201, r.content)
+        permission_group = PermissionGroup.objects.get(group=self.group)
+        self.assertEqual(
+            list(permission_group.view_groups.values_list("id", flat=True)), [self.group.pk]
+        )
+
+    def viewer_of_everyone(self):
+        """The group editor, viewing every member and registration too: may
+        hand out the ``view`` level on any group."""
+        return grant(self.editor_user, "view_global_member", "may_manage_all_registrations")
+
+    def test_permission_group_grants_only_what_the_caller_holds(self):
+        url = "/api/members/groups/{}/permission-groups".format(self.group.pk)
+        r = self.client.post(
+            url,
+            data={"view_group_ids": [self.group.pk]},
+            content_type="application/json",
+            **self.auth(self.editor_user),
+        )
+        self.assertEqual(r.status_code, 403, r.content)
+        detail = r.json()["detail"]
+        self.assertIn("members.view", detail)
+        self.assertIn("Alpenfuechse", detail)
+        self.assertFalse(PermissionGroup.objects.filter(group=self.group).exists())
+
+        permission_group = PermissionGroup.objects.create(group=self.group)
+        user = self.viewer_of_everyone()
+        r = self.client.patch(
+            "/api/members/permission-groups/{}".format(permission_group.pk),
+            data={"view_group_ids": [self.group.pk], "change_group_ids": [self.group.pk]},
+            content_type="application/json",
+            **self.auth(user),
+        )
+        self.assertEqual(r.status_code, 403, r.content)
+        detail = r.json()["detail"]
+        self.assertIn("members.edit", detail)
+        self.assertIn("Alpenfuechse", detail)
+        self.assertEqual(list(permission_group.view_groups.all()), [])
+
+    def test_permission_group_refuses_single_members(self):
+        r = self.client.post(
+            "/api/members/groups/{}/permission-groups".format(self.group.pk),
             data={"view_member_ids": [self.plain.pk]},
             content_type="application/json",
             **self.auth(self.editor_user),
         )
-        self.assertEqual(r.status_code, 201)
-        permission_group = PermissionGroup.objects.get(group=self.group)
-        self.assertEqual(
-            list(permission_group.view_members.values_list("id", flat=True)), [self.plain.pk]
-        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("view_member_ids", r.json()["errors"])
+        self.assertFalse(PermissionGroup.objects.filter(group=self.group).exists())
 
     def test_create_permission_group_forbidden(self):
         r = self.client.post(
             "/api/members/groups/{}/permission-groups".format(self.group.pk),
-            data={"view_member_ids": [self.plain.pk]},
+            data={"view_group_ids": [self.group.pk]},
             content_type="application/json",
             **self.auth(self.plain_user),
         )
@@ -141,13 +185,13 @@ class GroupInlineApiTestCase(ApiTestMixin, TestCase):
         permission_group = PermissionGroup.objects.create(group=self.group)
         r = self.client.patch(
             "/api/members/permission-groups/{}".format(permission_group.pk),
-            data={"change_member_ids": [self.editor.pk]},
+            data={"list_group_ids": [self.group.pk]},
             content_type="application/json",
-            **self.auth(self.editor_user),
+            **self.auth(self.viewer_of_everyone()),
         )
-        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(
-            list(permission_group.change_members.values_list("id", flat=True)), [self.editor.pk]
+            list(permission_group.list_groups.values_list("id", flat=True)), [self.group.pk]
         )
 
     def test_list_permission_groups_forbidden_for_viewer(self):
@@ -174,7 +218,7 @@ class GroupInlineApiTestCase(ApiTestMixin, TestCase):
 
         r = self.client.post(
             "/api/members/groups/{}/permission-groups".format(self.group.pk),
-            data={"change_member_ids": [self.plain.pk]},
+            data={"change_group_ids": [self.group.pk]},
             content_type="application/json",
             **self.auth(group_editor),
         )
@@ -184,7 +228,7 @@ class GroupInlineApiTestCase(ApiTestMixin, TestCase):
         permission_group = PermissionGroup.objects.create(group=self.group)
         r = self.client.patch(
             "/api/members/permission-groups/{}".format(permission_group.pk),
-            data={"change_member_ids": [self.plain.pk]},
+            data={"change_group_ids": [self.group.pk]},
             content_type="application/json",
             **self.auth(group_editor),
         )

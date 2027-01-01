@@ -37,6 +37,7 @@ from django.db.models import Q
 
 from . import adapters
 from . import capabilities
+from .scopes import covers
 from .scopes import PARAMETRISED
 from .scopes import Scope
 from .scopes import ScopeGrant
@@ -178,6 +179,15 @@ class Grants:
         """:meth:`can`, or ``PermissionDenied`` naming the capability."""
         if not self.can(name, obj):
             raise PermissionDenied(name)
+
+    def covers(self, name, wanted):
+        """Whether the account holds ``name`` at a scope reaching everything
+        the scope ``wanted`` does (:func:`access.scopes.covers`): whether it
+        may hand ``name`` at ``wanted`` out."""
+        capability, held = self._grants(name)
+        if not capability.scoped:
+            return bool(held)
+        return any(covers(grant, wanted) for grant in held)
 
     def can_all(self, name):
         """Whether the account holds ``name`` at its widest: at scope ``all``,

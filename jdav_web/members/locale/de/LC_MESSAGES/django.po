@@ -90,6 +90,21 @@ msgstr "Gib ein Jahr wie 2026 an."
 msgid "There is no snapshot of that year to revise."
 msgstr "Von diesem Jahr gibt es keinen Stand, der revidiert werden könnte."
 
+msgid ""
+"Access lists can no longer name single members; name a group with the member "
+"instead."
+msgstr ""
+"Zugriffslisten können keine einzelnen Mitglieder mehr nennen; nenne "
+"stattdessen eine Gruppe mit dem Mitglied."
+
+#, python-format
+msgid "You cannot grant rights you do not hold yourself: %(rights)s"
+msgstr "Du kannst keine Rechte vergeben, die du selbst nicht hast: %(rights)s"
+
+#, python-format
+msgid "%(capability)s on group %(group)s"
+msgstr "%(capability)s auf der Gruppe %(group)s"
+
 #, python-format
 msgid "Group %(id)s"
 msgstr "Gruppe %(id)s"

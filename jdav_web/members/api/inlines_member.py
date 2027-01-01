@@ -40,7 +40,6 @@ from contrib.api.perms import authorize_any
 from contrib.api.perms import get_authorized
 from contrib.api.perms import partial_clean
 from contrib.api.perms import save_payload
-from contrib.api.perms import set_relations
 from contrib.api.resolvers import attr
 from contrib.api.resolvers import patch_of
 from contrib.uploads import accept_upload
@@ -59,7 +58,7 @@ from ninja import Router
 from ninja import Schema
 from ninja.files import UploadedFile
 
-from .schemas import ACL_M2M
+from .acl import set_acl
 from .schemas import AclGrantsIn
 from .schemas import AclGrantsOut
 
@@ -149,7 +148,6 @@ class MemberPermissionIn(AclGrantsIn):
 def list_emergency_contacts(request, member_id: int):
     """List a member's emergency contacts (parent ``view`` + model ``view_obj``)."""
     member = get_authorized(request, Member, member_id, "members.view")
-    authorize(request, "members.view", member)
     return member.emergencycontact_set.all().order_by("pk")
 
 
@@ -193,7 +191,6 @@ def create_emergency_contact(request, member_id: int, payload: MemberEmergencyCo
 def update_emergency_contact(request, contact_id: int, payload: MemberEmergencyContactUpdate):
     """Edit an emergency contact (parent ``change`` + model ``change_obj``)."""
     contact = get_object_or_404(EmergencyContact, pk=contact_id)
-    authorize(request, "members.edit", contact.member)
     authorize(request, "members.edit", contact.member)
     return save_payload(contact, payload.dict(exclude_unset=True))
 
@@ -297,10 +294,7 @@ def create_permission_member(request, member_id: int, payload: MemberPermissionI
     """
     authorize(request, "roles.manage")
     member = get_authorized(request, Member, member_id, "members.edit")
-    permission = PermissionMember(member=member)
-    permission.full_clean()
-    permission.save()
-    set_relations(permission, payload.dict(exclude_unset=True), ACL_M2M)
+    permission = set_acl(request, PermissionMember(member=member), payload.dict(exclude_unset=True))
     return 201, permission
 
 
@@ -310,8 +304,7 @@ def update_permission_member(request, permission_id: int, payload: MemberPermiss
     authorize(request, "roles.manage")
     permission = get_object_or_404(PermissionMember, pk=permission_id)
     authorize(request, "members.edit", permission.member)
-    set_relations(permission, payload.dict(exclude_unset=True), ACL_M2M)
-    return permission
+    return set_acl(request, permission, payload.dict(exclude_unset=True))
 
 
 @router.delete("/permission-members/{permission_id}", response={204: None})

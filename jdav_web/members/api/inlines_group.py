@@ -32,7 +32,6 @@ from contrib.api.perms import authorize
 from contrib.api.perms import authorize_any
 from contrib.api.perms import get_authorized
 from contrib.api.perms import save_payload
-from contrib.api.perms import set_relations
 from contrib.api.resolvers import text
 from django.shortcuts import get_object_or_404
 from members.models import Group
@@ -47,7 +46,7 @@ from ninja import ModelSchema
 from ninja import Router
 from ninja import Schema
 
-from .schemas import ACL_M2M
+from .acl import set_acl
 from .schemas import AclGrantsIn
 from .schemas import AclGrantsOut
 from .schemas import GroupBrief
@@ -216,10 +215,9 @@ def create_permission_group(request, group_id: int, payload: PermissionGroupUpda
     authorize(request, "groups.manage")
     authorize(request, "roles.manage")
     group = get_object_or_404(Group, pk=group_id)
-    permission_group = PermissionGroup(group=group)
-    permission_group.full_clean()
-    permission_group.save()
-    set_relations(permission_group, payload.dict(exclude_unset=True), ACL_M2M)
+    permission_group = set_acl(
+        request, PermissionGroup(group=group), payload.dict(exclude_unset=True)
+    )
     return 201, permission_group
 
 
@@ -232,8 +230,7 @@ def update_permission_group(request, permission_group_id: int, payload: Permissi
     authorize(request, "groups.manage")
     authorize(request, "roles.manage")
     permission_group = get_object_or_404(PermissionGroup, pk=permission_group_id)
-    set_relations(permission_group, payload.dict(exclude_unset=True), ACL_M2M)
-    return permission_group
+    return set_acl(request, permission_group, payload.dict(exclude_unset=True))
 
 
 @router.delete("/permission-groups/{permission_group_id}", response={204: None})
