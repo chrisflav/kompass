@@ -1,5 +1,6 @@
 """What the API says about the caller's own grants (``GET /members/me``)."""
 
+from datetime import date as Date
 from enum import StrEnum
 
 from ninja import Schema
@@ -56,3 +57,160 @@ def leads_out(grants):
         "groups": sorted(grants.led_group_ids),
         "excursions": sorted(grants.led_excursion_ids),
     }
+
+
+# --- the role editor ---------------------------------------------------------
+
+
+class ScopeChoice(Schema):
+    scope: Scope
+    label: str
+
+
+class CapabilityOut(Schema):
+    """One capability of the registry, as the role editor shows it. ``scopes``
+    is empty for a capability without scopes."""
+
+    name: CapabilityName
+    label: str
+    section: str
+    scopes: list[Scope]
+
+
+class SectionOut(Schema):
+    key: str
+    label: str
+
+
+class TemplateOut(Schema):
+    """A built-in role (``access/role_templates.py``) a role can start from."""
+
+    key: str
+    name: str
+    description: str
+    grants: list["GrantIn"]
+
+
+class RegistryOut(Schema):
+    capabilities: list[CapabilityOut]
+    sections: list[SectionOut]
+    scopes: list[ScopeChoice]
+    templates: list[TemplateOut]
+
+
+class GrantIn(Schema):
+    """A capability with its scope (empty for one without scopes) and, for
+    ``groups``, the groups it names."""
+
+    capability: str
+    scope: Scope | None = None
+    groups: list[int] = []
+
+
+TemplateOut.model_rebuild()
+
+
+class GroupRef(Schema):
+    id: int
+    name: str
+
+
+class GrantOut(Schema):
+    capability: str
+    scope: Scope | None = None
+    groups: list[GroupRef] = []
+
+
+class SubjectOut(Schema):
+    """Who holds an assignment: an account, a member or a member group."""
+
+    kind: str  # "user", "member" or "group"
+    id: int
+    name: str
+
+
+class AssignmentPermissions(Schema):
+    change: bool = False
+    delete: bool = False
+
+
+class AssignmentOut(Schema):
+    id: int
+    subject: SubjectOut
+    valid_from: Date
+    valid_to: Date | None = None
+    #: In force today.
+    active: bool
+    source: str
+    comment: str
+    permissions: AssignmentPermissions
+
+
+class RolePermissions(Schema):
+    """What the caller may do with the role: ``change`` and ``delete`` it
+    (made in Kompass, every grant covered), ``assign`` it."""
+
+    change: bool = False
+    delete: bool = False
+    assign: bool = False
+
+
+class RoleBrief(Schema):
+    id: int
+    name: str
+    description: str
+    #: Made by the import from the old tables, and kept in step with them.
+    imported: bool
+    #: ``"staff"`` for the base role (every account with Kompass access),
+    #: ``"everyone"`` for the role of the relations, otherwise null.
+    held_by: str | None = None
+    key: str | None = None
+    assign_on_signup: bool
+    oidc_groups: list[str]
+    grant_count: int
+    #: The assignments in force today.
+    holder_count: int
+
+
+class RoleOut(RoleBrief):
+    grants: list[GrantOut]
+    assignments: list[AssignmentOut]
+    permissions: RolePermissions
+
+
+class RoleIn(Schema):
+    name: str
+    description: str = ""
+    grants: list[GrantIn] = []
+
+
+class RolePatch(Schema):
+    name: str | None = None
+    description: str | None = None
+    grants: list[GrantIn] | None = None
+
+
+class AssignmentIn(Schema):
+    """Exactly one of ``user_id``, ``member_id`` and ``group_id``. From today
+    and without an end unless given."""
+
+    user_id: int | None = None
+    member_id: int | None = None
+    group_id: int | None = None
+    valid_from: Date | None = None
+    valid_to: Date | None = None
+    comment: str = ""
+
+
+class AssignmentPatch(Schema):
+    valid_from: Date | None = None
+    valid_to: Date | None = None
+    comment: str | None = None
+
+
+class SubjectsOut(Schema):
+    """The accounts, members and member groups a role can be assigned to."""
+
+    users: list[SubjectOut]
+    members: list[SubjectOut]
+    groups: list[SubjectOut]

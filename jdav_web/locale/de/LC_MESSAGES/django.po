@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2027-01-01 16:29+0100\n"
+"POT-Creation-Date: 2027-01-01 23:02+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,6 +17,64 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid ""
+"This role is kept in step with the permission groups, member access lists "
+"and finance roles it was imported from: change it there."
+msgstr ""
+"Diese Rolle folgt den Rechtegruppen, Zugriffslisten und Finanzrollen, aus "
+"denen sie übernommen wurde: Ändere sie dort."
+
+msgid ""
+"This role is held without an assignment: by every account with Kompass "
+"access, or by every account."
+msgstr ""
+"Diese Rolle hat man ohne Zuweisung: jedes Konto mit Kompass-Zugang oder "
+"jedes Konto."
+
+msgid ""
+"Only assignments made by hand can be changed here; the others follow where "
+"they come from."
+msgstr ""
+"Hier lassen sich nur von Hand gemachte Zuweisungen ändern; die anderen "
+"folgen ihrer Herkunft."
+
+msgid ""
+"Kompass access is given on the account (“Kompass-Zugang”), not by a role."
+msgstr ""
+"Der Kompass-Zugang wird am Konto vergeben („Kompass-Zugang“), nicht durch "
+"eine Rolle."
+
+#, python-format
+msgid "You cannot grant rights you do not hold yourself: %(rights)s"
+msgstr "Du kannst keine Rechte vergeben, die du selbst nicht hast: %(rights)s"
+
+msgid "Unknown capability."
+msgstr "Unbekanntes Recht."
+
+msgid "This capability takes no scope."
+msgstr "Dieses Recht hat keinen Umfang."
+
+msgid "This capability can't be granted with this scope."
+msgstr "Dieses Recht kann nicht mit diesem Umfang vergeben werden."
+
+msgid "Name the groups for the scope “selected groups”, and only for it."
+msgstr "Nenne die Gruppen für den Umfang „bestimmte Gruppen“, und nur für ihn."
+
+msgid "This capability is granted twice with the same scope."
+msgstr "Dieses Recht ist zweimal mit demselben Umfang vergeben."
+
+msgid "Unknown group."
+msgstr "Unbekannte Gruppe."
+
+msgid "The end must not be before the start."
+msgstr "Das Ende darf nicht vor dem Beginn liegen."
+
+msgid "Name exactly one account, member or member group."
+msgstr "Nenne genau ein Konto, ein Mitglied oder eine Gruppe."
+
+msgid "Unknown account, member or member group."
+msgstr "Unbekanntes Konto, Mitglied oder unbekannte Gruppe."
 
 msgid "Access"
 msgstr "Zugriff"
@@ -258,6 +316,30 @@ msgstr "Rollen verwalten"
 msgid "Read the audit log"
 msgstr "Protokoll lesen"
 
+msgid "Kompass"
+msgstr "Kompass"
+
+msgid "Members"
+msgstr "Mitglieder"
+
+msgid "Trainings and categories"
+msgstr "Aus- und Fortbildungen und Kategorien"
+
+msgid "Activities"
+msgstr "Aktivitäten"
+
+msgid "Finance"
+msgstr "Finanzen"
+
+msgid "Mail"
+msgstr "E-Mail"
+
+msgid "Equipment, website and feedback"
+msgstr "Material, Website und Feedback"
+
+msgid "Administration"
+msgstr "Administration"
+
 msgid "Made from the permission group of the same name."
 msgstr "Aus der gleichnamigen Rechtegruppe übernommen."
 
@@ -292,9 +374,6 @@ msgstr "Zugriffsliste von Mitglied {member}"
 
 msgid "Made from the access list of a member."
 msgstr "Aus der Zugriffsliste eines Mitglieds übernommen."
-
-msgid "Kompass"
-msgstr "Kompass"
 
 msgid "Using Kompass. Held by every account with Kompass access."
 msgstr "Kompass nutzen. Jedes Konto mit Kompass-Zugang hat diese Rolle."
@@ -378,15 +457,6 @@ msgstr "Recht der Rolle"
 msgid "Grants"
 msgstr "Rechte der Rolle"
 
-msgid "Unknown capability."
-msgstr "Unbekanntes Recht."
-
-msgid "This capability takes no scope."
-msgstr "Dieses Recht hat keinen Umfang."
-
-msgid "This capability can't be granted with this scope."
-msgstr "Dieses Recht kann nicht mit diesem Umfang vergeben werden."
-
 msgid "manual"
 msgstr "manuell"
 
@@ -423,9 +493,6 @@ msgstr "Rollenzuweisung"
 msgid "Role assignments"
 msgstr "Rollenzuweisungen"
 
-msgid "The end must not be before the start."
-msgstr "Das Ende darf nicht vor dem Beginn liegen."
-
 msgid "Using Kompass: one's own record, and what one created or leads."
 msgstr ""
 "Kompass nutzen: der eigene Datensatz und was man angelegt hat oder leitet."
@@ -448,9 +515,6 @@ msgid ""
 msgstr ""
 "Mitglieder, Anmeldungen, Warteliste, Gruppen, Ausfahrten und Nachrichten."
 
-msgid "Finance"
-msgstr "Finanzen"
-
 msgid "Checks, processes and pays statements; transactions and ledgers."
 msgstr ""
 "Prüft, bearbeitet und zahlt Abrechnungen aus; Überweisungen und Geldtöpfe."
@@ -472,9 +536,6 @@ msgstr "Website"
 
 msgid "The public website and its events."
 msgstr "Die öffentliche Website und ihre Termine."
-
-msgid "Administration"
-msgstr "Administration"
 
 msgid "Accounts, roles, the finance rules, mail delivery and the audit log."
 msgstr "Zugänge, Rollen, Finanzregeln, Mailzustellung und Protokoll."

@@ -1,0 +1,328 @@
+"""The role editor: roles, their grants and who holds them.
+
+Reading takes ``roles.view`` or ``roles.manage``; every write takes
+``roles.manage`` and covering the role's grants (:mod:`access.api.guards`).
+Imported roles are shown and may be assigned, but their grants and their
+imported assignments are edited in the old editors they are kept in step with
+(:mod:`access.sync`).
+
+Ending an assignment sets its end (``valid_to``) and keeps the row, so the
+history stays; deleting one is for an assignment made by mistake.
+"""
+
+from contrib.api.flags import allowed
+from contrib.api.perms import authorize
+from contrib.api.perms import get_authorized
+from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Count
+from django.db.models import Q
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.utils.translation import gettext as _
+from members.models import Group
+from members.models import Member
+from ninja import Router
+
+from .. import capabilities
+from .. import role_templates
+from ..models import BASE_ROLE
+from ..models import Grant
+from ..models import RELATIONS_ROLE
+from ..models import Role
+from ..models import RoleAssignment
+from ..policy import KOMPASS_USE
+from ..scopes import Scope
+from . import guards
+from . import schemas
+
+router = Router()
+
+#: The most subjects of each kind one ``GET /subjects`` search returns.
+SUBJECT_LIMIT = 20
+
+_HELD_BY = {BASE_ROLE: "staff", RELATIONS_ROLE: "everyone"}
+
+
+@router.get("/capabilities", response=schemas.RegistryOut)
+def registry(request):
+    """Every capability with its label, section and scopes, and the built-in
+    role templates, for the editor: it names no capability itself."""
+    guards.guard_view_roles(request)
+    return {
+        "capabilities": [
+            {
+                "name": capability.name,
+                "label": str(capability.label),
+                "section": capabilities.section(capability),
+                "scopes": list(capability.scopes),
+            }
+            for capability in capabilities.CAPABILITIES
+        ],
+        "sections": [{"key": key, "label": str(label)} for key, label, _a in capabilities.SECTIONS],
+        "scopes": [{"scope": scope, "label": str(scope.label)} for scope in Scope],
+        "templates": [
+            {
+                "key": template.key,
+                "name": str(template.name),
+                "description": str(template.description),
+                "grants": [
+                    {"capability": name, "scope": scope or None}
+                    for name, scope in template.grants
+                    if name != KOMPASS_USE
+                ],
+            }
+            for template in role_templates.TEMPLATES
+        ],
+    }
+
+
+def _roles():
+    today = timezone.localdate()
+    in_force = Q(assignments__valid_from__lte=today) & (
+        Q(assignments__valid_to__isnull=True) | Q(assignments__valid_to__gte=today)
+    )
+    return Role.objects.annotate(
+        grant_count=Count("grants", distinct=True),
+        holder_count=Count("assignments", filter=in_force, distinct=True),
+    )
+
+
+def _brief(role):
+    return {
+        "id": role.pk,
+        "name": role.name,
+        "description": role.description,
+        "imported": bool(role.origin),
+        "held_by": _HELD_BY.get(role.origin),
+        "key": role.key,
+        "assign_on_signup": role.assign_on_signup,
+        "oidc_groups": list(role.oidc_groups or []),
+        "grant_count": role.grant_count,
+        "holder_count": role.holder_count,
+    }
+
+
+def _subject(assignment):
+    if assignment.user_id:
+        return {"kind": "user", "id": assignment.user_id, "name": assignment.user.username}
+    if assignment.group_id:
+        return {"kind": "group", "id": assignment.group_id, "name": assignment.group.name}
+    return {"kind": "member", "id": assignment.member_id, "name": assignment.member.name}
+
+
+def _assignment(request, assignment, today):
+    flags = {
+        "change": allowed(guards.guard_change_assignment, request, assignment),
+    }
+    flags["delete"] = flags["change"]
+    return {
+        "id": assignment.pk,
+        "subject": _subject(assignment),
+        "valid_from": assignment.valid_from,
+        "valid_to": assignment.valid_to,
+        "active": assignment.valid_from <= today
+        and (assignment.valid_to is None or assignment.valid_to >= today),
+        "source": assignment.source,
+        "comment": assignment.comment,
+        "permissions": flags,
+    }
+
+
+def _detail(request, pk):
+    role = get_object_or_404(_roles(), pk=pk)
+    grants = role.grants.prefetch_related("groups").order_by("capability", "scope")
+    assignments = (
+        RoleAssignment.objects.filter(role=role)
+        .select_related("role", "user", "group", "member")
+        .order_by("-valid_from", "pk")
+    )
+    today = timezone.localdate()
+    return {
+        **_brief(role),
+        "grants": [
+            {
+                "capability": grant.capability,
+                "scope": grant.scope or None,
+                "groups": [{"id": g.pk, "name": g.name} for g in grant.groups.order_by("name")],
+            }
+            for grant in grants
+        ],
+        "assignments": [_assignment(request, a, today) for a in assignments],
+        "permissions": {
+            "change": allowed(guards.guard_change_role, request, role),
+            "delete": allowed(guards.guard_change_role, request, role),
+            "assign": allowed(guards.guard_assign_role, request, role),
+        },
+    }
+
+
+@router.get("/roles", response=list[schemas.RoleBrief])
+def list_roles(request):
+    guards.guard_view_roles(request)
+    return [_brief(role) for role in _roles().order_by("name")]
+
+
+@router.get("/roles/{role_id}", response=schemas.RoleOut)
+def retrieve_role(request, role_id: int):
+    guards.guard_view_roles(request)
+    return _detail(request, role_id)
+
+
+def _check_groups(wanted):
+    named = set().union(*(grant.group_ids for _name, grant in wanted))
+    found = set(Group.objects.filter(pk__in=named).values_list("pk", flat=True))
+    if named - found:
+        raise ValidationError({"grants": [_("Unknown group.")]})
+
+
+def _set_grants(role, wanted):
+    role.grants.all().delete()
+    for name, grant in wanted:
+        capability = capabilities.get(name)
+        row = Grant.objects.create(
+            role=role, capability=name, scope=grant.scope if capability.scoped else ""
+        )
+        if grant.group_ids:
+            row.groups.set(sorted(grant.group_ids))
+
+
+@router.post("/roles", response={201: schemas.RoleOut})
+def create_role(request, payload: schemas.RoleIn):
+    """A new role with ``grants``, each of which the caller must cover."""
+    authorize(request, "roles.manage")
+    wanted = guards.wanted_grants(payload.grants)
+    _check_groups(wanted)
+    guards.check_covered(request, wanted)
+    with transaction.atomic():
+        role = Role(name=payload.name, description=payload.description)
+        role.full_clean()
+        role.save()
+        _set_grants(role, wanted)
+    return 201, _detail(request, role.pk)
+
+
+@router.patch("/roles/{role_id}", response=schemas.RoleOut)
+def update_role(request, role_id: int, payload: schemas.RolePatch):
+    """Rename, describe, or replace the grants: the caller must cover the
+    grants the role has and those it is given."""
+    role = get_authorized(request, Role, role_id, guards.guard_change_role)
+    data = payload.dict(exclude_unset=True)
+    wanted = None
+    if data.get("grants") is not None:
+        wanted = guards.wanted_grants(payload.grants)
+        _check_groups(wanted)
+        guards.check_covered(request, wanted)
+    with transaction.atomic():
+        for field in ("name", "description"):
+            if data.get(field) is not None:
+                setattr(role, field, data[field])
+        role.full_clean()
+        role.save()
+        if wanted is not None:
+            _set_grants(role, wanted)
+    return _detail(request, role.pk)
+
+
+@router.delete("/roles/{role_id}", response={204: None})
+def delete_role(request, role_id: int):
+    """Delete a role made in Kompass, with its assignments."""
+    get_authorized(request, Role, role_id, guards.guard_change_role).delete()
+    return 204, None
+
+
+def _dates(valid_from, valid_to):
+    if valid_to is not None and valid_to < valid_from:
+        raise ValidationError({"valid_to": [_("The end must not be before the start.")]})
+
+
+@router.post("/roles/{role_id}/assignments", response={201: schemas.RoleOut})
+def assign_role(request, role_id: int, payload: schemas.AssignmentIn):
+    """Give the role to an account, a member or a member group."""
+    role = get_authorized(request, Role, role_id, guards.guard_assign_role)
+    subjects = {
+        "user": (payload.user_id, User.objects),
+        "member": (payload.member_id, Member._base_manager),
+        "group": (payload.group_id, Group.objects),
+    }
+    given = {kind: pk for kind, (pk, _q) in subjects.items() if pk is not None}
+    if len(given) != 1:
+        raise ValidationError(
+            {"subject": [_("Name exactly one account, member or member group.")]}
+        )
+    (kind, pk), = given.items()
+    if not subjects[kind][1].filter(pk=pk).exists():
+        raise ValidationError({f"{kind}_id": [_("Unknown account, member or member group.")]})
+    valid_from = payload.valid_from or timezone.localdate()
+    _dates(valid_from, payload.valid_to)
+    RoleAssignment.objects.create(
+        role=role,
+        valid_from=valid_from,
+        valid_to=payload.valid_to,
+        comment=payload.comment,
+        source=RoleAssignment.MANUAL,
+        **{f"{kind}_id": pk},
+    )
+    return 201, _detail(request, role.pk)
+
+
+def _assignment_of(request, role_id, assignment_id):
+    assignment = get_object_or_404(
+        RoleAssignment.objects.select_related("role"), pk=assignment_id, role_id=role_id
+    )
+    guards.guard_change_assignment(request, assignment)
+    return assignment
+
+
+@router.patch("/roles/{role_id}/assignments/{assignment_id}", response=schemas.RoleOut)
+def update_assignment(
+    request, role_id: int, assignment_id: int, payload: schemas.AssignmentPatch
+):
+    """Change the validity or the comment of an assignment made by hand;
+    ending one sets ``valid_to``."""
+    assignment = _assignment_of(request, role_id, assignment_id)
+    data = payload.dict(exclude_unset=True)
+    if "valid_from" in data:
+        assignment.valid_from = data["valid_from"] or timezone.localdate()
+    if "valid_to" in data:
+        assignment.valid_to = data["valid_to"]
+    if data.get("comment") is not None:
+        assignment.comment = data["comment"]
+    _dates(assignment.valid_from, assignment.valid_to)
+    assignment.save()
+    return _detail(request, role_id)
+
+
+@router.delete("/roles/{role_id}/assignments/{assignment_id}", response=schemas.RoleOut)
+def delete_assignment(request, role_id: int, assignment_id: int):
+    """Delete an assignment made by hand, e.g. by mistake; ending it keeps the history."""
+    _assignment_of(request, role_id, assignment_id).delete()
+    return _detail(request, role_id)
+
+
+@router.get("/subjects", response=schemas.SubjectsOut)
+def search_subjects(request, q: str = ""):
+    """Accounts, members and member groups whose name contains every word of
+    ``q``, for picking whom to assign a role to."""
+    authorize(request, "roles.manage")
+    words = q.split()[:5]
+    users, members, groups = User.objects.all(), Member.objects.all(), Group.objects.all()
+    for word in words:
+        users = users.filter(username__icontains=word)
+        members = members.filter(Q(prename__icontains=word) | Q(lastname__icontains=word))
+        groups = groups.filter(name__icontains=word)
+    return {
+        "users": [
+            {"kind": "user", "id": u.pk, "name": u.username}
+            for u in users.order_by("username")[:SUBJECT_LIMIT]
+        ],
+        "members": [
+            {"kind": "member", "id": m.pk, "name": m.name}
+            for m in members.order_by("lastname", "prename")[:SUBJECT_LIMIT]
+        ],
+        "groups": [
+            {"kind": "group", "id": g.pk, "name": g.name}
+            for g in groups.order_by("name")[:SUBJECT_LIMIT]
+        ],
+    }

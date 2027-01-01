@@ -211,3 +211,33 @@ def get(name):
 
 def choices():
     return [(capability.name, capability.label) for capability in CAPABILITIES]
+
+
+#: The sections the role editor shows the capabilities in, by area.
+SECTIONS = [
+    ("kompass", _("Kompass"), ("kompass",)),
+    ("members", _("Members"), ("members", "registrations", "waitinglist", "groups")),
+    (
+        "trainings",
+        _("Trainings and categories"),
+        ("trainings", "training_categories", "activity_categories"),
+    ),
+    ("activities", _("Activities"), ("excursions", "klettertreff", "notelists", "events")),
+    (
+        "finance",
+        _("Finance"),
+        ("statements", "transactions", "ledgers", "rulesets", "finance_roles"),
+    ),
+    (
+        "mail",
+        _("Mail"),
+        ("messages", "mail_templates", "mail.addresses", "mail.delivery", "notifications"),
+    ),
+    ("other", _("Equipment, website and feedback"), ("equipment", "website", "feedback")),
+    ("administration", _("Administration"), ("accounts", "roles", "audit")),
+]
+
+
+def section(capability):
+    """The key of the editor section ``capability`` is shown in."""
+    return next(key for key, _label, areas in SECTIONS if capability.area in areas)
