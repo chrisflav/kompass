@@ -132,6 +132,29 @@ class RoleAssignmentQuerySet(models.QuerySet):
         )
 
 
+def cascade_subject(collector, field, sub_objs, using):
+    """``CASCADE`` without setting the subject to NULL first.
+
+    On a backend that can't defer constraint checks (MySQL, MariaDB), Django's
+    ``CASCADE`` on a nullable foreign key first updates the column to NULL and
+    only then deletes the rows, to break reference cycles. The intermediate
+    row has no subject at all, which ``access_assignment_one_subject`` rejects,
+    so deleting an account, a member group or a member that holds an
+    assignment would fail. Collected as not nullable, the assignments are
+    deleted before their subject instead, and the constraint can keep saying
+    "exactly one subject" in the database rather than "at most one" with the
+    rest left to ``clean()`` and every writer. No cycle leads back to an
+    assignment, so there is nothing for the NULL to break.
+    """
+    collector.collect(
+        sub_objs,
+        source=field.remote_field.model,
+        source_attr=field.name,
+        nullable=False,
+        fail_on_restricted=False,
+    )
+
+
 class RoleAssignment(models.Model):
     """A role held by exactly one subject: an account, every member of a
     member group, or a member (through their account; past members may have
@@ -152,7 +175,7 @@ class RoleAssignment(models.Model):
         verbose_name=_("Account"),
         null=True,
         blank=True,
-        on_delete=models.CASCADE,
+        on_delete=cascade_subject,
         related_name="access_assignments",
     )
     group = models.ForeignKey(
@@ -160,7 +183,7 @@ class RoleAssignment(models.Model):
         verbose_name=_("Group"),
         null=True,
         blank=True,
-        on_delete=models.CASCADE,
+        on_delete=cascade_subject,
         related_name="access_assignments",
     )
     member = models.ForeignKey(
@@ -168,7 +191,7 @@ class RoleAssignment(models.Model):
         verbose_name=_("Member"),
         null=True,
         blank=True,
-        on_delete=models.CASCADE,
+        on_delete=cascade_subject,
         related_name="access_assignments",
     )
     valid_from = models.DateField(verbose_name=_("Valid from"), default=timezone.localdate)
