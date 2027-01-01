@@ -505,7 +505,7 @@ function ExcursionDetailBody({
 }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can, capable } = usePermissions();
+  const { has, capable } = usePermissions();
   const hidden = useHiddenFields();
   const [searchParams] = useSearchParams();
   const removeMutation = useApiMutation(
@@ -830,8 +830,8 @@ function ExcursionDetailBody({
   // manage_approval_excursion, which the API requires to change them. The extra
   // youth leader count shares the fieldset but, as in the admin, is editable by
   // anyone who may change the excursion.
-  const mayViewApproval = can("members.view_approval_excursion");
-  const mayManageApproval = can("members.manage_approval_excursion");
+  const mayViewApproval = has("excursions.view_approval");
+  const mayManageApproval = has("excursions.approve");
   const approvalStatusRows: DetailRow[] = [
     {
       label: "Genehmigt",

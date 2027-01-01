@@ -160,7 +160,7 @@ function FeedbackDetail({ feedback }: { feedback: FeedbackOut }) {
   const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const qc = useQueryClient();
   const resolved = Boolean(feedback.resolved_at);
   const [responding, setResponding] = useState(false);
@@ -217,7 +217,7 @@ function FeedbackDetail({ feedback }: { feedback: FeedbackOut }) {
             <Button variant="ghost" onClick={() => navigate(FEEDBACK)}>
               Zurück
             </Button>
-            {can("feedback.change_feedback") && (
+            {has("feedback.view") && has("feedback.manage") && (
               <Button
                 variant="ghost"
                 disabled={!feedback.can_respond}
@@ -227,7 +227,7 @@ function FeedbackDetail({ feedback }: { feedback: FeedbackOut }) {
                 Antworten
               </Button>
             )}
-            {can("feedback.change_feedback") && (
+            {has("feedback.view") && has("feedback.manage") && (
               <Button
                 variant={resolved ? "ghost" : "primary"}
                 busy={toggleResolved.isPending}
@@ -236,7 +236,7 @@ function FeedbackDetail({ feedback }: { feedback: FeedbackOut }) {
                 {resolved ? "Wieder öffnen" : "Als erledigt markieren"}
               </Button>
             )}
-            {can("feedback.delete_feedback") && (
+            {has("feedback.manage") && (
               <Button
                 variant="danger"
                 busy={remove.isPending}

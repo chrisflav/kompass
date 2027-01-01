@@ -12,6 +12,9 @@ from datetime import time
 from typing import Any
 from typing import Literal
 
+from access.api.schemas import GRANTS_DESCRIPTION
+from access.api.schemas import GrantsOut
+from access.api.schemas import LeadsOut
 from contrib.api.field_permissions import field_permission
 from contrib.api.resolvers import attr
 from contrib.api.resolvers import display
@@ -36,6 +39,7 @@ from members.models import MemberTraining
 from members.models import MemberWaitingList
 from members.models import NewMemberOnList
 from members.models import TrainingCategory
+from ninja import Field
 from ninja import ModelSchema
 from ninja import Schema
 from pydantic import StrictBool
@@ -85,6 +89,12 @@ class MeOut(Schema):
     # What the caller may do beyond single objects, each answered by the
     # endpoint's own guard (navigation entries and "new" buttons).
     capabilities: Capabilities
+    grants: GrantsOut = Field(default_factory=dict, description=GRANTS_DESCRIPTION)
+    leads: LeadsOut = Field(
+        default_factory=LeadsOut,
+        description="The groups and excursions the scopes `led_groups` and "
+        "`led_excursions` of `grants` reach: those the caller's member leads today.",
+    )
     hidden_fields: HiddenFields = HiddenFields()
 
 

@@ -31,7 +31,7 @@ type EmailAddressIn = components["schemas"]["EmailAddressIn"];
 /* --- list ---------------------------------------------------------------- */
 
 export function EmailAddressesList() {
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const query = useEmailAddresses();
@@ -57,7 +57,7 @@ export function EmailAddressesList() {
       <PageHeader
         breadcrumbs={[{ label: "E-Mail-Adressen" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
-        actions={can("mailer.add_emailaddress") && <Button onClick={() => setCreating(true)}>Neue Adresse</Button>}
+        actions={has("mail.addresses.manage") && <Button onClick={() => setCreating(true)}>Neue Adresse</Button>}
       />
       {creating && (
         <Modal title="Neue E-Mail-Adresse" onClose={() => setCreating(false)}>

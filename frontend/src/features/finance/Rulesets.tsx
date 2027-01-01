@@ -52,7 +52,7 @@ function StateBadge({ ruleset }: { ruleset: RuleSetListOut }) {
 /* --- list ---------------------------------------------------------------- */
 
 export function RulesetsList() {
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const navigate = useNavigate();
   const toast = useToast();
   const [imported, setImported] = useState<RuleSetImportOut | null>(null);
@@ -111,7 +111,7 @@ export function RulesetsList() {
         actions={
           // Importing stores and activates a version: `change_ruleset`, as the
           // API asks. Looking at the list is not enough.
-          can("finance.change_ruleset") ? (
+          has("rulesets.manage") ? (
             <Button busy={importing.isPending} onClick={() => importing.mutate(undefined)}>
               Aus der Konfiguration importieren
             </Button>
@@ -169,7 +169,7 @@ export function RulesetsList() {
 export function RulesetDetailPage() {
   const { id } = useParams();
   const rulesetId = Number(id);
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const query = useApiQuery(["finance", "rulesets", rulesetId], () =>
     unwrap(
       client.GET("/api/finance/rulesets/{ruleset_id}", {
@@ -197,7 +197,7 @@ export function RulesetDetailPage() {
         {(ruleset: RuleSetOut) => (
           <>
             <RulesetFields ruleset={ruleset} />
-            {can("finance.view_ruleset") && <DryRun ruleset={ruleset} />}
+            {has("rulesets.view") && <DryRun ruleset={ruleset} />}
           </>
         )}
       </QueryBoundary>

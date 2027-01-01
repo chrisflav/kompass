@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { useApiQuery } from "../api/hooks";
 import { client, unwrap } from "../api/http";
-import { type Capability, useMe, usePermissions } from "../api/me";
+import { type Capability, type CapabilityName, useMe, usePermissions } from "../api/me";
 import { useSite } from "../api/site";
 import { useAuth } from "../auth";
 import { useThemeChoice, type ThemeChoice } from "../theme";
@@ -16,8 +16,8 @@ import { hasUnsavedChanges } from "./unsavedChanges";
 interface NavLeaf {
   to: string;
   label: string;
-  /** Shown only to those holding one of these permissions ("app.codename"). */
-  perms?: string[];
+  /** Shown only to those holding one of these (`/me`'s grants, any scope). */
+  grants?: CapabilityName[];
   /** Shown only with one of these capabilities of `/me` (the list endpoint's own answer). */
   capabilities?: Capability[];
   /** Further path prefixes that belong to this entry, such as the tabs of a page. */
@@ -99,7 +99,7 @@ export const ADMIN_NAV: NavArea[] = [
     {
       to: "/kompass/youth-leader-search",
       label: "Jugendleiter*innen suchen",
-      perms: ["members.may_see_qualities"],
+      grants: ["members.view_qualifications"],
     },
   ] },
   { label: "Aktivitäten", items: [
@@ -118,50 +118,50 @@ export const ADMIN_NAV: NavArea[] = [
     { to: "/kompass/finance/statements", label: "Abrechnungen" },
     { to: "/kompass/finance/bills", label: "Belege" },
     { to: "/kompass/finance/transactions", label: "Buchungen", capabilities: ["view_transactions"] },
-    { to: "/kompass/finance/ledgers", label: "Konten", perms: ["finance.view_ledger"] },
+    { to: "/kompass/finance/ledgers", label: "Konten", grants: ["ledgers.manage"] },
     {
       to: "/kompass/finance/roles",
       label: "Rollen",
-      perms: ["finance.view_roleassignment", "finance.change_roleassignment"],
+      grants: ["finance_roles.manage"],
     },
     {
       to: "/kompass/finance/rulesets",
       label: "Regelwerke",
-      perms: ["finance.view_ruleset", "finance.change_ruleset"],
+      grants: ["rulesets.view", "rulesets.manage"],
     },
   ] },
   { label: "Kommunikation", items: [
     { to: "/kompass/mailer/messages", label: "Nachrichten" },
     { to: "/kompass/mailer/templates", label: "Vorlagen", capabilities: ["create_message"] },
-    { to: "/kompass/mailer/addresses", label: "E-Mail-Adressen", perms: ["mailer.view_emailaddress"] },
+    { to: "/kompass/mailer/addresses", label: "E-Mail-Adressen", grants: ["mail.addresses.manage"] },
     {
       to: "/kompass/mailer/delivery-states",
       label: "Zustellstatus",
-      perms: ["mailer.view_maildeliverystate", "mailer.change_maildeliverystate"],
+      grants: ["mail.delivery.manage"],
     },
     {
       to: "/kompass/mailer/delivery-attempts",
       label: "Zustellprotokoll",
-      perms: ["mailer.view_deliveryattempt", "mailer.change_deliveryattempt"],
+      grants: ["mail.delivery.manage"],
     },
   ] },
   // The startpage content has its own area again (FRONTEND_ISSUES asked for
   // this; the NAVIGATION.md rework had folded it into a catch-all "Mehr").
   { label: "Website", items: [
-    { to: "/kompass/cms/posts", label: "Beiträge", perms: ["startpage.view_post"] },
-    { to: "/kompass/cms/sections", label: "Bereiche", perms: ["startpage.view_section"] },
-    { to: "/kompass/cms/faqs", label: "FAQ", perms: ["startpage.view_faq"] },
-    { to: "/kompass/cms/links", label: "Links", perms: ["startpage.view_link"] },
+    { to: "/kompass/cms/posts", label: "Beiträge", grants: ["website.manage"] },
+    { to: "/kompass/cms/sections", label: "Bereiche", grants: ["website.manage"] },
+    { to: "/kompass/cms/faqs", label: "FAQ", grants: ["website.manage"] },
+    { to: "/kompass/cms/links", label: "Links", grants: ["website.manage"] },
   ] },
   { label: "Material", items: [
     { to: "/kompass/material", label: "Materialbrowser" },
     { to: "/kompass/material/mine", label: "Mein Material" },
-    { to: "/kompass/material/desk", label: "Ausgabe", perms: ["equipment.manage_lending"] },
+    { to: "/kompass/material/desk", label: "Ausgabe", grants: ["equipment.lending"] },
     // Sets, PSA, wishlist, locations and tags are tabs of the Materialverwaltung.
     {
       to: "/kompass/material/stock",
       label: "Materialverwaltung",
-      perms: ["equipment.manage_inventory", "equipment.manage_lending"],
+      grants: ["equipment.inventory", "equipment.lending"],
       match: [
         "/kompass/material/sets",
         "/kompass/material/psa",
@@ -172,24 +172,24 @@ export const ADMIN_NAV: NavArea[] = [
     },
   ] },
   { label: "Verwaltung", items: [
-    { to: "/kompass/events", label: "Termine", perms: ["ludwigsburgalpin.view_termin"] },
+    { to: "/kompass/events", label: "Termine", grants: ["events.manage"] },
     // The API admits view or change, as the admin did.
     {
       to: "/kompass/users",
       label: "Benutzer*innen",
-      perms: ["logindata.view_logindatum", "logindata.change_logindatum"],
+      grants: ["accounts.view", "accounts.manage"],
     },
     {
       to: "/kompass/permission-groups",
       label: "Rechtegruppen",
-      perms: ["logindata.view_authgroup", "logindata.change_authgroup"],
+      grants: ["roles.view", "roles.manage"],
     },
     {
       to: "/kompass/registration-passwords",
       label: "Registrierungspasswörter",
-      perms: ["logindata.view_registrationpassword", "logindata.change_registrationpassword"],
+      grants: ["accounts.registration_passwords"],
     },
-    { to: "/kompass/feedback", label: "Feedback", perms: ["feedback.view_feedback"] },
+    { to: "/kompass/feedback", label: "Feedback", grants: ["feedback.view"] },
     { to: "/kompass/protokoll", label: "Protokoll", capabilities: ["view_audit"] },
     {
       to: "/kompass/notifications/rules",
@@ -201,14 +201,14 @@ export const ADMIN_NAV: NavArea[] = [
 
 /** {@link ADMIN_NAV} without the entries the user lacks the permission for. */
 function useAdminNav(): NavArea[] {
-  const { canAny, capable, loaded } = usePermissions();
+  const { hasAny, capable, loaded } = usePermissions();
   // An area whose every entry needs a permission the user lacks is dropped,
   // once `/me` has answered (before that, the areas would flicker away).
   return ADMIN_NAV.map((area) => ({
     ...area,
     items: area.items.filter(
       (i) =>
-        (!i.perms || canAny(...i.perms)) &&
+        (!i.grants || hasAny(...i.grants)) &&
         (!i.capabilities || i.capabilities.some((c) => capable(c))),
     ),
   })).filter((area) => !loaded || area.items.length > 0);
@@ -280,13 +280,9 @@ function NavArea({ area, activePath }: { area: NavArea; activePath: string }) {
   );
 }
 
-/** Personal access tokens are offered to those who may create one. */
-const TOKENS_PERMISSION = "logindata.create_personalaccesstoken";
-
 /** The signed-in user's menu: name → profile, sign-in security, access tokens, plus logout. */
 function UserMenu({ memberId, name }: { memberId: number | null; name: string }) {
   const logout = useLogout();
-  const { can } = usePermissions();
   const [open, setOpen] = useState(false);
   const ref = useOutsideClose(() => setOpen(false));
   return (
@@ -320,11 +316,11 @@ function UserMenu({ memberId, name }: { memberId: number | null; name: string })
           <Link to="/kompass/security" className="nav-drop-item">
             Zwei-Faktor-Authentifizierung
           </Link>
-          {can(TOKENS_PERMISSION) && (
-            <Link to="/kompass/tokens" className="nav-drop-item">
-              Zugangstokens
-            </Link>
-          )}
+          {/* Everyone may list and revoke their own tokens; creating one takes
+              `accounts.tokens`, which the page asks for itself. */}
+          <Link to="/kompass/tokens" className="nav-drop-item">
+            Zugangstokens
+          </Link>
           <button type="button" className="nav-drop-item as-button" onClick={logout}>
             Abmelden
           </button>
@@ -459,7 +455,6 @@ export function SiteHeader({ variant }: { variant: "public" | "app" }) {
   const [drawer, setDrawer] = useState(false);
   const publicNav = usePublicNav(variant === "public");
   const adminNav = useAdminNav();
-  const { can } = usePermissions();
 
   // Close the mobile drawer whenever the route changes.
   useEffect(() => setDrawer(false), [pathname]);
@@ -605,11 +600,9 @@ export function SiteHeader({ variant }: { variant: "public" | "app" }) {
               <NavLink to="/kompass/security" className="drawer-item">
                 Zwei-Faktor-Authentifizierung
               </NavLink>
-              {can(TOKENS_PERMISSION) && (
-                <NavLink to="/kompass/tokens" className="drawer-item">
-                  Zugangstokens
-                </NavLink>
-              )}
+              <NavLink to="/kompass/tokens" className="drawer-item">
+                Zugangstokens
+              </NavLink>
               <LogoutDrawerItem />
             </div>
           ) : (

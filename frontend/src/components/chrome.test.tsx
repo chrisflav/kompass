@@ -11,6 +11,7 @@ import {
   server,
   useMe,
   useSite,
+  grant,
 } from "../test/server";
 import { cascadedValue } from "../test/css";
 import { captureNavigations, renderWithApp, restoreNavigations } from "../test/utils";
@@ -493,12 +494,7 @@ describe("SiteHeader — Verwaltung", () => {
 
   it("hides the account entries without view or change permission", async () => {
     useMe({
-      permissions: [
-        "equipment.manage_lending",
-        "feedback.view_feedback",
-        "logindata.add_logindatum",
-        "logindata.add_authgroup",
-      ],
+      grants: grant("equipment.lending", "feedback.view"),
     });
     const dropdown = await verwaltungLinks();
     expect(dropdown.getByRole("link", { name: "Feedback" })).toBeInTheDocument();
@@ -507,12 +503,14 @@ describe("SiteHeader — Verwaltung", () => {
     }
   });
 
-  it.each([["view"], ["change"]])("shows the account entries with the %s permission", async (action) => {
+  it.each([["view"], ["manage"]] as const)("shows the account entries with the %s capabilities", async (action) => {
     useMe({
-      permissions: [
-        "equipment.manage_lending",
-        ...["logindatum", "authgroup", "registrationpassword"].map((m) => `logindata.${action}_${m}`),
-      ],
+      grants: grant(
+        "equipment.lending",
+        `accounts.${action}`,
+        `roles.${action}`,
+        "accounts.registration_passwords",
+      ),
     });
     const dropdown = await verwaltungLinks();
     for (const label of ACCOUNT_ENTRIES) {
@@ -521,14 +519,14 @@ describe("SiteHeader — Verwaltung", () => {
   });
 
   it("hides Protokoll without the view_audit capability", async () => {
-    useMe({ permissions: ["equipment.manage_lending", "feedback.view_feedback"] });
+    useMe({ grants: grant("equipment.lending", "feedback.view") });
     const dropdown = await verwaltungLinks();
     expect(dropdown.queryByRole("link", { name: "Protokoll" })).not.toBeInTheDocument();
   });
 
   it("links Protokoll with the view_audit capability", async () => {
     useMe({
-      permissions: ["equipment.manage_lending"],
+      grants: grant("equipment.lending"),
       capabilities: { ...DEFAULT_ME.capabilities, view_audit: true },
     });
     const dropdown = await verwaltungLinks();
@@ -550,7 +548,7 @@ describe("SiteHeader — Teilnehmende", () => {
   }
 
   it("hides the youth leader search without may_see_qualities", async () => {
-    useMe({ permissions: ["equipment.manage_lending"] });
+    useMe({ grants: grant("equipment.lending") });
     const dropdown = await teilnehmendeLinks();
     expect(dropdown.getByRole("link", { name: "Warteliste" })).toBeInTheDocument();
     expect(
@@ -559,7 +557,7 @@ describe("SiteHeader — Teilnehmende", () => {
   });
 
   it("links the youth leader search with may_see_qualities", async () => {
-    useMe({ permissions: ["equipment.manage_lending", "members.may_see_qualities"] });
+    useMe({ grants: grant("equipment.lending", "members.view_qualifications") });
     const dropdown = await teilnehmendeLinks();
     expect(dropdown.getByRole("link", { name: "Jugendleiter*innen suchen" })).toHaveAttribute(
       "href",
@@ -579,7 +577,7 @@ describe("SiteHeader — Kommunikation", () => {
   }
 
   it("hides the delivery pages without their permissions", async () => {
-    useMe({ permissions: ["equipment.manage_lending"] });
+    useMe({ grants: grant("equipment.lending") });
     const dropdown = await kommunikationLinks();
     expect(dropdown.getByRole("link", { name: "Nachrichten" })).toBeInTheDocument();
     expect(dropdown.queryByRole("link", { name: "Zustellstatus" })).not.toBeInTheDocument();
@@ -588,11 +586,7 @@ describe("SiteHeader — Kommunikation", () => {
 
   it("links each delivery page with its view or change permission", async () => {
     useMe({
-      permissions: [
-        "equipment.manage_lending",
-        "mailer.change_maildeliverystate",
-        "mailer.view_deliveryattempt",
-      ],
+      grants: grant("equipment.lending", "mail.delivery.manage"),
     });
     const dropdown = await kommunikationLinks();
     expect(dropdown.getByRole("link", { name: "Zustellstatus" })).toHaveAttribute(
@@ -618,7 +612,7 @@ describe("SiteHeader — Aktivitäten", () => {
 
   it("hides Notizlisten without the capability to list them", async () => {
     useMe({
-      permissions: ["equipment.manage_lending", "members.change_membernotelist"],
+      grants: grant("equipment.lending", "notelists.manage"),
       capabilities: { ...DEFAULT_ME.capabilities, view_note_lists: false },
     });
     const dropdown = await aktivitaetenLinks();
@@ -627,7 +621,7 @@ describe("SiteHeader — Aktivitäten", () => {
   });
 
   it("links Notizlisten with the view permission", async () => {
-    useMe({ permissions: ["equipment.manage_lending", "members.view_membernotelist"] });
+    useMe({ grants: grant("equipment.lending", "notelists.view") });
     const dropdown = await aktivitaetenLinks();
     expect(dropdown.getByRole("link", { name: "Notizlisten" })).toHaveAttribute(
       "href",
@@ -716,7 +710,7 @@ describe("SiteHeader — mobile drawer", () => {
 
 describe("SiteHeader — entries the API would refuse", () => {
   it("hides the pages a youth leader without permissions cannot open", async () => {
-    useMe({ permissions: ["equipment.manage_lending"], capabilities: NO_CAPABILITIES });
+    useMe({ grants: grant("equipment.lending"), capabilities: NO_CAPABILITIES });
     const { user } = renderWithApp(<SiteHeader variant="app" />, { route: "/kompass" });
     await user.click(screen.getByRole("button", { name: /Material/ }));
     await screen.findByRole("link", { name: "Ausgabe" });

@@ -78,3 +78,12 @@ describe("user detail", () => {
     expect(screen.getByText("eingerichtet")).toBeInTheDocument();
   });
 });
+
+describe("user detail of a superuser", () => {
+  it("offers no two-factor reset to someone who isn't one, as the API refuses it", async () => {
+    detailReturns({ is_superuser: true });
+    renderRoute("/kompass/users/3");
+    expect(await screen.findByText("eingerichtet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Zurücksetzen" })).not.toBeInTheDocument();
+  });
+});

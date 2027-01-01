@@ -83,7 +83,7 @@ function Approval({
   approval: StatementApprovalOut;
 }) {
   const toast = useToast();
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const [overriding, setOverriding] = useState<ApprovalConstraintOut | null>(null);
   const [reason, setReason] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
@@ -135,7 +135,7 @@ function Approval({
     },
   );
 
-  const mayOverride = can("finance.process_statementsubmitted");
+  const mayOverride = has("statements.process");
 
   return (
     <>

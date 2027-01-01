@@ -11,6 +11,7 @@ import {
   NO_CAPABILITIES,
   server,
   useMe,
+  grant,
 } from "../../test/server";
 import {
   fillEveryField,
@@ -89,7 +90,7 @@ describe("mailer — E-Mail-Adressen", () => {
   });
 
   it("creates an external address without forwarding targets", async () => {
-    useMe({ permissions: ["mailer.add_emailaddress"] });
+    useMe({ grants: grant("mail.addresses.manage") });
     listReturns();
     let body: Record<string, unknown> | null = null;
     const created = {
@@ -127,7 +128,7 @@ describe("mailer — E-Mail-Adressen", () => {
   });
 
   it("shows the backend's rejection of an external address with forwarding targets", async () => {
-    useMe({ permissions: ["mailer.add_emailaddress"] });
+    useMe({ grants: grant("mail.addresses.manage") });
     listReturns();
     server.use(
       http.post(api("/api/mailer/email-addresses"), () =>
@@ -150,7 +151,7 @@ describe("mailer — E-Mail-Adressen", () => {
   });
 
   it("reports a creation that never reached the server, keeping the form filled in", async () => {
-    useMe({ permissions: ["mailer.add_emailaddress"] });
+    useMe({ grants: grant("mail.addresses.manage") });
     listReturns();
     server.use(http.post(api("/api/mailer/email-addresses"), () => HttpResponse.error()));
     const { user } = renderRoute("/kompass/mailer/addresses");
@@ -225,7 +226,7 @@ describe("mailer — E-Mail-Adressen", () => {
   });
 
   it("creates an alias forwarding to external addresses only", async () => {
-    useMe({ permissions: ["mailer.add_emailaddress"] });
+    useMe({ grants: grant("mail.addresses.manage") });
     listReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -267,7 +268,7 @@ describe("mailer — E-Mail-Adressen", () => {
   });
 
   it("hides the create button without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ grants: {} });
     listReturns();
     renderRoute("/kompass/mailer/addresses");
     await screen.findByText("jugend@example.org");
@@ -275,7 +276,7 @@ describe("mailer — E-Mail-Adressen", () => {
   });
 
   it("creates an address with its forwarding targets", async () => {
-    useMe({ permissions: ["mailer.add_emailaddress"] });
+    useMe({ grants: grant("mail.addresses.manage") });
     listReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -318,7 +319,7 @@ describe("mailer — E-Mail-Adressen", () => {
   });
 
   it("shows the backend's 'group or member required' rule on the form", async () => {
-    useMe({ permissions: ["mailer.add_emailaddress"] });
+    useMe({ grants: grant("mail.addresses.manage") });
     listReturns();
     server.use(
       http.post(api("/api/mailer/email-addresses"), () =>
@@ -345,7 +346,7 @@ describe("mailer — E-Mail-Adressen", () => {
   });
 
   it("closes the create modal on Abbrechen", async () => {
-    useMe({ permissions: ["mailer.add_emailaddress"] });
+    useMe({ grants: grant("mail.addresses.manage") });
     listReturns();
     const { user } = renderRoute("/kompass/mailer/addresses");
     await user.click(await screen.findByRole("button", { name: "Neue Adresse" }));
@@ -750,7 +751,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("composes a new message on a page of its own", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     const { user } = renderRoute("/kompass/mailer/messages");
     await user.click(await screen.findByRole("button", { name: "Neue Nachricht" }));
@@ -765,7 +766,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("starts with the member list's selection as recipients", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     messageBase();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -790,7 +791,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("starts with the start page's group as recipient", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     messageBase();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -813,7 +814,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("leaves the start page's preset group without asking, as nothing was entered", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     messageBase();
     listReturns();
     const { user } = renderRoute("/kompass/mailer/messages/new?group=5");
@@ -824,7 +825,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("asks before leaving once the start page's preset group is removed", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     const { user } = renderRoute("/kompass/mailer/messages/new?group=5");
     await user.click(await screen.findByRole("button", { name: "Klettergruppe entfernen" }));
@@ -835,7 +836,7 @@ describe("mailer — Nachrichten", () => {
   it("offers the groups one may address, not those one may open", async () => {
     // A leader with list rights on the youth leader group: not among the
     // groups of `GET /api/members/groups`, but a recipient the server accepts.
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     server.use(
       http.get(api("/api/members/groups"), () => HttpResponse.json([])),
@@ -851,7 +852,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("ignores a preset group the user may not address", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     const { user } = renderRoute("/kompass/mailer/messages/new?group=99");
     await screen.findByLabelText("Betreff");
@@ -864,7 +865,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("ignores the preset group when the groups cannot be loaded", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     server.use(
       http.get(api("/api/mailer/recipient-groups"), () =>
@@ -877,7 +878,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("shows a rejected content on the compose form", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     server.use(
       http.post(api("/api/mailer/messages"), () =>
@@ -951,7 +952,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("refuses to save a message without subject and content", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     let posted = false;
     server.use(
@@ -969,7 +970,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("saves a draft and opens it", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -1006,7 +1007,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("asks before sending, then creates and submits in one step", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     let submitted = false;
     server.use(
@@ -1046,7 +1047,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("reports a composed message that could not be sent, and opens the draft", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     server.use(
       http.post(api("/api/mailer/messages"), () => HttpResponse.json(MESSAGE)),
@@ -1075,7 +1076,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("does not send when the confirmation is declined", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     let posted = false;
     server.use(
@@ -1102,7 +1103,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("asks before discarding an edited draft, and keeps it when declined", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     const { user } = renderRoute("/kompass/mailer/messages");
     await user.click(await screen.findByRole("button", { name: "Neue Nachricht" }));
@@ -1121,7 +1122,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("leaves an untouched compose page without asking", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     const { user } = renderRoute("/kompass/mailer/messages");
     await user.click(await screen.findByRole("button", { name: "Neue Nachricht" }));
@@ -1132,7 +1133,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("reports a rejected create on the compose form", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     server.use(
       http.post(api("/api/mailer/messages"), () =>
@@ -1151,7 +1152,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("counts the subject and sends brackets, arrows and emoji as typed", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -1178,7 +1179,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("refuses a subject past the limit before saving, and says why", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     let posted = false;
     server.use(
@@ -1202,7 +1203,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("reports a rejected send without leaving the compose page", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     server.use(
       http.post(api("/api/mailer/messages"), () =>
@@ -1245,7 +1246,7 @@ describe("mailer — Nachrichten", () => {
   }
 
   it("uploads an attachment staged while composing to the new draft", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     const calls: string[] = [];
     server.use(
@@ -1274,7 +1275,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("sends only once the attachments are up", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     const calls: string[] = [];
     server.use(
@@ -1308,7 +1309,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("carries on from the created draft when an attachment fails to upload", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     let creates = 0;
     let submitted = false;
@@ -1347,7 +1348,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("carries on from the created draft when the send is refused", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     let creates = 0;
     server.use(
@@ -1378,7 +1379,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("asks before discarding a page whose only input is a staged attachment", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     const { user } = renderRoute("/kompass/mailer/messages");
     await user.click(await screen.findByRole("button", { name: "Neue Nachricht" }));
@@ -1396,7 +1397,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("warns before the tab is closed only while there is unsaved input", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     const { user } = renderRoute("/kompass/mailer/messages");
     await user.click(await screen.findByRole("button", { name: "Neue Nachricht" }));
@@ -1412,7 +1413,7 @@ describe("mailer — Nachrichten", () => {
   });
 
   it("refuses an attachment over the 10 MiB limit when it is picked", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     listReturns();
     const { user } = renderRoute("/kompass/mailer/messages");
     await user.click(await screen.findByRole("button", { name: "Neue Nachricht" }));
@@ -1918,7 +1919,7 @@ describe("mailer — remaining paths", () => {
   });
 
   it("opens an address from its row and closes the create modal with ×", async () => {
-    useMe({ permissions: ["mailer.add_emailaddress"] });
+    useMe({ grants: grant("mail.addresses.manage") });
     addressBase();
     server.use(
       http.get(api("/api/mailer/email-addresses"), () => HttpResponse.json([ADDRESS_BRIEF])),
@@ -1987,7 +1988,7 @@ describe("mailer — every field", () => {
   });
 
   it("Nachricht: fills every field of the compose form", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     messageBase();
     server.use(http.get(api("/api/mailer/messages"), () => HttpResponse.json([])));
     let body: Record<string, unknown> | null = null;
@@ -2056,7 +2057,7 @@ describe("mailer — every field", () => {
   });
 
   it("E-Mail-Adresse: fills every field of the create form", async () => {
-    useMe({ permissions: ["mailer.add_emailaddress"] });
+    useMe({ grants: grant("mail.addresses.manage") });
     addressBase();
     server.use(http.get(api("/api/mailer/email-addresses"), () => HttpResponse.json([])));
     let body: Record<string, unknown> | null = null;

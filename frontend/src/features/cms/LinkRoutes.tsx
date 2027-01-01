@@ -69,7 +69,7 @@ function LinkFormFields({
 }
 
 export function LinksList() {
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const navigate = useNavigate();
   const toast = useToast();
   const [creating, setCreating] = useState(false);
@@ -126,7 +126,7 @@ export function LinksList() {
       <PageHeader
         breadcrumbs={[{ label: "Links" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
-        actions={can("startpage.add_link") && <Button onClick={openCreate}>Neuer Link</Button>}
+        actions={has("website.manage") && <Button onClick={openCreate}>Neuer Link</Button>}
       />
       {creating && (
         <Modal title="Neuer Link" onClose={() => setCreating(false)}>

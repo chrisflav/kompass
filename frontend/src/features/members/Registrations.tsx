@@ -246,7 +246,7 @@ function fileRow(label: string, field: string, url: string | null | undefined): 
  * place (the admin's change form) plus the registration workflow actions. */
 function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb[] }) {
   const toast = useToast();
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const hidden = useHiddenFields();
   const [editing, setEditing] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
@@ -374,7 +374,7 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
     { label: "DAV-Ausweisnummer", field: "dav_badge_no", value: member.dav_badge_no || "—" },
     { label: "Echo erhalten", field: "echoed", value: boolBadge(member.echoed) },
     // Hidden without the field permission, as in the admin (the API sends null).
-    ...(can("members.may_set_auth_user")
+    ...(has("members.manage_logins", "all")
       ? [{ label: "Nutzer*in", field: "user", value: member.user_display || "—" }]
       : []),
     { label: "Bestätigt", field: "confirmed", value: boolBadge(member.confirmed) },
@@ -510,7 +510,7 @@ function RegistrationDetailBody({ member, crumbs }: { member: MemberOut; crumbs:
           ...tab("kontakt", "Kontaktdaten", contactRows),
           ...tab("skills", "Fähigkeiten", skillsRows),
           ...tab("sonstiges", "Sonstiges", othersRows),
-          ...(can("members.may_change_organizationals")
+          ...(has("members.edit_organizational")
             ? tab("org", "Organisatorisch", orgRows)
             : []),
           {

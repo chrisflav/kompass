@@ -12,6 +12,7 @@ import {
   NO_CAPABILITIES,
   server,
   useMe,
+  grant,
 } from "../../test/server";
 import {
   currentSearch,
@@ -557,15 +558,14 @@ describe("activities — Ausfahrten list", () => {
   });
 });
 
-const APPROVER = [
-  ...DEFAULT_ME.permissions,
-  "members.view_approval_excursion",
-  "members.manage_approval_excursion",
-];
+const APPROVER = {
+  ...DEFAULT_ME.grants,
+  ...grant("excursions.view_approval", "excursions.approve"),
+};
 
 describe("activities — Ausfahrt detail", () => {
   it("shows the excursion across its tabs", async () => {
-    useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
+    useMe({ grants: { ...DEFAULT_ME.grants, ...grant("excursions.view_approval") } });
     detailReturns();
     const { user } = renderRoute("/kompass/excursions/3");
 
@@ -618,7 +618,7 @@ describe("activities — Ausfahrt detail", () => {
   });
 
   it("shows the approval status and comments with view_approval_excursion", async () => {
-    useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
+    useMe({ grants: { ...DEFAULT_ME.grants, ...grant("excursions.view_approval") } });
     detailReturns({ approval_comments: "Passt so." });
     const { user } = renderRoute("/kompass/excursions/3");
     await user.click(await screen.findByRole("tab", { name: "Genehmigung" }));
@@ -631,7 +631,7 @@ describe("activities — Ausfahrt detail", () => {
   it("keeps the approval status and comments read-only without manage_approval_excursion", async () => {
     // The API refuses to change them without it; the extra youth leader count
     // only needs the change permission on the excursion, as in the admin.
-    useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
+    useMe({ grants: { ...DEFAULT_ME.grants, ...grant("excursions.view_approval") } });
     detailReturns({ approval_comments: "Passt so." });
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -667,7 +667,7 @@ describe("activities — Ausfahrt detail", () => {
   });
 
   it("sends the approval fields only when they actually changed", async () => {
-    useMe({ permissions: APPROVER });
+    useMe({ grants: APPROVER });
     detailReturns();
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -707,7 +707,7 @@ describe("activities — Ausfahrt detail", () => {
   });
 
   it("clears the approval back to unknown", async () => {
-    useMe({ permissions: APPROVER });
+    useMe({ grants: APPROVER });
     detailReturns();
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -730,7 +730,7 @@ describe("activities — Ausfahrt detail", () => {
   });
 
   it("edits a previously rejected excursion, clearing its comment to null", async () => {
-    useMe({ permissions: APPROVER });
+    useMe({ grants: APPROVER });
     detailReturns({ approved: false, approval_comments: "Zu riskant" });
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -1161,7 +1161,7 @@ describe("activities — Ausfahrt detail", () => {
   });
 
   it("deletes an excursion once confirmed", async () => {
-    useMe({ permissions: ["members.delete_global_freizeit"] });
+    useMe({ grants: grant("excursions.delete") });
     detailReturns();
     let deleted = false;
     server.use(
@@ -1181,7 +1181,7 @@ describe("activities — Ausfahrt detail", () => {
   });
 
   it("reports a failed delete instead of leaving the page", async () => {
-    useMe({ permissions: ["members.delete_global_freizeit"] });
+    useMe({ grants: grant("excursions.delete") });
     detailReturns();
     server.use(
       http.delete(api("/api/members/excursions/3"), () =>
@@ -2137,7 +2137,7 @@ describe("activities — Ausfahrt: remaining paths", () => {
   });
 
   it("sends null for the optional text fields cleared during an edit", async () => {
-    useMe({ permissions: APPROVER });
+    useMe({ grants: APPROVER });
     detailReturns({ postcode: "39030", description: "Drei Tage im Schnee." });
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -2164,7 +2164,7 @@ describe("activities — Ausfahrt: remaining paths", () => {
   });
 
   it("names a nameless excursion by its code when deleting", async () => {
-    useMe({ permissions: ["members.delete_global_freizeit"] });
+    useMe({ grants: grant("excursions.delete") });
     detailReturns({ name: "" });
     const { user } = renderRoute("/kompass/excursions/3");
     await user.click(await screen.findByRole("button", { name: "Löschen" }));
@@ -2282,7 +2282,7 @@ describe("activities — Ausfahrt: every field", () => {
   };
 
   it("carries every edited field into the PATCH", async () => {
-    useMe({ permissions: APPROVER });
+    useMe({ grants: APPROVER });
     detailReturns({}, LJP_FULL);
     let patched: Record<string, unknown> | null = null;
     let ljpPatched: Record<string, unknown> | null = null;
@@ -2329,7 +2329,7 @@ describe("activities — Ausfahrt: every field", () => {
   });
 
   it("shows an em dash for every optional field left empty", async () => {
-    useMe({ permissions: [...DEFAULT_ME.permissions, "members.view_approval_excursion"] });
+    useMe({ grants: { ...DEFAULT_ME.grants, ...grant("excursions.view_approval") } });
     detailReturns({
       name: "",
       place: "",
@@ -2359,7 +2359,7 @@ describe("activities — Ausfahrt: every field", () => {
 describe("excursions — hidden fields ([fields] excursion_exclude)", () => {
   const hiding = (...fields: string[]) =>
     useMe({
-      permissions: APPROVER,
+      grants: APPROVER,
       hidden_fields: { ...DEFAULT_ME.hidden_fields, excursion: fields },
     });
 

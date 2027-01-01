@@ -12,6 +12,7 @@ import {
   NO_CAPABILITIES,
   server,
   useMe,
+  grant,
 } from "../../test/server";
 import { renderRoute, sortByEveryColumn } from "../../test/utils";
 
@@ -1746,7 +1747,7 @@ describe("review pipeline", () => {
   });
 
   it("skips the optimistic cache write when the fetched statement's id doesn't match the route", async () => {
-    useMe({ permissions: ["finance.process_statementsubmitted"] });
+    useMe({ grants: grant("statements.process") });
     let patched: Record<string, unknown> | null = null;
     server.use(
       http.get(api("/api/finance/statements/2"), () =>
@@ -2494,7 +2495,7 @@ describe("review pipeline", () => {
 
 describe("statement detail — submitted and confirmed", () => {
   it("swaps editing for the review pipeline once submitted", async () => {
-    useMe({ permissions: ["finance.process_statementsubmitted"] });
+    useMe({ grants: grant("statements.process") });
     detailReturns({ submitted: true, status: 1, status_display: "Eingereicht" });
     const { user } = renderRoute("/kompass/finance/statements/1");
 

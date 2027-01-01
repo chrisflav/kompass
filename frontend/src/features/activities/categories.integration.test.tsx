@@ -12,6 +12,7 @@ import {
   NO_CAPABILITIES,
   server,
   useMe,
+  grant,
 } from "../../test/server";
 import {
   currentSearch,
@@ -88,7 +89,7 @@ describe("activities — Aktivitätskategorien", () => {
   });
 
   it("hides the create button without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ grants: {} });
     listReturns();
     renderRoute("/kompass/categories");
     await screen.findAllByText("Klettern");
@@ -107,7 +108,7 @@ describe("activities — Aktivitätskategorien", () => {
   });
 
   it("creates a category with its LJP mapping", async () => {
-    useMe({ permissions: ["members.add_activitycategory"] });
+    useMe({ grants: grant("activity_categories.manage") });
     listReturns();
     let body: unknown = null;
     server.use(
@@ -137,7 +138,7 @@ describe("activities — Aktivitätskategorien", () => {
   });
 
   it("shows a rejected create and closes on Abbrechen", async () => {
-    useMe({ permissions: ["members.add_activitycategory"] });
+    useMe({ grants: grant("activity_categories.manage") });
     listReturns();
     server.use(
       http.post(api("/api/members/activity-categories"), () =>
@@ -163,7 +164,7 @@ describe("activities — Aktivitätskategorien", () => {
   });
 
   it("fills every field of the create form", async () => {
-    useMe({ permissions: ["members.add_activitycategory"] });
+    useMe({ grants: grant("activity_categories.manage") });
     listReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -185,7 +186,7 @@ describe("activities — Aktivitätskategorien", () => {
   });
 
   it("reports a create that never reached the server", async () => {
-    useMe({ permissions: ["members.add_activitycategory"] });
+    useMe({ grants: grant("activity_categories.manage") });
     listReturns();
     server.use(http.post(api("/api/members/activity-categories"), () => HttpResponse.error()));
     const { user } = renderRoute("/kompass/categories");
@@ -315,7 +316,7 @@ describe("activities — Aktivitätskategorien", () => {
   });
 
   it("hides edit and delete without the permissions", async () => {
-    useMe({ permissions: ["members.view_activitycategory"] });
+    useMe({ grants: grant("activity_categories.view") });
     detailReturns();
     renderRoute("/kompass/categories/activity/1");
     await screen.findByRole("button", { name: "Zurück" });
@@ -361,7 +362,7 @@ describe("activities — Ausbildungskategorien", () => {
   });
 
   it("hides the create button without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ grants: {} });
     listReturns();
     renderRoute("/kompass/categories?type=training");
     await screen.findByText("Grundkurs");
@@ -380,7 +381,7 @@ describe("activities — Ausbildungskategorien", () => {
   });
 
   it("creates a category, carrying the permission flag", async () => {
-    useMe({ permissions: ["members.add_trainingcategory"] });
+    useMe({ grants: grant("training_categories.manage") });
     listReturns();
     let body: unknown = null;
     server.use(
@@ -405,7 +406,7 @@ describe("activities — Ausbildungskategorien", () => {
   });
 
   it("reports a create that never reached the server", async () => {
-    useMe({ permissions: ["members.add_trainingcategory"] });
+    useMe({ grants: grant("training_categories.manage") });
     listReturns();
     server.use(http.post(api("/api/members/training-categories"), () => HttpResponse.error()));
     const { user } = renderRoute("/kompass/categories?type=training");
@@ -418,7 +419,7 @@ describe("activities — Ausbildungskategorien", () => {
   });
 
   it("shows a rejected create and closes on Abbrechen", async () => {
-    useMe({ permissions: ["members.add_trainingcategory"] });
+    useMe({ grants: grant("training_categories.manage") });
     listReturns();
     server.use(
       http.post(api("/api/members/training-categories"), () =>
@@ -538,7 +539,7 @@ describe("activities — Ausbildungskategorien", () => {
   });
 
   it("hides edit and delete without the permissions", async () => {
-    useMe({ permissions: ["members.view_trainingcategory"] });
+    useMe({ grants: grant("training_categories.view") });
     detailReturns();
     renderRoute("/kompass/categories/training/2");
     await screen.findByRole("button", { name: "Zurück" });
@@ -610,7 +611,7 @@ describe("activities — Notizlisten: remaining paths", () => {
   });
 
   it("reports a refused delete", async () => {
-    useMe({ permissions: ["members.delete_membernotelist"] });
+    useMe({ grants: grant("notelists.manage") });
     server.use(
       http.get(api("/api/members/note-lists/8"), () => HttpResponse.json(NOTELIST)),
       http.get(api("/api/members/note-lists/8/participants"), () => HttpResponse.json([])),
@@ -716,7 +717,7 @@ describe("activities — Kategorien with one of the two view capabilities", () =
 
 describe("activities — Kategorien: remaining paths", () => {
   it("opens an activity category from its row and closes the create modal with ×", async () => {
-    useMe({ permissions: ["members.add_activitycategory", "members.change_activitycategory"] });
+    useMe({ grants: grant("activity_categories.manage") });
     server.use(
       http.get(api("/api/members/activity-categories"), () => HttpResponse.json([ACTIVITY])),
       http.get(api("/api/members/activity-categories/1"), () => HttpResponse.json(ACTIVITY)),
@@ -734,7 +735,7 @@ describe("activities — Kategorien: remaining paths", () => {
   });
 
   it("opens a training category from its row and closes the create modal with ×", async () => {
-    useMe({ permissions: ["members.add_trainingcategory", "members.change_trainingcategory"] });
+    useMe({ grants: grant("training_categories.manage") });
     server.use(
       http.get(api("/api/members/training-categories"), () => HttpResponse.json([TRAINING_CAT])),
       http.get(api("/api/members/training-categories/2"), () => HttpResponse.json(TRAINING_CAT)),
@@ -850,7 +851,7 @@ describe("activities — Notizlisten", () => {
   });
 
   it("names an untitled note list when deleting it", async () => {
-    useMe({ permissions: ["members.delete_membernotelist"] });
+    useMe({ grants: grant("notelists.manage") });
     server.use(
       http.get(api("/api/members/note-lists/8"), () =>
         HttpResponse.json({ ...NOTELIST, title: "" }),
@@ -1076,7 +1077,7 @@ describe("activities — Notizlisten", () => {
   });
 
   it("deletes a note list once confirmed", async () => {
-    useMe({ permissions: ["members.delete_membernotelist"] });
+    useMe({ grants: grant("notelists.manage") });
     detailReturns();
     let deleted = false;
     server.use(

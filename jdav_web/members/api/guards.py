@@ -112,9 +112,12 @@ class MemberPermissions(ObjectPermissions):
 
 
 class MemberRowPermissions(Schema):
-    """``view``: the member's detail opens; the list also names members one may only list."""
+    """``view``: the member's detail opens; the list also names members one may only list.
+    ``change``: the member may be changed, which the list's actions on a selection
+    (echo, taking back the confirmation) need for each member."""
 
     view: bool = False
+    change: bool = False
 
 
 def _refuse_login(request, member):
@@ -458,7 +461,11 @@ def member_row_permissions(request, member):
     one permission query per row, and the scope already answered it in the
     list's own query. ``test_member_rows`` holds it against ``GET /members/{id}``.
     """
-    return {"view": getattr(member, "_viewable", True) or can_all(request.user, "members.view")}
+    return {
+        "view": getattr(member, "_viewable", True) or can_all(request.user, "members.view"),
+        # In memory: the list prefetches the groups ``members.edit`` is scoped by.
+        "change": allowed(guard_change_member, request, member),
+    }
 
 
 # --- capabilities -----------------------------------------------------------

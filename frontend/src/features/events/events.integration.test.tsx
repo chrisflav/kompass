@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { api, djangoValidation, http, HttpResponse, server, useMe } from "../../test/server";
+import { api, djangoValidation, http, HttpResponse, server, useMe, grant } from "../../test/server";
 import {
   fillEveryField,
   pickEverySelect,
@@ -136,7 +136,7 @@ describe("events — Termine list", () => {
   });
 
   it("hides the export and create actions without the permissions", async () => {
-    useMe({ permissions: [] });
+    useMe({ grants: {} });
     listReturns();
     renderRoute("/kompass/events");
     await screen.findByText("Klettersteig Allgäu");
@@ -145,7 +145,7 @@ describe("events — Termine list", () => {
   });
 
   it("exports the overview as a spreadsheet", async () => {
-    useMe({ permissions: ["ludwigsburgalpin.view_termin"] });
+    useMe({ grants: grant("events.manage") });
     listReturns();
     Object.defineProperty(URL, "createObjectURL", {
       configurable: true,
@@ -173,7 +173,7 @@ describe("events — Termine list", () => {
   });
 
   it("exports the selected Termine, or else the filtered ones", async () => {
-    useMe({ permissions: ["ludwigsburgalpin.view_termin"] });
+    useMe({ grants: grant("events.manage") });
     listReturns([
       TERMIN_BRIEF,
       { ...TERMIN_BRIEF, id: 7, title: "Familienwanderung", group: "FAM", group_display: "Familie" },
@@ -214,7 +214,7 @@ describe("events — Termine list", () => {
   });
 
   it("creates a date with its text and numeric fields", async () => {
-    useMe({ permissions: ["ludwigsburgalpin.add_termin"] });
+    useMe({ grants: grant("events.manage") });
     listReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -268,7 +268,7 @@ describe("events — Termine list", () => {
   });
 
   it("sends the code, not the label, for every choice field", async () => {
-    useMe({ permissions: ["ludwigsburgalpin.add_termin"] });
+    useMe({ grants: grant("events.manage") });
     listReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -311,7 +311,7 @@ describe("events — Termine list", () => {
   });
 
   it("shows every server field error on the create form", async () => {
-    useMe({ permissions: ["ludwigsburgalpin.add_termin"] });
+    useMe({ grants: grant("events.manage") });
     listReturns();
     server.use(
       http.post(api("/api/ludwigsburgalpin/termine"), () =>
@@ -356,7 +356,7 @@ describe("events — Termine list", () => {
   });
 
   it("renders every select with no options when no choice lists are configured", async () => {
-    useMe({ permissions: ["ludwigsburgalpin.add_termin"] });
+    useMe({ grants: grant("events.manage") });
     listReturns();
     enumsReturnEmpty();
     const { user } = renderRoute("/kompass/events");
@@ -368,7 +368,7 @@ describe("events — Termine list", () => {
   });
 
   it("selects every row via the header checkbox and exports all of them", async () => {
-    useMe({ permissions: ["ludwigsburgalpin.view_termin"] });
+    useMe({ grants: grant("events.manage") });
     listReturns([
       TERMIN_BRIEF,
       { ...TERMIN_BRIEF, id: 7, title: "Familienwanderung", group: "FAM", group_display: "Familie" },
@@ -408,7 +408,7 @@ describe("events — Termine list", () => {
   });
 
   it("reports a create that never reached the server", async () => {
-    useMe({ permissions: ["ludwigsburgalpin.add_termin"] });
+    useMe({ grants: grant("events.manage") });
     listReturns();
     server.use(http.post(api("/api/ludwigsburgalpin/termine"), () => HttpResponse.error()));
     const { user } = renderRoute("/kompass/events");
@@ -427,7 +427,7 @@ describe("events — Termine list", () => {
   });
 
   it("closes the create modal on Abbrechen and on ×", async () => {
-    useMe({ permissions: ["ludwigsburgalpin.add_termin"] });
+    useMe({ grants: grant("events.manage") });
     listReturns();
     const { user } = renderRoute("/kompass/events");
 

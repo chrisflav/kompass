@@ -59,7 +59,7 @@ function FaqFormFields({
 }
 
 export function FaqList() {
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const navigate = useNavigate();
   const toast = useToast();
   const [creating, setCreating] = useState(false);
@@ -105,7 +105,7 @@ export function FaqList() {
       <PageHeader
         breadcrumbs={[{ label: "FAQ" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
-        actions={can("startpage.add_faq") && <Button onClick={openCreate}>Neue Frage</Button>}
+        actions={has("website.manage") && <Button onClick={openCreate}>Neue Frage</Button>}
       />
       {creating && (
         <Modal title="Neue Frage" onClose={() => setCreating(false)}>

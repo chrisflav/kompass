@@ -26,8 +26,8 @@ type TagOut = components["schemas"]["TagOut"];
  * of each tag's own (taxis #694).
  */
 export function CategoriesList() {
-  const { can } = usePermissions();
-  const inventory = can("equipment.manage_inventory");
+  const { has } = usePermissions();
+  const inventory = has("equipment.inventory");
   const toast = useToast();
   const confirm = useConfirmDialog();
   const [creating, setCreating] = useState(false);

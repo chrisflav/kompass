@@ -212,6 +212,36 @@ A run that writes locks the base role's row first and reads and writes in one
 transaction, so that two edits of the old tables at the same time are imported
 one after the other.
 
+What the SPA reads
+==================
+
+``GET /api/members/me`` says what the caller holds by its roles:
+
+* ``grants``: every capability held, with its scopes
+  (``Grants.held``; a capability without scopes is held at ``all``, a
+  ``list`` includes what ``view`` grants, a superuser holds everything but
+  ``kompass.use`` at ``all``)::
+
+     "grants": {"members.view": [{"scope": "led_groups", "groups": []},
+                                 {"scope": "groups", "groups": [17]}],
+                "ledgers.manage": [{"scope": "all", "groups": []}]}
+
+* ``leads``: the groups and excursions the member leads today, which
+  ``led_groups`` and ``led_excursions`` reach.
+
+The capability names are the enum ``CapabilityName`` of the OpenAPI schema, so
+the SPA's checks are typed by them. The SPA asks them through one helper,
+``frontend/src/api/me.ts``: ``usePermissions().has(capability, target?)``,
+``hasAny(...)`` and ``useGrant(capability, target?)``. Without ``target`` it is
+any scope; ``"all"`` is scope ``all``, which is what ``authorize`` without an
+object asks (``Grants.can_all``, for a capability that has ``all``); an object
+(``{groups, excursion, creator, member}``) is reached by the scopes as
+``Grants.can`` would. Each check names the capability the guard of the
+endpoint behind the button or entry asks for, at the scope it asks for it.
+Where the API sends per-object ``permissions`` flags, those still decide for
+the object. ``capabilities`` (the guards' own answers) and ``permissions`` (the
+old codenames) are still sent; phase 6 removes ``permissions``.
+
 Not yet switched
 ================
 
@@ -225,8 +255,8 @@ checks of the API, or they are the editing surface the import reads:
 * the escalation check of the account and permission-group editors
   (``logindata/rights.py``), which compares the codenames those editors
   hand out;
-* ``GET /api/members/me``'s ``permissions``, the raw codenames the SPA still
-  reads for its navigation;
+* ``GET /api/members/me``'s ``permissions``, the raw codenames of the old
+  tables, which the SPA no longer reads: it asks ``grants`` (below);
 * ``statements.view_drafts``, which the import grants with
   ``statements.view@all``; the statement list doesn't read it yet (PQ3);
 * the django-rules object rules and ``Member.may_*``/``member_acl_q``, which

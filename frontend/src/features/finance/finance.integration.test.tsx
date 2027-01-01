@@ -12,6 +12,7 @@ import {
   NO_CAPABILITIES,
   server,
   useMe,
+  grant,
 } from "../../test/server";
 import {
   fillEveryField,
@@ -196,7 +197,7 @@ describe("finance — Konten", () => {
   });
 
   it("hides the create button without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ grants: {} });
     listReturns();
     renderRoute("/kompass/finance/ledgers");
     await screen.findByText("Jugendetat");
@@ -204,7 +205,7 @@ describe("finance — Konten", () => {
   });
 
   it("creates a ledger and opens it", async () => {
-    useMe({ permissions: ["finance.add_ledger"] });
+    useMe({ grants: grant("ledgers.manage") });
     listReturns();
     let body: unknown = null;
     server.use(
@@ -228,7 +229,7 @@ describe("finance — Konten", () => {
   });
 
   it("fills the create form's only field", async () => {
-    useMe({ permissions: ["finance.add_ledger"] });
+    useMe({ grants: grant("ledgers.manage") });
     listReturns();
     let body: unknown = null;
     server.use(
@@ -246,7 +247,7 @@ describe("finance — Konten", () => {
   });
 
   it("shows a rejected create and closes on Abbrechen", async () => {
-    useMe({ permissions: ["finance.add_ledger"] });
+    useMe({ grants: grant("ledgers.manage") });
     listReturns();
     server.use(
       http.post(api("/api/finance/ledgers/"), () =>
@@ -293,7 +294,8 @@ describe("finance — Konten", () => {
   });
 
   it("hides edit and delete without the permissions", async () => {
-    useMe({ permissions: ["finance.view_ledger"] });
+    // A ledger opened by its URL without ledgers.manage, which the API asks for all of it.
+    useMe({ grants: {} });
     server.use(
       http.get(api("/api/finance/ledgers/1"), () =>
         HttpResponse.json({ id: 1, name: "Jugendetat" }),
@@ -348,7 +350,7 @@ describe("finance — Konten", () => {
   });
 
   it("closes the create modal with × and opens a ledger from its row", async () => {
-    useMe({ permissions: ["finance.add_ledger", "finance.change_ledger"] });
+    useMe({ grants: grant("ledgers.manage") });
     listReturns();
     server.use(
       http.get(api("/api/finance/ledgers/1"), () =>
@@ -379,7 +381,7 @@ describe("finance — Konten", () => {
   });
 
   it("reports a create that never reached the server", async () => {
-    useMe({ permissions: ["finance.add_ledger"] });
+    useMe({ grants: grant("ledgers.manage") });
     listReturns();
     server.use(http.post(api("/api/finance/ledgers/"), () => HttpResponse.error()));
     const { user } = renderRoute("/kompass/finance/ledgers");
@@ -801,7 +803,7 @@ describe("finance — Belege", () => {
   it("offers a new bill to an excursion leader by the statement's flag alone", async () => {
     // No finance codename at all: the leader may change their trip's draft,
     // and the statement's own `change` flag says so.
-    useMe({ permissions: [], capabilities: NO_CAPABILITIES });
+    useMe({ grants: {}, capabilities: NO_CAPABILITIES });
     listReturns();
     server.use(
       http.get(api("/api/finance/statements"), () =>
@@ -826,7 +828,7 @@ describe("finance — Belege", () => {
   });
 
   it("offers only draft statements for a new bill", async () => {
-    useMe({ permissions: ["finance.view_statement"] });
+    useMe({ grants: {} });
     listReturns();
     server.use(
       http.get(api("/api/finance/statements"), () =>
@@ -852,7 +854,7 @@ describe("finance — Belege", () => {
   });
 
   it("creates a bill as multipart, with its scan", async () => {
-    useMe({ permissions: ["finance.view_statement", "finance.process_statementsubmitted"] });
+    useMe({ grants: grant("statements.process") });
     listReturns();
     let fields: Record<string, string> = {};
     let files: string[] = [];
@@ -897,7 +899,7 @@ describe("finance — Belege", () => {
   });
 
   it("reports a rejected create, including a non-JSON failure", async () => {
-    useMe({ permissions: ["finance.view_statement"] });
+    useMe({ grants: {} });
     listReturns();
     let attempt = 0;
     server.use(
@@ -1040,7 +1042,7 @@ describe("finance — Belege", () => {
   });
 
   it("closes the create modal with ×, opens a bill from its row and clears the scan", async () => {
-    useMe({ permissions: ["finance.view_statement"] });
+    useMe({ grants: {} });
     listReturns();
     detailReturns();
     const { user } = renderRoute("/kompass/finance/bills");
@@ -1123,7 +1125,7 @@ describe("finance — Belege", () => {
   });
 
   it("shows a rejected payer on the create form", async () => {
-    useMe({ permissions: ["finance.view_statement"] });
+    useMe({ grants: {} });
     listReturns();
     server.use(
       http.post(api("/api/finance/bills"), () =>
@@ -1153,7 +1155,7 @@ describe("finance — Belege", () => {
   });
 
   it("does not offer costs_covered to whoever files the bill", async () => {
-    useMe({ permissions: ["finance.view_statement"] });
+    useMe({ grants: {} });
     listReturns();
     detailReturns();
     let patched: Record<string, unknown> | null = null;
@@ -1179,7 +1181,7 @@ describe("finance — Belege", () => {
   });
 
   it("offers nothing to change on a submitted statement's bill but to its reviewer", async () => {
-    useMe({ permissions: ["finance.view_statement"] });
+    useMe({ grants: {} });
     server.use(
       http.get(api("/api/finance/bills/12"), () =>
         HttpResponse.json({ ...BILL, permissions: denying("change", "delete", "upload_proof") }),
@@ -1213,7 +1215,7 @@ describe("finance — Belege", () => {
   });
 
   it("lets the reviewer of a submitted statement change only costs_covered and refunded", async () => {
-    useMe({ permissions: ["finance.view_statement", "finance.process_statementsubmitted"] });
+    useMe({ grants: grant("statements.process") });
     let patched: Record<string, unknown> | null = null;
     server.use(
       http.get(api("/api/finance/bills/12"), () => HttpResponse.json(BILL)),
@@ -1248,7 +1250,7 @@ describe("finance — Belege", () => {
   });
 
   it("offers nothing to change on a confirmed statement's bill", async () => {
-    useMe({ permissions: ["finance.view_statement", "finance.process_statementsubmitted"] });
+    useMe({ grants: grant("statements.process") });
     server.use(
       http.get(api("/api/finance/bills/12"), () => HttpResponse.json(BILL)),
       http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
@@ -1285,7 +1287,7 @@ describe("finance — Belege", () => {
   });
 
   it("reports a create that never reached the server", async () => {
-    useMe({ permissions: ["finance.view_statement"] });
+    useMe({ grants: {} });
     listReturns();
     server.use(http.post(api("/api/finance/bills"), () => HttpResponse.error()));
     const { user } = renderRoute("/kompass/finance/bills");
@@ -1348,7 +1350,7 @@ describe("finance — Belege", () => {
 
 describe("finance — every field", () => {
   it("Beleg: carries every edited field into the PATCH", async () => {
-    useMe({ permissions: ["finance.view_statement", "finance.process_statementsubmitted"] });
+    useMe({ grants: grant("statements.process") });
     server.use(
       http.get(api("/api/finance/bills/12"), () => HttpResponse.json(BILL)),
       http.get(api("/api/members/"), () => HttpResponse.json(MEMBERS)),
@@ -1380,7 +1382,7 @@ describe("finance — every field", () => {
   });
 
   it("Beleg: fills every field of the create form", async () => {
-    useMe({ permissions: ["finance.view_statement", "finance.process_statementsubmitted"] });
+    useMe({ grants: grant("statements.process") });
     server.use(
       http.get(api("/api/finance/bills"), () => HttpResponse.json([])),
       http.get(api("/api/finance/statements"), () => HttpResponse.json(STATEMENT_BRIEFS)),

@@ -186,16 +186,16 @@ export function BillsList() {
 }
 
 /** Who decides whether a bill's costs are covered: the finance department. */
-const COVER_PERMISSION = "finance.process_statementsubmitted";
+const COVER_CAPABILITY = "statements.process";
 
 /* --- create -------------------------------------------------------------- */
 
 function BillCreateForm({ onDone }: { onDone: () => void }) {
   const toast = useToast();
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   // Whoever files a statement does not decide which of its costs are covered;
   // the finance department does (the API refuses anybody else).
-  const mayCover = can(COVER_PERMISSION);
+  const mayCover = has(COVER_CAPABILITY);
   const navigate = useNavigate();
   const [form, setForm] = useState({
     statement_id: "",
@@ -359,8 +359,8 @@ export function BillDetailPage() {
 function BillDetailBody({ bill, crumbs }: { bill: BillOut; crumbs: Crumb[] }) {
   const toast = useToast();
   const members = useMembers();
-  const { can } = usePermissions();
-  const mayCover = can(COVER_PERMISSION);
+  const { has } = usePermissions();
+  const mayCover = has(COVER_CAPABILITY);
   const statements = useApiQuery(["finance", "statements"], () =>
     unwrap(client.GET("/api/finance/statements")),
   );

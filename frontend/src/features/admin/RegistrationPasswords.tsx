@@ -23,7 +23,7 @@ type RegistrationPasswordOut = components["schemas"]["RegistrationPasswordOut"];
  * plain `ModelAdmin`, and there is nothing to show on a detail page.
  */
 export function RegistrationPasswordsList() {
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const toast = useToast();
   const confirm = useConfirmDialog();
   const [creating, setCreating] = useState(false);
@@ -53,7 +53,7 @@ export function RegistrationPasswordsList() {
         breadcrumbs={[{ label: "Registrierungspasswörter" }]}
         subtitle="Gemeinsame Passwörter für die Einladung „Passwort setzen“."
         actions={
-          can("logindata.add_registrationpassword") && (
+          has("accounts.registration_passwords") && (
             <Button onClick={() => setCreating(true)}>Neues Passwort</Button>
           )
         }
@@ -83,12 +83,12 @@ export function RegistrationPasswordsList() {
                 header: "",
                 cell: (r) => (
                   <div className="row-actions inline-actions">
-                    {can("logindata.change_registrationpassword") && (
+                    {has("accounts.registration_passwords") && (
                       <Button type="button" variant="ghost" onClick={() => setEditing(r)}>
                         Ändern
                       </Button>
                     )}
-                    {can("logindata.delete_registrationpassword") && (
+                    {has("accounts.registration_passwords") && (
                       <Button
                         type="button"
                         variant="ghost"

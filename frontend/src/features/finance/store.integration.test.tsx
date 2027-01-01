@@ -1,18 +1,13 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { api, djangoValidation, http, HttpResponse, server, useMe } from "../../test/server";
+import { api, djangoValidation, http, HttpResponse, server, useMe, grant } from "../../test/server";
 import { renderRoute, sortByEveryColumn } from "../../test/utils";
 
 // The finance store: Rollen (RoleAssignment CRUD) and Regelwerke (the stored
 // ruleset versions, their import and the dry run).
 
-const ROLE_PERMS = [
-  "finance.view_roleassignment",
-  "finance.add_roleassignment",
-  "finance.change_roleassignment",
-  "finance.delete_roleassignment",
-];
+const ROLE_GRANTS = grant("finance_roles.manage");
 
 const ASSIGNMENTS = [
   {
@@ -60,13 +55,14 @@ async function pick(user: ReturnType<typeof renderRoute>["user"], trigger: HTMLE
 
 describe("finance — Rollen", () => {
   it("lists the assignments, searches, filters and sorts", async () => {
-    useMe({ permissions: ["finance.view_roleassignment"] });
+    // The API lists them to finance_roles.manage only; without it, a list
+    // opened by its URL offers nothing to change.
+    useMe({ grants: {} });
     rolesReturn();
     const { user } = renderRoute("/kompass/finance/roles");
     expect(await screen.findByText("kassenwart")).toBeInTheDocument();
     expect(screen.getByText("Mila Nowak")).toBeInTheDocument();
     expect(screen.getByText("2 / 2")).toBeInTheDocument();
-    // Without add_roleassignment there is nothing to create.
     expect(screen.queryByRole("button", { name: "Rolle vergeben" })).not.toBeInTheDocument();
 
     await sortByEveryColumn(user);
@@ -92,7 +88,7 @@ describe("finance — Rollen", () => {
   });
 
   it("assigns a role and opens it", async () => {
-    useMe({ permissions: ROLE_PERMS });
+    useMe({ grants: ROLE_GRANTS });
     rolesReturn();
     roleReturns({ ...ASSIGNMENTS[0], id: 1 });
     let body: unknown = null;
@@ -126,7 +122,7 @@ describe("finance — Rollen", () => {
   });
 
   it("shows a rejected assignment and closes on Abbrechen", async () => {
-    useMe({ permissions: ROLE_PERMS });
+    useMe({ grants: ROLE_GRANTS });
     rolesReturn();
     server.use(
       http.post(api("/api/finance/roles"), () =>
@@ -155,7 +151,7 @@ describe("finance — Rollen", () => {
   });
 
   it("shows an assignment read-only without the permissions to change it", async () => {
-    useMe({ permissions: ["finance.view_roleassignment"] });
+    useMe({ grants: {} });
     server.use(http.get(api("/api/finance/roles/1"), () => HttpResponse.json(ASSIGNMENTS[0])));
     renderRoute("/kompass/finance/roles/1");
     expect(await screen.findByText("kassenwart: Hannah Beckers")).toBeInTheDocument();
@@ -165,7 +161,7 @@ describe("finance — Rollen", () => {
   });
 
   it("changes an assignment and reports a rejected change", async () => {
-    useMe({ permissions: ROLE_PERMS });
+    useMe({ grants: ROLE_GRANTS });
     roleReturns({ ...ASSIGNMENTS[1], id: 1 });
     let attempt = 0;
     let patched: unknown = null;
@@ -202,7 +198,7 @@ describe("finance — Rollen", () => {
   });
 
   it("keeps an unconfirmed holder pickable and leaves edit mode on Abbrechen", async () => {
-    useMe({ permissions: ROLE_PERMS });
+    useMe({ grants: ROLE_GRANTS });
     roleReturns({ ...ASSIGNMENTS[0], member: { id: 3, name: "Ehemals Bestätigt" } });
     const { user } = renderRoute("/kompass/finance/roles/1");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
@@ -214,7 +210,7 @@ describe("finance — Rollen", () => {
   });
 
   it("removes an assignment once confirmed, and reports a refusal", async () => {
-    useMe({ permissions: ROLE_PERMS });
+    useMe({ grants: ROLE_GRANTS });
     roleReturns();
     let attempt = 0;
     server.use(
@@ -249,7 +245,7 @@ describe("finance — Rollen", () => {
   });
 
   it("closes the create modal with ×", async () => {
-    useMe({ permissions: ROLE_PERMS });
+    useMe({ grants: ROLE_GRANTS });
     rolesReturn();
     const { user } = renderRoute("/kompass/finance/roles");
     await user.click(await screen.findByRole("button", { name: "Rolle vergeben" }));
@@ -260,7 +256,7 @@ describe("finance — Rollen", () => {
   });
 
   it("reports an assignment that never reached the server", async () => {
-    useMe({ permissions: ROLE_PERMS });
+    useMe({ grants: ROLE_GRANTS });
     rolesReturn();
     server.use(http.post(api("/api/finance/roles"), () => HttpResponse.error()));
     const { user } = renderRoute("/kompass/finance/roles");
@@ -274,7 +270,7 @@ describe("finance — Rollen", () => {
   });
 
   it("copes with no comment, and edits the start date", async () => {
-    useMe({ permissions: ROLE_PERMS });
+    useMe({ grants: ROLE_GRANTS });
     roleReturns({ ...ASSIGNMENTS[0], comment: "" });
     const { user } = renderRoute("/kompass/finance/roles/1");
     await screen.findByText("kassenwart: Hannah Beckers");
@@ -298,7 +294,7 @@ describe("finance — Rollen", () => {
   });
 
   it("reports a change that never reached the server", async () => {
-    useMe({ permissions: ROLE_PERMS });
+    useMe({ grants: ROLE_GRANTS });
     roleReturns();
     server.use(http.patch(api("/api/finance/roles/1"), () => HttpResponse.error()));
     const { user } = renderRoute("/kompass/finance/roles/1");
@@ -309,7 +305,7 @@ describe("finance — Rollen", () => {
   });
 
   it("does nothing when the removal is cancelled", async () => {
-    useMe({ permissions: ROLE_PERMS });
+    useMe({ grants: ROLE_GRANTS });
     roleReturns();
     let deleted = false;
     server.use(
@@ -410,7 +406,7 @@ function rulesetsReturn(rows = [VERSION, DRAFT], exists = true) {
 
 describe("finance — Regelwerke", () => {
   it("lists the versions, filters and sorts", async () => {
-    useMe({ permissions: ["finance.view_ruleset"] });
+    useMe({ grants: grant("rulesets.view") });
     rulesetsReturn();
     const { user } = renderRoute("/kompass/finance/rulesets");
     expect(await screen.findByText("heidelberg")).toBeInTheDocument();
@@ -436,7 +432,7 @@ describe("finance — Regelwerke", () => {
   });
 
   it("offers no import with only the view permission", async () => {
-    useMe({ permissions: ["finance.view_ruleset"] });
+    useMe({ grants: grant("rulesets.view") });
     rulesetsReturn();
     renderRoute("/kompass/finance/rulesets");
     expect(await screen.findByText("heidelberg")).toBeInTheDocument();
@@ -446,7 +442,7 @@ describe("finance — Regelwerke", () => {
   });
 
   it("imports from the configuration", async () => {
-    useMe({ permissions: ["finance.change_ruleset"] });
+    useMe({ grants: grant("rulesets.manage") });
     rulesetsReturn();
     server.use(
       http.post(api("/api/finance/rulesets/import"), () =>
@@ -467,7 +463,7 @@ describe("finance — Regelwerke", () => {
   });
 
   it("shows why an import was stored as a draft, and a refused import", async () => {
-    useMe({ permissions: ["finance.change_ruleset"] });
+    useMe({ grants: grant("rulesets.manage") });
     rulesetsReturn();
     let attempt = 0;
     server.use(
@@ -494,7 +490,7 @@ describe("finance — Regelwerke", () => {
   });
 
   it("opens a version from its row, read-only", async () => {
-    useMe({ permissions: ["finance.change_ruleset"] });
+    useMe({ grants: grant("rulesets.manage") });
     rulesetsReturn();
     server.use(
       http.get(api("/api/finance/rulesets/1"), () =>
@@ -522,7 +518,7 @@ describe("finance — Regelwerke", () => {
   });
 
   it("runs a version against a statement", async () => {
-    useMe({ permissions: ["finance.view_ruleset"] });
+    useMe({ grants: grant("rulesets.view") });
     let asked: string | null = null;
     server.use(
       http.get(api("/api/finance/rulesets/1"), () => HttpResponse.json(DETAIL)),
@@ -559,7 +555,7 @@ describe("finance — Regelwerke", () => {
   });
 
   it("says when a dry run has nothing to show, and shows a refusal", async () => {
-    useMe({ permissions: ["finance.view_ruleset"] });
+    useMe({ grants: grant("rulesets.view") });
     let attempt = 0;
     server.use(
       http.get(api("/api/finance/rulesets/1"), () => HttpResponse.json(DETAIL)),

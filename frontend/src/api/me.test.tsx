@@ -1,56 +1,112 @@
 import { act, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { useHiddenFields, usePermissions, useMe } from "./me";
+import { holds, useGrant, useHiddenFields, usePermissions, useMe } from "./me";
+import type { HeldGrants, HeldScope } from "./me";
 import { renderHookWithApp } from "../test/utils";
 import { api, DEFAULT_ME, http, HttpResponse, server, useMe as mockMe } from "../test/server";
 
+const AT = (scope: HeldScope["scope"], groups: number[] = []): HeldScope => ({ scope, groups });
+
+describe("holds", () => {
+  const me = {
+    member_id: 7,
+    leads: { groups: [3], excursions: [11] },
+    grants: {
+      "ledgers.manage": [AT("all")],
+      "members.view": [AT("led_groups"), AT("groups", [5])],
+      "members.edit": [AT("self")],
+      "statements.edit": [AT("own"), AT("led_excursions")],
+    },
+  };
+
+  it("asks for any scope without a target", () => {
+    expect(holds(me, "members.view")).toBe(true);
+    expect(holds(me, "members.delete")).toBe(false);
+  });
+
+  it("asks for scope `all` with \"all\", as a global codename did", () => {
+    expect(holds(me, "ledgers.manage", "all")).toBe(true);
+    expect(holds(me, "members.view", "all")).toBe(false);
+  });
+
+  it("reaches an object's groups through `groups` and `led_groups`", () => {
+    expect(holds(me, "members.view", { groups: [5] })).toBe(true);
+    expect(holds(me, "members.view", { groups: [3, 9] })).toBe(true);
+    expect(holds(me, "members.view", { groups: [9] })).toBe(false);
+    expect(holds(me, "members.view", {})).toBe(false);
+  });
+
+  it("reaches the member itself, what it created and the excursions it leads", () => {
+    expect(holds(me, "members.edit", { member: 7 })).toBe(true);
+    expect(holds(me, "members.edit", { member: 8 })).toBe(false);
+    expect(holds(me, "statements.edit", { creator: 7 })).toBe(true);
+    expect(holds(me, "statements.edit", { creator: 8, excursion: 11 })).toBe(true);
+    expect(holds(me, "statements.edit", { creator: 8, excursion: 12 })).toBe(false);
+    expect(holds(me, "statements.edit", { excursion: null })).toBe(false);
+  });
+
+  it("reaches every object with `all`", () => {
+    expect(holds(me, "ledgers.manage", { groups: [] })).toBe(true);
+  });
+
+  it("reaches nothing of one's own without a member", () => {
+    const admin = { ...me, member_id: null };
+    expect(holds(admin, "members.edit", { member: null })).toBe(false);
+    expect(holds(admin, "statements.edit", { creator: null })).toBe(false);
+  });
+
+  it("holds nothing before /me has answered", () => {
+    expect(holds(undefined, "members.view")).toBe(false);
+  });
+});
+
 describe("usePermissions", () => {
-  it("reports the caller's granted permissions", async () => {
+  it("reads the grants of /me", async () => {
+    mockMe({ grants: { "ledgers.manage": [AT("all")], "members.view": [AT("led_groups")] } });
     const { captured } = renderHookWithApp(() => usePermissions());
     await waitFor(() => expect(captured.current?.loaded).toBe(true));
-    expect(captured.current?.can("members.add_group")).toBe(true);
-    expect(captured.current?.can("finance.add_ledger")).toBe(false);
+    expect(captured.current?.has("ledgers.manage")).toBe(true);
+    expect(captured.current?.has("members.view", "all")).toBe(false);
+    expect(captured.current?.has("website.manage")).toBe(false);
+    expect(captured.current?.hasAny("website.manage", "members.view")).toBe(true);
+    expect(captured.current?.hasAny("website.manage", "events.manage")).toBe(false);
   });
 
-  it("requires every codename passed to `can`", async () => {
+  it("reads no codenames: permissions alone grant nothing", async () => {
+    mockMe({ grants: {}, permissions: ["finance.add_ledger"] });
     const { captured } = renderHookWithApp(() => usePermissions());
     await waitFor(() => expect(captured.current?.loaded).toBe(true));
-    expect(captured.current?.can("members.add_group", "members.add_global_member")).toBe(true);
-    expect(captured.current?.can("members.add_group", "finance.add_ledger")).toBe(false);
-  });
-
-  it("requires only one codename for `canAny`", async () => {
-    const { captured } = renderHookWithApp(() => usePermissions());
-    await waitFor(() => expect(captured.current?.loaded).toBe(true));
-    expect(captured.current?.canAny("finance.add_ledger", "members.add_group")).toBe(true);
-    expect(captured.current?.canAny("finance.add_ledger", "startpage.add_post")).toBe(false);
-  });
-
-  it("grants everything to a superuser without listing permissions", async () => {
-    // The backend sends an empty list for superusers precisely because the flag
-    // already answers every question.
-    mockMe({ is_superuser: true, permissions: [] });
-    const { captured } = renderHookWithApp(() => usePermissions());
-    await waitFor(() => expect(captured.current?.loaded).toBe(true));
-    expect(captured.current?.isSuperuser).toBe(true);
-    expect(captured.current?.can("anything.at_all")).toBe(true);
+    expect(captured.current?.has("ledgers.manage")).toBe(false);
   });
 
   it("denies everything until /me has answered, so nothing flashes", () => {
     const { captured } = renderHookWithApp(() => usePermissions());
     expect(captured.current?.loaded).toBe(false);
-    expect(captured.current?.can("members.add_group")).toBe(false);
-    expect(captured.current?.canAny("members.add_group", "logindata.view_logindatum")).toBe(false);
+    expect(captured.current?.has("members.view")).toBe(false);
+    expect(captured.current?.hasAny("members.view", "accounts.view")).toBe(false);
   });
 
-  it("treats a backend without the permissions field as holding none", async () => {
-    // Guards the rollout window where an older API answers `/me`.
-    mockMe({ permissions: undefined as unknown as string[] });
+  it("treats a backend without grants as holding none", async () => {
+    mockMe({ grants: undefined as unknown as HeldGrants });
     const { captured } = renderHookWithApp(() => usePermissions());
     await waitFor(() => expect(captured.current?.loaded).toBe(true));
-    expect(captured.current?.can("members.add_group")).toBe(false);
+    expect(captured.current?.has("members.view")).toBe(false);
     expect(captured.current?.isSuperuser).toBe(false);
+  });
+});
+
+describe("useGrant", () => {
+  it("answers one capability, with a target", async () => {
+    mockMe({ member_id: 7, grants: { "members.edit": [AT("self")] } });
+    const { captured } = renderHookWithApp(() => ({
+      any: useGrant("members.edit"),
+      own: useGrant("members.edit", { member: 7 }),
+      other: useGrant("members.edit", { member: 8 }),
+    }));
+    await waitFor(() => expect(captured.current?.any).toBe(true));
+    expect(captured.current?.own).toBe(true);
+    expect(captured.current?.other).toBe(false);
   });
 });
 
@@ -73,6 +129,8 @@ describe("useMe fallbacks", () => {
     expect(captured.current?.data).toMatchObject({
       is_superuser: false,
       permissions: [],
+      grants: {},
+      leads: { groups: [], excursions: [] },
       hidden_fields: {},
     });
   });

@@ -287,6 +287,12 @@ export interface paths {
          *     involved. Declared before the greedy single-segment ``/{member_id}`` route so
          *     it is matched first. ``member_id`` is null when the account has no linked
          *     ``Member`` (e.g. a pure administrator login).
+         *
+         *     ``grants`` is what the caller holds by its roles, capability by capability
+         *     with the scopes (``access.policy.Grants.held``), and ``leads`` the groups
+         *     and excursions the ``led_*`` scopes reach, so the client can tell what it
+         *     may do without a codename. ``permissions`` (the codenames of the old
+         *     tables) is kept until the client no longer reads it.
          */
         get: operations["members_api_router_retrieve_me"];
         put?: never;
@@ -6903,6 +6909,8 @@ export interface components {
         /**
          * MemberRowPermissions
          * @description ``view``: the member's detail opens; the list also names members one may only list.
+         *     ``change``: the member may be changed, which the list's actions on a selection
+         *     (echo, taking back the confirmation) need for each member.
          */
         MemberRowPermissions: {
             /**
@@ -6910,6 +6918,11 @@ export interface components {
              * @default false
              */
             view: boolean;
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
         };
         /** MemberOut */
         MemberOut: {
@@ -7449,6 +7462,11 @@ export interface components {
             confirm_dav_membership: boolean;
         };
         /**
+         * CapabilityName
+         * @enum {string}
+         */
+        CapabilityName: "kompass.use" | "members.list" | "members.view" | "members.edit" | "members.delete" | "members.create" | "members.edit_groups" | "members.edit_organizational" | "members.view_qualifications" | "members.confirm_dav" | "members.manage_logins" | "registrations.list" | "registrations.view" | "registrations.manage" | "registrations.delete" | "waitinglist.list" | "waitinglist.view" | "waitinglist.manage" | "groups.list" | "groups.view" | "groups.manage" | "trainings.list" | "trainings.view" | "trainings.edit" | "trainings.delete" | "trainings.record_success" | "training_categories.view" | "training_categories.manage" | "activity_categories.view" | "activity_categories.manage" | "klettertreff.view" | "klettertreff.manage" | "notelists.view" | "notelists.manage" | "excursions.list" | "excursions.view" | "excursions.edit" | "excursions.delete" | "excursions.create" | "excursions.view_approval" | "excursions.approve" | "statements.list" | "statements.view" | "statements.view_drafts" | "statements.edit" | "statements.edit_submitted" | "statements.move_excursion" | "statements.delete" | "statements.create" | "statements.process" | "statements.manage_paid" | "transactions.view" | "transactions.edit" | "ledgers.manage" | "rulesets.view" | "rulesets.manage" | "finance_roles.manage" | "messages.create" | "messages.list" | "messages.view" | "messages.edit" | "messages.delete" | "mail_templates.manage" | "mail.addresses.manage" | "mail.delivery.manage" | "notifications.manage" | "equipment.inventory" | "equipment.lending" | "website.manage" | "feedback.view" | "feedback.manage" | "events.manage" | "accounts.view" | "accounts.manage" | "accounts.registration_passwords" | "accounts.tokens" | "roles.view" | "roles.manage" | "audit.view";
+        /**
          * HiddenFields
          * @description The fields this deployment hides, per model (``[fields] <model>_exclude``).
          *
@@ -7471,6 +7489,23 @@ export interface components {
              * @default []
              */
             group: string[];
+        };
+        /**
+         * LeadsOut
+         * @description The groups and excursions the caller's member leads today: what the
+         *     scopes ``led_groups`` and ``led_excursions`` reach. Empty without a member.
+         */
+        LeadsOut: {
+            /**
+             * Groups
+             * @default []
+             */
+            groups: number[];
+            /**
+             * Excursions
+             * @default []
+             */
+            excursions: number[];
         };
         /**
          * MeOut
@@ -7507,6 +7542,15 @@ export interface components {
             permissions: string[];
             capabilities: components["schemas"]["Capabilities"];
             /**
+             * Grants
+             * @description Every capability the caller holds (``access/capabilities.py``), with the scopes it holds it at, e.g. ``{"members.view": [{"scope": "led_groups", "groups": []}, {"scope": "groups", "groups": [17]}]}``. A capability without scopes is held at ``all``; ``list`` includes what ``view`` grants. A superuser holds every capability at ``all`` except ``kompass.use``.
+             */
+            grants?: {
+                [key: string]: components["schemas"]["ScopeOut"][];
+            };
+            /** @description The groups and excursions the scopes `led_groups` and `led_excursions` of `grants` reach: those the caller's member leads today. */
+            leads?: components["schemas"]["LeadsOut"];
+            /**
              * @default {
              *       "member": [],
              *       "excursion": [],
@@ -7514,6 +7558,24 @@ export interface components {
              *     }
              */
             hidden_fields: components["schemas"]["HiddenFields"];
+        };
+        /**
+         * Scope
+         * @enum {string}
+         */
+        Scope: "all" | "led_groups" | "led_excursions" | "own" | "self" | "groups";
+        /**
+         * ScopeOut
+         * @description One scope a capability is held at. ``groups`` lists the member groups
+         *     a ``groups`` scope names, and is empty for every other scope.
+         */
+        ScopeOut: {
+            scope: components["schemas"]["Scope"];
+            /**
+             * Groups
+             * @default []
+             */
+            groups: number[];
         };
         /** TrainingBrief */
         TrainingBrief: {

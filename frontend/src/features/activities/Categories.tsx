@@ -63,7 +63,7 @@ function categoriesPath(kind: CategoryKind): string {
 /* ====================================================================== */
 
 export function CategoriesPage() {
-  const { can, capable, loaded } = usePermissions();
+  const { has, capable, loaded } = usePermissions();
   const [params, setParams] = useSearchParams();
   // Each tab's list asks for its own view capability. With only one of the
   // two, the other tab is left out rather than shown as a refusal; with
@@ -92,8 +92,8 @@ export function CategoriesPage() {
   const [creating, setCreating] = useState(false);
 
   const count = kind === "activity" ? activityQuery.data?.length : trainingQuery.data?.length;
-  const mayAdd = can(
-    kind === "activity" ? "members.add_activitycategory" : "members.add_trainingcategory",
+  const mayAdd = has(
+    kind === "activity" ? "activity_categories.manage" : "training_categories.manage",
   );
   // Name the kind: a bare "3 Kategorien" above two tabs reads as a total.
   const noun = kind === "activity" ? "Aktivitätskategorien" : "Ausbildungskategorien";
@@ -292,7 +292,7 @@ function ActivityCategoryDetailBody({
   // Attach recovered model help_text to each row by its backend field name.
   const withHints = useRowHints();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(() => ({
     name: cat.name,
@@ -407,7 +407,7 @@ function ActivityCategoryDetailBody({
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              {can("members.delete_activitycategory") && (
+              {has("activity_categories.manage") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -426,7 +426,7 @@ function ActivityCategoryDetailBody({
                   Löschen
                 </Button>
               )}
-              {can("members.change_activitycategory") && (
+              {has("activity_categories.manage") && (
                 <Button type="button" onClick={startEditing}>
                   Bearbeiten
                 </Button>
@@ -562,7 +562,7 @@ function TrainingCategoryDetailBody({ cat }: { cat: TrainingCategoryOut }) {
   const toast = useToast();
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(() => ({
     name: cat.name,
@@ -665,7 +665,7 @@ function TrainingCategoryDetailBody({ cat }: { cat: TrainingCategoryOut }) {
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              {can("members.delete_trainingcategory") && (
+              {has("training_categories.manage") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -684,7 +684,7 @@ function TrainingCategoryDetailBody({ cat }: { cat: TrainingCategoryOut }) {
                   Löschen
                 </Button>
               )}
-              {can("members.change_trainingcategory") && (
+              {has("training_categories.manage") && (
                 <Button type="button" onClick={startEditing}>
                   Bearbeiten
                 </Button>

@@ -11,6 +11,7 @@ import {
   NO_CAPABILITIES,
   server,
   useMe,
+  grant,
 } from "../../test/server";
 import {
   currentUrl,
@@ -294,7 +295,7 @@ describe("Registrierungen", () => {
         return HttpResponse.json(REGISTRATION);
       }),
     );
-    useMe({ permissions: ["members.change_memberunconfirmedproxy"] });
+    useMe({ grants: {} });
     const { user } = renderRoute("/kompass/registrations/50");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
 
@@ -318,7 +319,7 @@ describe("Registrierungen", () => {
       }),
     );
     useMe({
-      permissions: ["members.change_memberunconfirmedproxy", "members.may_change_organizationals"],
+      grants: grant("members.edit_organizational"),
       hidden_fields: {
         ...DEFAULT_ME.hidden_fields,
         member: [
@@ -359,7 +360,7 @@ describe("Registrierungen", () => {
         djangoValidation({ email: ["Keine gültige Adresse."] }),
       ),
     );
-    useMe({ permissions: ["members.change_memberunconfirmedproxy"] });
+    useMe({ grants: {} });
     const { user } = renderRoute("/kompass/registrations/50");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("button", { name: "Speichern" }));
@@ -653,7 +654,7 @@ describe("Registrierungen", () => {
         ]),
       ),
     );
-    useMe({ permissions: ["members.change_memberunconfirmedproxy"] });
+    useMe({ grants: {} });
     const { user } = renderRoute("/kompass/registrations/50");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     expect(screen.getAllByDisplayValue("").length).toBeGreaterThan(0);
@@ -694,7 +695,7 @@ describe("Registrierungen", () => {
         return HttpResponse.json(REGISTRATION);
       }),
     );
-    useMe({ permissions: ["members.change_memberunconfirmedproxy"] });
+    useMe({ grants: {} });
     const { user } = renderRoute("/kompass/registrations/50");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
 
@@ -710,7 +711,7 @@ describe("Registrierungen", () => {
   it("reports a save that never reached the server, without field errors", async () => {
     detailReturns();
     server.use(http.patch(api("/api/members/registrations/50"), () => HttpResponse.error()));
-    useMe({ permissions: ["members.change_memberunconfirmedproxy"] });
+    useMe({ grants: {} });
     const { user } = renderRoute("/kompass/registrations/50");
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("button", { name: "Speichern" }));
@@ -723,7 +724,7 @@ describe("Registrierungen", () => {
 
   it("shows a dash for the login account without one, with the permission", async () => {
     detailReturns({ user_display: "" });
-    useMe({ permissions: [...DEFAULT_ME.permissions, "members.may_set_auth_user"] });
+    useMe({ grants: { ...DEFAULT_ME.grants, ...grant("members.manage_logins") } });
     renderRoute("/kompass/registrations/50");
     const row = (await screen.findByText("Nutzer*in")).closest(".detail-row") as HTMLElement;
     expect(within(row).getByText("—")).toBeInTheDocument();
@@ -1279,7 +1280,7 @@ describe("Warteliste", () => {
   });
 
   it("deletes an application once confirmed", async () => {
-    useMe({ permissions: ["members.delete_global_memberwaitinglist"] });
+    useMe({ grants: grant("waitinglist.manage") });
     detailReturns();
     let deleted = false;
     server.use(
@@ -1299,7 +1300,7 @@ describe("Warteliste", () => {
   });
 
   it("reports a refused deletion", async () => {
-    useMe({ permissions: ["members.delete_global_memberwaitinglist"] });
+    useMe({ grants: grant("waitinglist.manage") });
     detailReturns();
     server.use(
       http.delete(api("/api/members/waiters/60"), () =>
@@ -1315,7 +1316,7 @@ describe("Warteliste", () => {
   });
 
   it("cancels the deletion of an application without a request", async () => {
-    useMe({ permissions: ["members.delete_global_memberwaitinglist"] });
+    useMe({ grants: grant("waitinglist.manage") });
     detailReturns();
     let deleted = false;
     server.use(
@@ -1724,7 +1725,7 @@ describe("Ausbildungen", () => {
   });
 
   it("creates a training for a chosen member and category", async () => {
-    useMe({ permissions: ["members.add_global_membertraining"] });
+    useMe({ grants: grant("trainings.edit") });
     listReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -1758,7 +1759,7 @@ describe("Ausbildungen", () => {
   });
 
   it("reports a rejected create and closes on Abbrechen", async () => {
-    useMe({ permissions: ["members.add_global_membertraining"] });
+    useMe({ grants: grant("trainings.edit") });
     listReturns();
     server.use(
       http.post(api("/api/members/trainings"), () =>
@@ -1790,7 +1791,7 @@ describe("Ausbildungen", () => {
   });
 
   it("edits a training, sending ids and a null date when cleared", async () => {
-    useMe({ permissions: ["members.manage_success_trainings"] });
+    useMe({ grants: grant("trainings.record_success") });
     detailReturns();
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -1822,7 +1823,7 @@ describe("Ausbildungen", () => {
 
   it("lets change_global_membertraining set the success status", async () => {
     // Admin parity: the standalone training admin has no field restrictions.
-    useMe({ permissions: ["members.change_global_membertraining"] });
+    useMe({ grants: grant("trainings.edit") });
     detailReturns();
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -1843,7 +1844,7 @@ describe("Ausbildungen", () => {
   });
 
   it("keeps the success status read-only without manage_success_trainings or change_global_membertraining", async () => {
-    useMe({ permissions: [] });
+    useMe({ grants: {} });
     detailReturns();
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -1887,7 +1888,7 @@ describe("Ausbildungen", () => {
   });
 
   it("deletes a training once confirmed", async () => {
-    useMe({ permissions: ["members.delete_global_membertraining"] });
+    useMe({ grants: grant("trainings.delete") });
     detailReturns();
     let deleted = false;
     server.use(
@@ -1908,7 +1909,7 @@ describe("Ausbildungen", () => {
   });
 
   it("opens a training from its row and closes the create modal with ×", async () => {
-    useMe({ permissions: ["members.add_global_membertraining"] });
+    useMe({ grants: grant("trainings.edit") });
     listReturns();
     detailReturns();
     const { user } = renderRoute("/kompass/trainings");
@@ -1956,7 +1957,7 @@ describe("Ausbildungen", () => {
   });
 
   it("reports a refused delete", async () => {
-    useMe({ permissions: ["members.delete_global_membertraining"] });
+    useMe({ grants: grant("trainings.delete") });
     detailReturns();
     server.use(
       http.delete(api("/api/members/trainings/70"), () =>
@@ -1972,7 +1973,7 @@ describe("Ausbildungen", () => {
   });
 
   it("reports a create that never reached the server", async () => {
-    useMe({ permissions: ["members.add_global_membertraining"] });
+    useMe({ grants: grant("trainings.edit") });
     listReturns();
     server.use(http.post(api("/api/members/trainings"), () => HttpResponse.error()));
     const { user } = renderRoute("/kompass/trainings");
@@ -1992,7 +1993,7 @@ describe("Ausbildungen", () => {
   });
 
   it("reports a save that never reached the server", async () => {
-    useMe({ permissions: ["members.manage_success_trainings"] });
+    useMe({ grants: grant("trainings.record_success") });
     detailReturns();
     server.use(http.patch(api("/api/members/trainings/70"), () => HttpResponse.error()));
     const { user } = renderRoute("/kompass/trainings/70");
@@ -2023,7 +2024,7 @@ describe("Ausbildungen", () => {
   });
 
   it("cancels the deletion of a training without a request", async () => {
-    useMe({ permissions: ["members.delete_global_membertraining"] });
+    useMe({ grants: grant("trainings.delete") });
     detailReturns();
     let deleted = false;
     server.use(
@@ -2042,7 +2043,7 @@ describe("Ausbildungen", () => {
   });
 
   it("falls back to a generic name when confirming the deletion of an untitled training", async () => {
-    useMe({ permissions: ["members.delete_global_membertraining"] });
+    useMe({ grants: grant("trainings.delete") });
     detailReturns({ title: "" });
     const { user } = renderRoute("/kompass/trainings/70");
     await user.click(await screen.findByRole("button", { name: "Löschen" }));
@@ -2081,7 +2082,7 @@ describe("Registrierung — every field", () => {
 
   it("carries every edited field into the PATCH", async () => {
     useMe({
-      permissions: ["members.change_memberunconfirmedproxy", "members.may_change_organizationals"],
+      grants: grant("members.edit_organizational"),
     });
     returns();
     let patched: Record<string, unknown> | null = null;
@@ -2118,11 +2119,7 @@ describe("Registrierung — every field", () => {
 
   it("shows the field-permission rows with the permissions", async () => {
     useMe({
-      permissions: [
-        ...DEFAULT_ME.permissions,
-        "members.may_set_auth_user",
-        "members.may_change_organizationals",
-      ],
+      grants: { ...DEFAULT_ME.grants, ...grant("members.manage_logins", "members.edit_organizational") },
     });
     returns({ user_id: 9, user_display: "nils.neu", has_key: true });
     const { user } = renderRoute("/kompass/registrations/50");
@@ -2163,7 +2160,7 @@ describe("Registrierung — every field", () => {
       good_conduct_certificate_presented_date: null,
       created: null,
     });
-    useMe({ permissions: [...DEFAULT_ME.permissions, "members.may_change_organizationals"] });
+    useMe({ grants: { ...DEFAULT_ME.grants, ...grant("members.edit_organizational") } });
     const { user } = renderRoute("/kompass/registrations/50");
     await screen.findAllByText("Nils Neu");
 
@@ -2234,7 +2231,7 @@ describe("Warteliste — every field", () => {
 
 describe("Ausbildung — every field", () => {
   it("carries every edited field into the PATCH", async () => {
-    useMe({ permissions: ["members.manage_success_trainings"] });
+    useMe({ grants: grant("trainings.record_success") });
     server.use(
       http.get(api("/api/members/trainings/70"), () => HttpResponse.json(TRAINING)),
       http.get(api("/api/members/training-categories"), () =>

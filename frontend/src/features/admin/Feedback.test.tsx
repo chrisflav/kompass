@@ -1,11 +1,12 @@
 import { screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { api, http, HttpResponse, server, useMe } from "../../test/server";
+import { api, http, HttpResponse, server, useMe, grant } from "../../test/server";
 import { renderRoute } from "../../test/utils";
 
-const CHANGE = "feedback.change_feedback";
-const DELETE = "feedback.delete_feedback";
+// Answering and resolving take `feedback.view` as well, as the page does.
+const CHANGE = grant("feedback.view", "feedback.manage");
+const DELETE = grant("feedback.manage");
 
 const FEEDBACK = {
   id: 1,
@@ -35,7 +36,7 @@ beforeAll(async () => {
 
 describe("feedback detail", () => {
   it("explains a failed resolve/reopen instead of silently keeping the old status", async () => {
-    useMe({ permissions: [CHANGE] });
+    useMe({ grants: CHANGE });
     detailReturns();
     server.use(
       http.post(api("/api/feedback/1/resolve"), () =>
@@ -50,7 +51,7 @@ describe("feedback detail", () => {
   });
 
   it("explains a failed deletion and keeps the note on screen", async () => {
-    useMe({ permissions: [DELETE] });
+    useMe({ grants: DELETE });
     detailReturns();
     server.use(
       http.delete(api("/api/feedback/1"), () =>
@@ -67,7 +68,7 @@ describe("feedback detail", () => {
   });
 
   it("keeps the note when the deletion is cancelled", async () => {
-    useMe({ permissions: [DELETE] });
+    useMe({ grants: DELETE });
     detailReturns();
     let deleted = false;
     server.use(

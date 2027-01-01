@@ -2,6 +2,7 @@
 
 from .api_sync import *
 from .evaluator import *
+from .me import *
 from .merges import *
 from .models import *
 from .old_model import *

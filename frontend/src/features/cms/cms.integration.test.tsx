@@ -10,6 +10,7 @@ import {
   multipartFilenames,
   server,
   useMe,
+  grant,
 } from "../../test/server";
 import {
   fillEveryField,
@@ -52,7 +53,7 @@ describe("cms — FAQ", () => {
   });
 
   it("hides the create button without the permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ grants: {} });
     listReturns();
     renderRoute("/kompass/cms/faqs");
     await screen.findByText("Was kostet das?");
@@ -60,7 +61,7 @@ describe("cms — FAQ", () => {
   });
 
   it("creates a question and opens it", async () => {
-    useMe({ permissions: ["startpage.add_faq"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     let body: unknown = null;
     server.use(
@@ -85,7 +86,7 @@ describe("cms — FAQ", () => {
   });
 
   it("shows a server field error on the create form", async () => {
-    useMe({ permissions: ["startpage.add_faq"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     server.use(
       http.post(api("/api/startpage/faqs"), () =>
@@ -108,7 +109,7 @@ describe("cms — FAQ", () => {
   });
 
   it("closes the create modal on Abbrechen", async () => {
-    useMe({ permissions: ["startpage.add_faq"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     const { user } = renderRoute("/kompass/cms/faqs");
     await user.click(await screen.findByRole("button", { name: "Neue Frage" }));
@@ -117,7 +118,7 @@ describe("cms — FAQ", () => {
   });
 
   it("closes the create modal with ×, and leaves edit mode again", async () => {
-    useMe({ permissions: ["startpage.add_faq"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     server.use(http.get(api("/api/startpage/faqs/1"), () => HttpResponse.json(FAQ)));
     const { user } = renderRoute("/kompass/cms/faqs");
@@ -259,7 +260,7 @@ describe("cms — Links", () => {
   });
 
   it("fills every field of the create form", async () => {
-    useMe({ permissions: ["startpage.add_link"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -292,7 +293,7 @@ describe("cms — Links", () => {
   });
 
   it("creates a link", async () => {
-    useMe({ permissions: ["startpage.add_link"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     let body: unknown = null;
     server.use(
@@ -487,7 +488,7 @@ describe("cms — Links", () => {
   });
 
   it("shows a server field error when the create is rejected", async () => {
-    useMe({ permissions: ["startpage.add_link"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     server.use(
       http.post(api("/api/startpage/links"), () =>
@@ -518,7 +519,7 @@ describe("cms — Links", () => {
   });
 
   it("shows every rejected field of the create form, and closes it with ×", async () => {
-    useMe({ permissions: ["startpage.add_link"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     server.use(
       http.post(api("/api/startpage/links"), () =>
@@ -657,7 +658,7 @@ describe("cms — Bereiche", () => {
   });
 
   it("fills every field of the create form", async () => {
-    useMe({ permissions: ["startpage.add_section"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -691,7 +692,7 @@ describe("cms — Bereiche", () => {
   });
 
   it("closes the create modal on Abbrechen", async () => {
-    useMe({ permissions: ["startpage.add_section"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     const { user } = renderRoute("/kompass/cms/sections");
     await user.click(await screen.findByRole("button", { name: "Neuer Bereich" }));
@@ -708,7 +709,7 @@ describe("cms — Bereiche", () => {
   });
 
   it("creates a section", async () => {
-    useMe({ permissions: ["startpage.add_section"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     let body: unknown = null;
     server.use(
@@ -732,7 +733,7 @@ describe("cms — Bereiche", () => {
   });
 
   it("shows server field errors on both the create and the save form", async () => {
-    useMe({ permissions: ["startpage.add_section"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     server.use(
       http.post(api("/api/startpage/sections"), () =>
@@ -807,7 +808,7 @@ describe("cms — Bereiche", () => {
   });
 
   it("closes the create modal with × and reports a refused delete", async () => {
-    useMe({ permissions: ["startpage.add_section"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     server.use(
       http.get(api("/api/startpage/sections/2"), () => HttpResponse.json(SECTION)),
@@ -995,7 +996,7 @@ describe("cms — Beiträge", () => {
   });
 
   it("creates a post, sending the section and groups as ids", async () => {
-    useMe({ permissions: ["startpage.add_post"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -1043,7 +1044,7 @@ describe("cms — Beiträge", () => {
   });
 
   it("shows server field errors on the create form and closes it cleanly", async () => {
-    useMe({ permissions: ["startpage.add_post"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     server.use(
       http.post(api("/api/startpage/posts"), () =>
@@ -1063,7 +1064,7 @@ describe("cms — Beiträge", () => {
   });
 
   it("forgets the field errors when the create modal is closed with ×", async () => {
-    useMe({ permissions: ["startpage.add_post"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     server.use(
       http.post(api("/api/startpage/posts"), () =>
@@ -1242,7 +1243,7 @@ describe("cms — Beiträge", () => {
   });
 
   it("shows every rejected field of the create form", async () => {
-    useMe({ permissions: ["startpage.add_post"] });
+    useMe({ grants: grant("website.manage") });
     listReturns();
     server.use(
       http.post(api("/api/startpage/posts"), () =>
@@ -1737,12 +1738,7 @@ describe("cms — every field", () => {
 
   it("fills every field of each create form", async () => {
     useMe({
-      permissions: [
-        "startpage.add_post",
-        "startpage.add_section",
-        "startpage.add_link",
-        "startpage.add_faq",
-      ],
+      grants: grant("website.manage"),
     });
     server.use(
       http.get(api("/api/startpage/posts"), () => HttpResponse.json([])),

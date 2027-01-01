@@ -33,7 +33,7 @@ const yesNo = (v: boolean) => (v ? <Badge tone="success">Ja</Badge> : <Badge>Nei
 /* --- list ---------------------------------------------------------------- */
 
 export function UsersList() {
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const query = useApiQuery(["auth", "users"], () =>
@@ -81,7 +81,7 @@ export function UsersList() {
       <PageHeader
         breadcrumbs={[{ label: "Benutzer*innen" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
-        actions={can("logindata.add_logindatum") && can("logindata.change_logindatum") && <Button onClick={() => setCreating(true)}>Neue*r Benutzer*in</Button>}
+        actions={has("accounts.manage") && has("accounts.manage") && <Button onClick={() => setCreating(true)}>Neue*r Benutzer*in</Button>}
       />
       {creating && (
         <Modal title="Neue*r Benutzer*in" onClose={() => setCreating(false)}>
@@ -225,7 +225,7 @@ function UserDetailBody({ user }: { user: LoginUserOut }) {
   const toast = useToast();
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can, isSuperuser } = usePermissions();
+  const { has, isSuperuser } = usePermissions();
   // A superuser's account is changed by superusers only; the API refuses the rest.
   const mayChange = isSuperuser || !user.is_superuser;
   // One's own second factors and password are not changed here: the factors are
@@ -360,7 +360,9 @@ function UserDetailBody({ user }: { user: LoginUserOut }) {
       value: user.two_factor_enabled ? (
         <span className="row-actions inline-actions">
           <Badge tone="success">eingerichtet</Badge>
-          {!own && can("logindata.change_logindatum") && (
+          {/* Refused like setting the password: not one's own, not a superuser's
+              unless by a superuser (`credential_refusal`). */}
+          {mayChange && !own && has("accounts.manage") && (
             <Button
               type="button"
               variant="ghost"
@@ -439,12 +441,12 @@ function UserDetailBody({ user }: { user: LoginUserOut }) {
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              {mayChange && !own && can("logindata.change_logindatum") && (
+              {mayChange && !own && has("accounts.manage") && (
                 <Button type="button" variant="ghost" onClick={() => setSettingPassword(true)}>
                   Passwort setzen
                 </Button>
               )}
-              {mayChange && can("logindata.delete_logindatum") && (
+              {mayChange && has("accounts.manage") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -463,7 +465,7 @@ function UserDetailBody({ user }: { user: LoginUserOut }) {
                   Löschen
                 </Button>
               )}
-              {mayChange && can("logindata.change_logindatum") && (
+              {mayChange && has("accounts.manage") && (
                 <Button
                   type="button"
                   onClick={() => {

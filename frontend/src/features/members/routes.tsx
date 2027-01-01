@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Link, Route, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import climberIcon from "../../assets/climber.png";
-import { allows, useHiddenFields, usePermissions } from "../../api/me";
+import { allows, type CapabilityName, useHiddenFields, usePermissions } from "../../api/me";
 import { useSite } from "../../api/site";
 import { getToken } from "../../auth";
 import { API_BASE } from "../../api/client";
@@ -493,11 +493,14 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
   const toast = useToast();
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can, capable } = usePermissions();
+  const { has, capable } = usePermissions();
   const [crisisOpen, setCrisisOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const ids = members.map((m) => m.id);
   const names = members.map((m) => m.name).join(", ");
+  // Echo and taking back the confirmation are checked member by member
+  // (`members.edit` on each): offered when the API lets every one through.
+  const mayChangeAll = members.length > 0 && members.every((m) => allows(m, "change"));
 
   /** Runs `call` for every selected member, reporting how many succeeded. */
   const bulk = useApiMutation(
@@ -569,7 +572,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
     <div className="bulk-bar">
       <span className="bulk-count">{members.length} ausgewählt</span>
       <Menu label="Aktionen für Auswahl">
-        {can("members.change_global_member") && (
+        {mayChangeAll && (
           <Button
             type="button"
             variant="ghost"
@@ -591,7 +594,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             Echo anfordern
           </Button>
         )}
-        {can("members.may_invite_as_user") && (
+        {has("members.manage_logins", "all") && (
           <Button
             type="button"
             variant="ghost"
@@ -613,7 +616,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             Als Nutzer*in einladen
           </Button>
         )}
-        {capable("create_note_list") && can("members.change_membernotelist") && (
+        {capable("create_note_list") && (
           <Button
             type="button"
             variant="ghost"
@@ -641,7 +644,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             Nachricht an Auswahl
           </Button>
         )}
-        {SELECTION_KINDS.some((k) => can(k.permission)) && (
+        {SELECTION_KINDS.some((k) => has(k.capability)) && (
           <Button type="button" variant="ghost" onClick={() => setAddOpen(true)}>
             Zu Bestehendem hinzufügen
           </Button>
@@ -653,7 +656,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             Kriseninterventionsliste
           </Button>
         )}
-        {can("members.change_global_member") && (
+        {mayChangeAll && (
           <Button
             type="button"
             variant="danger"
@@ -698,34 +701,34 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
   );
 }
 
-/** The kinds a selection can be added to, with the permission offering each
+/** The kinds a selection can be added to, with the capability offering each
  *  (``create_object_from``'s choices), what the added members are called
  *  there (one, many) and the page of an entry. */
 const SELECTION_KINDS: {
   kind: SelectionKind;
   label: string;
-  permission: string;
+  capability: CapabilityName;
   added: [string, string];
   page: (id: number) => string;
 }[] = [
   {
     kind: "note_list",
     label: "Notizliste",
-    permission: "members.add_membernotelist",
+    capability: "notelists.manage",
     added: ["Teilnehmer*in", "Teilnehmende"],
     page: (id) => `/kompass/notelists/${id}`,
   },
   {
     kind: "excursion",
     label: "Ausfahrt",
-    permission: "members.add_global_freizeit",
+    capability: "excursions.create",
     added: ["Teilnehmer*in", "Teilnehmende"],
     page: (id) => `/kompass/excursions/${id}`,
   },
   {
     kind: "message",
     label: "Nachricht",
-    permission: "mailer.add_global_message",
+    capability: "messages.create",
     added: ["Empfänger*in", "Empfänger*innen"],
     page: (id) => `/kompass/mailer/messages/${id}`,
   },
@@ -974,10 +977,10 @@ function CrisisInterventionListModal({
 function MemberCreateForm({ onDone }: { onDone: () => void }) {
   const navigate = useNavigate();
   const toast = useToast();
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   // Groups on create are gated server-side (may_change_member_group), as the
   // admin's add form shows them read-only without it.
-  const mayChangeGroups = can("members.may_change_member_group");
+  const mayChangeGroups = has("members.edit_groups");
   const { shown } = useHiddenFields();
   const [prename, setPrename] = useState("");
   const [lastname, setLastname] = useState("");
@@ -1141,7 +1144,7 @@ function MemberDetailPage() {
 function MemberInlinesPrefetch({ memberId }: { memberId: number }) {
   // A malformed id in the URL leaves the page to report the missing member.
   const opts = { enabled: Number.isFinite(memberId) };
-  const { canAny } = usePermissions();
+  const { hasAny } = usePermissions();
   useApiQuery(
     queryKeys.memberEmergencyContacts(memberId),
     () => fetchEmergencyContacts(memberId),
@@ -1149,10 +1152,10 @@ function MemberInlinesPrefetch({ memberId }: { memberId: number }) {
   );
   useApiQuery(queryKeys.memberDocuments(memberId), () => fetchMemberDocuments(memberId), opts);
   useApiQuery(queryKeys.memberTrainings(memberId), () => fetchMemberTrainings(memberId), opts);
-  // The access list is only readable with the PermissionMember model permission.
+  // The access list is only readable with `roles.view` or `roles.manage` (and
+  // `members.edit` on the member, which the tab checks once the member is in).
   useApiQuery(queryKeys.memberPermissions(memberId), () => fetchPermissionMembers(memberId), {
-    enabled:
-      opts.enabled && canAny("members.view_permissionmember", "members.change_permissionmember"),
+    enabled: opts.enabled && hasAny("roles.view", "roles.manage"),
   });
   useTrainingCategories(opts);
   return null;
@@ -1214,7 +1217,7 @@ function MembersOfGroup() {
 function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb[] }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can, canAny } = usePermissions();
+  const { has, hasAny } = usePermissions();
   const hidden = useHiddenFields();
   const removeMutation = useApiMutation(
     () =>
@@ -1254,15 +1257,15 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
   );
   // Changing a member's groups is gated server-side (may_change_member_group);
   // without it the row stays read-only and the group options are never fetched.
-  const mayChangeGroups = can("members.may_change_member_group");
+  const mayChangeGroups = has("members.edit_groups");
   const groupsQuery = useGroups({ enabled: editing && mayChangeGroups });
   // The "Nutzer*in" link is gated per field, exactly as in the admin; without the
   // permission the row stays read-only and its options are never fetched (the
   // endpoint would refuse them anyway).
-  const maySetAuthUser = can("members.may_set_auth_user");
+  const maySetAuthUser = has("members.manage_logins", "all");
   // The admin hid the organisational fieldset without this permission, and the
   // API sends its fields as null; the tab is left out and its fields never sent.
-  const mayChangeOrganizationals = can("members.may_change_organizationals");
+  const mayChangeOrganizationals = has("members.edit_organizational");
   const authUsersQuery = useApiQuery(
     ["members", "auth-users"],
     () => unwrap(client.GET("/api/members/auth-users")),
@@ -1843,10 +1846,10 @@ function MemberDetailBody({ member, crumbs }: { member: MemberOut; crumbs: Crumb
               </>
             ),
           },
-          // The access list grants rights over other members, so like the admin
-          // it needs the PermissionMember model permissions on top of being able
-          // to change this member.
-          ...(canAny("members.view_permissionmember", "members.change_permissionmember")
+          // The access list grants rights over other members: it takes
+          // `roles.view` or `roles.manage` on top of being able to change this
+          // member, as `GET /members/{id}/permission-members` asks.
+          ...(allows(member, "change") && hasAny("roles.view", "roles.manage")
             ? [
                 {
                   id: "berechtigungen",
@@ -2197,10 +2200,10 @@ function TrainingsInline({
   // field_change_permissions) or the global add/change permission (the
   // standalone training admin has no field restrictions); the API refuses them
   // otherwise.
-  const { can } = usePermissions();
-  const mayManage = can("members.manage_success_trainings");
-  const maySetSuccessOnCreate = mayManage || can("members.add_global_membertraining");
-  const maySetSuccessOnUpdate = mayManage || can("members.change_global_membertraining");
+  const { has } = usePermissions();
+  const mayManage = has("trainings.record_success");
+  const maySetSuccessOnCreate = mayManage || has("trainings.edit", "all");
+  const maySetSuccessOnUpdate = mayManage || has("trainings.edit", "all");
   const maySetSuccess = (row: { id: number | null }) =>
     row.id === null ? maySetSuccessOnCreate : maySetSuccessOnUpdate;
   const updateM = useApiMutation<TrainingOut, { id: number; body: MemberTrainingUpdate }>(
@@ -2523,10 +2526,10 @@ function PermissionMembersInline({
 }) {
   const listKey = queryKeys.memberPermissions(memberId);
   const query = useApiQuery<MemberPermissionOut[]>(listKey, () => fetchPermissionMembers(memberId));
-  const { can } = usePermissions();
-  const canAdd = can("members.add_permissionmember");
-  const canChange = can("members.change_permissionmember");
-  const canDelete = can("members.delete_permissionmember");
+  const { has } = usePermissions();
+  const canAdd = has("roles.manage");
+  const canChange = has("roles.manage");
+  const canDelete = has("roles.manage");
 
   const optionsEnabled = editing || (query.data?.length ?? 0) > 0;
   // Only to name the members a row of an older version lists: the lists can no

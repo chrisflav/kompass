@@ -10,6 +10,7 @@ import {
   HttpResponse,
   server,
   useMe,
+  grant,
 } from "../../test/server";
 import { renderRoute } from "../../test/utils";
 
@@ -530,7 +531,7 @@ describe("member detail — Nutzer*in (login account)", () => {
   const dropdown = () => within(document.querySelector(".ms-dropdown") as HTMLElement);
 
   function mayLinkAccounts() {
-    useMe({ permissions: [...DEFAULT_ME.permissions, "members.may_set_auth_user"] });
+    useMe({ grants: { ...DEFAULT_ME.grants, ...grant("members.manage_logins") } });
     server.use(http.get(api("/api/members/auth-users"), () => HttpResponse.json(ACCOUNTS)));
   }
 
@@ -621,7 +622,7 @@ describe("member detail — Gruppen", () => {
   }
 
   it("leaves unchanged groups out of the PATCH", async () => {
-    useMe({ permissions: [...DEFAULT_ME.permissions, "members.may_change_member_group"] });
+    useMe({ grants: { ...DEFAULT_ME.grants, ...grant("members.edit_groups") } });
     detailReturns({
       groups: [
         { id: 6, name: "Jugend" },
@@ -638,7 +639,7 @@ describe("member detail — Gruppen", () => {
   });
 
   it("sends the groups once they changed", async () => {
-    useMe({ permissions: [...DEFAULT_ME.permissions, "members.may_change_member_group"] });
+    useMe({ grants: { ...DEFAULT_ME.grants, ...grant("members.edit_groups") } });
     detailReturns();
     const seen = patchCaptures();
     const { user } = renderRoute("/kompass/members/42");
@@ -708,7 +709,7 @@ describe("member detail — Organisatorisch", () => {
   });
 
   it("shows and saves the fields with the permission", async () => {
-    useMe({ permissions: [...DEFAULT_ME.permissions, "members.may_change_organizationals"] });
+    useMe({ grants: { ...DEFAULT_ME.grants, ...grant("members.edit_organizational") } });
     detailReturns({ has_key: true });
     const seen = patchCaptures();
     const { user } = renderRoute("/kompass/members/42");
@@ -725,10 +726,10 @@ describe("member detail — Organisatorisch", () => {
 /* The access list grants rights over other members, so like the admin it needs
  * the PermissionMember model permissions — changing the member is not enough. */
 describe("member detail — Berechtigungen", () => {
-  const withoutAcl = DEFAULT_ME.permissions.filter((p) => !p.endsWith("_permissionmember"));
+  const withoutAcl = { ...DEFAULT_ME.grants, "roles.view": undefined, "roles.manage": undefined };
 
   it("is hidden from an account without the PermissionMember permissions", async () => {
-    useMe({ permissions: withoutAcl });
+    useMe({ grants: withoutAcl });
     detailReturns();
     const requested: string[] = [];
     const record = ({ request }: { request: Request }) => {
@@ -746,8 +747,16 @@ describe("member detail — Berechtigungen", () => {
     }
   });
 
+  it("is hidden for a member the caller may not change, as the API refuses its list", async () => {
+    detailReturns({ permissions: denying("change") });
+    renderRoute("/kompass/members/42");
+    await screen.findByText("anna@example.org");
+    expect(screen.getByRole("tab", { name: "Ausbildungen" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Berechtigungen" })).not.toBeInTheDocument();
+  });
+
   it("is read-only to an account that may only view it", async () => {
-    useMe({ permissions: [...withoutAcl, "members.view_permissionmember"] });
+    useMe({ grants: { ...withoutAcl, ...grant("roles.view") } });
     detailReturns();
     server.use(
       http.get(api("/api/members/42/permission-members"), () =>
@@ -783,11 +792,7 @@ describe("member detail — Berechtigungen", () => {
 describe("member detail — hidden fields ([fields] member_exclude)", () => {
   it("drops hidden rows, emptied tabs, and their values from the save", async () => {
     useMe({
-      permissions: [
-        ...DEFAULT_ME.permissions,
-        "members.may_set_auth_user",
-        "members.may_change_organizationals",
-      ],
+      grants: { ...DEFAULT_ME.grants, ...grant("members.manage_logins", "members.edit_organizational") },
       hidden_fields: {
         ...DEFAULT_ME.hidden_fields,
         member: [

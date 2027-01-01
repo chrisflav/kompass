@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { delay } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api, DEFAULT_ME, djangoValidation, http, HttpResponse, server, useMe } from "../../test/server";
+import { api, DEFAULT_ME, djangoValidation, http, HttpResponse, server, useMe, grant } from "../../test/server";
 import { currentUrl, renderHookWithApp, renderRoute } from "../../test/utils";
 import { cartStorageKey, useCart } from "./cart";
 import { addDays, errorText, isoToday, mediaUrl, partStatusLabel, shortDate } from "./shared";
@@ -266,7 +266,7 @@ describe("material — Materialtyp bearbeiten", () => {
   });
 
   it("saves every field of the type with its manual, and shows what the server refuses", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const patches: unknown[] = [];
     let manuals = 0;
     server.use(
@@ -362,7 +362,7 @@ describe("material — Materialtyp bearbeiten", () => {
   });
 
   it("goes back, reports a deficit for the type, and says when it cannot be deleted", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
     server.use(http.delete(api("/api/material/types/10"), () => refused("Es sind noch Teile verliehen.")));
     const { user } = renderRoute("/kompass/material/types/10");
@@ -386,7 +386,7 @@ describe("material — Materialtyp bearbeiten", () => {
   });
 
   it("adds pieces without IDs to a group and a place, and shows what the server refuses", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const bodies: unknown[] = [];
     server.use(
       http.get(api("/api/material/types/10"), () => HttpResponse.json({ ...TYPE, is_psa: false })),
@@ -441,7 +441,7 @@ describe("material — Materialtyp bearbeiten", () => {
   });
 
   it("edits a size's owner and place, adds one, and says when the server refuses", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const calls: { patch?: unknown; post?: unknown } = {};
     server.use(
       http.get(api("/api/material/types/11"), () => HttpResponse.json(FRIENDS_TYPE)),
@@ -494,7 +494,7 @@ describe("material — Materialtyp bearbeiten", () => {
   });
 
   it("changes the types of a set, shows what the server refuses, and follows a type's link", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const calls: { post?: unknown; patch?: unknown } = {};
     server.use(
       http.get(api("/api/material/types/12"), () => HttpResponse.json(SET_TYPE)),
@@ -585,7 +585,7 @@ describe("material — Teil im Detail", () => {
     server.use(
       // Not a member: holds nothing.
       http.get(api("/api/members/me"), () =>
-        HttpResponse.json({ ...DEFAULT_ME, member_id: null, permissions: ["equipment.manage_inventory"] }),
+        HttpResponse.json({ ...DEFAULT_ME, member_id: null, grants: grant("equipment.inventory") }),
       ),
       http.get(api("/api/material/parts/1"), () => HttpResponse.json(partOut({ psa_id: null, home_location: null }))),
     );
@@ -624,7 +624,7 @@ describe("material — Teil im Detail", () => {
   });
 
   it("starts blank where a piece has no manufacturing date, clears its home, and copes with no connection", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     server.use(
       http.get(api("/api/material/parts/1"), () => HttpResponse.json(partOut({ manufactured_on: null }))),
     );
@@ -655,7 +655,7 @@ describe("material — Teil im Detail", () => {
   });
 
   it("says when a new photo or deleting a piece without history fails", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     server.use(
       http.get(api("/api/material/parts/1"), () => HttpResponse.json(partOut({ history: null }))),
       http.post(api("/api/material/parts/1/photo"), () => refused("Das ist kein Bild.")),
@@ -712,7 +712,7 @@ describe("material — Teil im Detail", () => {
   });
 
   it("says when a piece cannot be taken out or built in", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     server.use(
       http.get(api("/api/material/parts/1"), () => HttpResponse.json(partOut({ components: [part(3)] }))),
       http.patch(api("/api/material/parts/3"), () => refused("S3 ist verliehen.")),
@@ -740,7 +740,7 @@ describe("material — Teil im Detail", () => {
   });
 
   it("retires a piece by an inspection with a photo, after a failed try", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let tries = 0;
     let fields: { result?: string; date?: string; photo?: boolean } = {};
     server.use(
@@ -773,7 +773,7 @@ describe("material — Teil im Detail", () => {
   });
 
   it("lets a chosen inspection photo be deselected again", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let hadPhoto: boolean | null = null;
     server.use(
       http.post(api("/api/material/parts/1/inspections"), async ({ request }) => {
@@ -798,7 +798,7 @@ describe("material — Teil im Detail", () => {
 
   it("retires a piece that is not PSA without an inspection, after a failed try", async () => {
     // taxis #689: only PSA is inspected; other material is retired directly.
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let tries = 0;
     server.use(
       http.get(api("/api/material/parts/1"), () =>
@@ -844,7 +844,7 @@ describe("material — Teil im Detail", () => {
   });
 
   it("offers checking a piece that is not PSA only when it came back damaged", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     server.use(
       http.get(api("/api/material/parts/1"), () =>
         HttpResponse.json(
@@ -907,7 +907,7 @@ describe("material — Teil im Detail", () => {
   });
 
   it("passes a lent piece on until its return day or another, and says when that fails", async () => {
-    useMe({ permissions: ["equipment.manage_lending"] });
+    useMe({ grants: grant("equipment.lending") });
     let body: unknown = null;
     server.use(
       http.get(api("/api/material/parts/1"), () =>
@@ -942,7 +942,7 @@ describe("material — Teil im Detail", () => {
   });
 
   it("takes a piece back to a chosen place, unflagged again, and says when that fails", async () => {
-    useMe({ permissions: ["equipment.manage_lending"] });
+    useMe({ grants: grant("equipment.lending") });
     let body: unknown = null;
     server.use(
       http.get(api("/api/material/parts/1"), () =>
@@ -1275,7 +1275,7 @@ describe("material — Übergabe und Abholung", () => {
   });
 
   it("reports a deficit from the wishlist", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     server.use(http.get(api("/api/material/deficits"), () => HttpResponse.json([])));
     const { user } = renderRoute("/kompass/material/deficits");
     await user.click(await screen.findByRole("button", { name: "Defizit melden" }));

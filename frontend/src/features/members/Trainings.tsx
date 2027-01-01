@@ -300,7 +300,7 @@ function makeDraft(t: TrainingOut) {
 function TrainingDetailBody({ training, crumbs }: { training: TrainingOut; crumbs: Crumb[] }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const removeMutation = useApiMutation(
     () =>
       unwrap(
@@ -323,7 +323,7 @@ function TrainingDetailBody({ training, crumbs }: { training: TrainingOut; crumb
   // field_change_permissions) or the global change permission (the standalone
   // training admin has no field restrictions); the API refuses it otherwise.
   const mayManageSuccess =
-    can("members.manage_success_trainings") || can("members.change_global_membertraining");
+    has("trainings.record_success") || has("trainings.edit", "all");
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(() => makeDraft(training));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});

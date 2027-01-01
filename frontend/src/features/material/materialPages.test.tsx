@@ -9,6 +9,7 @@ import {
   HttpResponse,
   server,
   useMe,
+  grant,
 } from "../../test/server";
 import { currentUrl, renderRoute, sortByEveryColumn } from "../../test/utils";
 import { cartStorageKey } from "./cart";
@@ -176,7 +177,7 @@ describe("material — Tags", () => {
   });
 
   it("creates a tag, showing what the server rejects, and stays on the overview", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const sent: unknown[] = [];
     let tags = TAGS;
     server.use(
@@ -228,7 +229,7 @@ describe("material — Tags", () => {
   });
 
   it("renames a tag on the overview, showing what the server rejects", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let name = "Hochtour";
     const sent: unknown[] = [];
     server.use(
@@ -279,7 +280,7 @@ describe("material — Tags", () => {
   });
 
   it("takes a tag off a type", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let tags = TAGS;
     let removed = false;
     server.use(
@@ -304,7 +305,7 @@ describe("material — Tags", () => {
   });
 
   it("says when a tag cannot be taken off", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     server.use(
       http.delete(api("/api/material/categories/1/types/10"), () =>
         HttpResponse.json({ detail: "Nicht gefunden." }, { status: 404 }),
@@ -318,7 +319,7 @@ describe("material — Tags", () => {
   });
 
   it("deletes a tag after asking, and says when it cannot", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let refuse = true;
     let deleted = false;
     server.use(
@@ -389,7 +390,7 @@ const SET_CARD = {
 
 describe("material — Sätze", () => {
   it("lists the sets in the Materialverwaltung, for the desk to look at", async () => {
-    useMe({ permissions: ["equipment.manage_lending"] });
+    useMe({ grants: grant("equipment.lending") });
     const klemmkeile = {
       ...SET_CARD,
       id: 31,
@@ -430,7 +431,7 @@ describe("material — Sätze", () => {
   });
 
   it("edits a set on the stock pages (taxis #693)", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const sent: unknown[] = [];
     let card = SET_CARD;
     server.use(
@@ -480,7 +481,7 @@ describe("material — Sätze", () => {
   });
 
   it("creates a set with its first type, and opens it", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const sent: Record<string, unknown> = {};
     let created = false;
     server.use(
@@ -519,7 +520,7 @@ describe("material — Sätze", () => {
   });
 
   it("removes the new type again when its first entry is refused", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let deleted = false;
     server.use(
       http.post(api("/api/material/types"), () => HttpResponse.json({ ...TYPE, id: 31, name: "Klemmkeile" })),
@@ -543,7 +544,7 @@ describe("material — Sätze", () => {
   });
 
   it("says when the new type cannot be removed again", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     server.use(
       http.post(api("/api/material/types"), () => HttpResponse.json({ ...TYPE, id: 31, name: "Klemmkeile" })),
       http.post(api("/api/material/types/31/set-entries"), () =>
@@ -566,7 +567,7 @@ describe("material — Sätze", () => {
   });
 
   it("says when a set's name is rejected, and copes with no connection on a later try", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let tries = 0;
     server.use(
       http.post(api("/api/material/types"), () => {
@@ -595,7 +596,7 @@ describe("material — Sätze", () => {
   });
 
   it("says when a set's first type is rejected, with the count left blank", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let entrySent: { product_type?: number; per_set?: number } | null = null;
     server.use(
       http.post(api("/api/material/types"), () => HttpResponse.json({ ...TYPE, id: 31, name: "Klemmkeile" })),
@@ -699,7 +700,7 @@ describe("material — Bestand filtern", () => {
   });
 
   it("adds pieces to a type picked from the list", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     server.use(
       http.get(api("/api/material/parts"), () => HttpResponse.json([])),
     );
@@ -720,7 +721,7 @@ describe("material — Bestand filtern", () => {
   });
 
   it("says when a new type cannot be created, and closes on cancel", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let body: unknown = null;
     server.use(
       http.get(api("/api/material/parts"), () => HttpResponse.json([])),
@@ -948,7 +949,7 @@ describe("material — Wunschliste im Einzelnen", () => {
 
 describe("material — Orte im Einzelnen", () => {
   it("adds a location, showing what the server rejects", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const sent: unknown[] = [];
     server.use(
       http.get(api("/api/material/locations"), () =>
@@ -1004,7 +1005,7 @@ describe("material — Orte im Einzelnen", () => {
   });
 
   it("says when a location cannot be deleted", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     server.use(
       http.delete(api("/api/material/locations/3"), () =>
         HttpResponse.json(
@@ -1025,7 +1026,7 @@ describe("material — Orte im Einzelnen", () => {
   });
 
   it("reports a save that never reached the server", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     server.use(
       http.post(api("/api/material/locations"), () => HttpResponse.error()),
     );
@@ -1042,7 +1043,7 @@ describe("material — Orte im Einzelnen", () => {
   });
 
   it("keeps a location when its deletion is cancelled", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let deleted = false;
     server.use(
       http.delete(api("/api/material/locations/3"), () => {

@@ -23,7 +23,7 @@ type ContactDraftOut = components["schemas"]["YouthLeaderContactDraftOut"];
 type MemberRef = components["schemas"]["MemberRef"];
 
 /** The API's permission for the search and the contact mail. */
-const SEARCH_PERMISSION = "members.may_see_qualities";
+const SEARCH_CAPABILITY = "members.view_qualifications";
 
 interface Filters {
   training_category: number[];
@@ -43,8 +43,8 @@ function qualification(t: QualificationOut): string {
  * trainings, each with a prefilled mail to contact them.
  */
 export function YouthLeaderSearch() {
-  const { can, loaded } = usePermissions();
-  const allowed = can(SEARCH_PERMISSION);
+  const { has, loaded } = usePermissions();
+  const allowed = has(SEARCH_CAPABILITY);
   const [filters, setFilters] = useState<Filters>({ training_category: [], activity_category: [] });
   const [contact, setContact] = useState<MemberRef | null>(null);
 
