@@ -1,37 +1,45 @@
-"""Shared, framework-agnostic permission helpers.
+"""The list scoping of the REST API.
 
-The row-level queryset-scoping algorithm the REST API uses, as the Django admin
-(``FilteredQuerysetAdminMixin``, removed in 3.0) used it before.
+A list shows the rows the caller may list, each annotated with whether the
+caller may also open it, both from the caller's grants (:mod:`access.policy`).
 """
 
+from access.policy import grants_of
 from django.db import models
+from django.db.models import Case
+from django.db.models import When
+
+#: The area whose ``.list`` and ``.view`` capabilities scope a model's lists.
+AREAS = {
+    "members.member": "members",
+    "members.freizeit": "excursions",
+    "members.membertraining": "trainings",
+    "members.memberwaitinglist": "waitinglist",
+    "finance.statement": "statements",
+    "mailer.message": "messages",
+}
 
 
 def scope_queryset(user, queryset, model=None):
-    """Restrict ``queryset`` to the objects ``user`` is allowed to list.
+    """Restrict ``queryset`` to the objects ``user`` may list.
 
-    The rules the admin's ``FilteredQuerysetAdminMixin.get_queryset`` applied:
-
-    * ``list_global_<model>`` grants listing; ``view_global_<model>`` additionally
-      grants full visibility of every row.
-    * Without ``view_global`` the rows are annotated with ``_viewable`` so callers
-      can distinguish "may list" from "may view in full".
-    * Without ``list_global`` the member-scoped filter is applied; users without a
-      linked ``member`` see nothing.
+    ``<area>.list`` puts a row into the list; ``<area>.view`` (which implies
+    ``list``) opens it. Unless the caller may view every row, the rows carry
+    ``_viewable``: whether the caller may open that one. Who may list only
+    (``list_global_<model>`` before) sees every row with ``_viewable`` false
+    where nothing else lets them open it.
     """
-    if model is None:
-        model = queryset.model
-    opts = model._meta
-    list_global_perm = "{}.list_global_{}".format(opts.app_label, opts.model_name)
-    if user.has_perm(list_global_perm):
-        view_global_perm = "{}.view_global_{}".format(opts.app_label, opts.model_name)
-        if user.has_perm(view_global_perm):
-            return queryset
-        if hasattr(user, "member"):
-            return user.member.annotate_view_permission(queryset, model=model)
-        return queryset.annotate(_viewable=models.Value(False))
-
-    if not hasattr(user, "member"):
-        return model.objects.none()
-
-    return user.member.filter_queryset_by_permissions(queryset, annotate=True, model=model)
+    model = model or queryset.model
+    area = AREAS[model._meta.concrete_model._meta.label_lower]
+    grants = grants_of(user)
+    listed = queryset.filter(grants.q(f"{area}.list", model))
+    if grants.can_all(f"{area}.view"):
+        return listed
+    viewable = grants.q(f"{area}.view", model)
+    return listed.annotate(
+        _viewable=Case(
+            When(viewable, then=models.Value(True)),
+            default=models.Value(False),
+            output_field=models.BooleanField(),
+        )
+    )

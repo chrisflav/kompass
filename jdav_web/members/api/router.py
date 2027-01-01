@@ -2,6 +2,9 @@
 
 import datetime
 
+from access.policy import can_all
+from access.policy import grants_of
+from access.policy import q
 from contrib.api.perms import authorize
 from contrib.api.perms import authorize_any
 from contrib.api.perms import Forbidden
@@ -66,14 +69,14 @@ def _apply_member_update(request, member, payload, validate_iban=False):
     if validate_iban and "iban" in data:
         check_iban(data["iban"])
     if "group_ids" in data:
-        authorize(request, "members.may_change_member_group")
+        authorize(request, "members.edit_groups")
         guards.check_rights_groups(
             request, "group_ids", data["group_ids"], member.group.values_list("pk", flat=True)
         )
     if "user_id" in data:
-        authorize(request, "members.may_set_auth_user")
+        authorize(request, "members.manage_logins")
     if any(field in data for field in schemas.MEMBER_ORGANIZATIONAL_FIELDS):
-        authorize(request, "members.may_change_organizationals")
+        authorize(request, "members.edit_organizational")
     changes = {key: data[key] for key in ("email", "alternative_email") if key in data}
     if data.get("user_id") is not None:
         # An unknown id is left to ``partial_clean`` below (422).
@@ -264,9 +267,7 @@ def create_excursion(request, payload: schemas.ExcursionCreate):
 @router.get("/excursions/{excursion_id}", response=schemas.ExcursionOut)
 def retrieve_excursion(request, excursion_id: int):
     """Full excursion detail with computed figures, authorized per object."""
-    return get_authorized(
-        request, schemas.excursion_detail(), excursion_id, "members.view_obj_freizeit"
-    )
+    return get_authorized(request, schemas.excursion_detail(), excursion_id, "excursions.view")
 
 
 @router.patch("/excursions/{excursion_id}", response=schemas.ExcursionOut)
@@ -291,8 +292,8 @@ def update_excursion(request, excursion_id: int, payload: schemas.ExcursionUpdat
             excursion.jugendleiter.values_list("pk", flat=True),
         )
     if any(field in data for field in schemas.EXCURSION_APPROVAL_FIELDS):
-        authorize(request, "members.manage_approval_excursion")
-        authorize(request, "members.view_approval_excursion")
+        authorize(request, "excursions.approve")
+        authorize(request, "excursions.view_approval")
     return save_payload(excursion, data, m2m=EXCURSION_M2M)
 
 
@@ -334,7 +335,7 @@ def create_member(request, payload: schemas.MemberCreate):
     guards.guard_create_member(request)
     data = payload.dict(exclude_unset=True)
     if data.get("group_ids"):
-        authorize(request, "members.may_change_member_group")
+        authorize(request, "members.edit_groups")
         guards.check_rights_groups(request, "group_ids", data["group_ids"])
     return 201, save_payload(Member(), data, m2m={"group_ids": "group"})
 
@@ -351,12 +352,7 @@ def list_registrations(request):
     """
     # The brief lists each registration's groups.
     queryset = MemberUnconfirmedProxy.objects.prefetch_related("group").order_by("lastname")
-    if request.user.has_perm("members.may_manage_all_registrations"):
-        return queryset
-    member = getattr(request.user, "member", None)
-    if member is None:
-        return MemberUnconfirmedProxy.objects.none()
-    return queryset.filter(group__in=member.leited_groups.all()).distinct()
+    return queryset.filter(q(request.user, "registrations.list", MemberUnconfirmedProxy))
 
 
 @router.get("/registrations/{registration_id}", response=schemas.MemberOut)
@@ -372,7 +368,7 @@ def retrieve_registration(request, registration_id: int):
         request,
         MemberUnconfirmedProxy,
         registration_id,
-        "members.view_obj_memberunconfirmedproxy",
+        "registrations.view",
     )
 
 
@@ -502,23 +498,13 @@ def list_trainings(request, member: int | None = None):
     # caller (``jdav_web.views.OWNED_MEDIA``: the training's or the member's
     # ``view_obj``), so the link is left out. Decided in one query, from the
     # same grants those rules check.
-    if not any(
-        user.has_perm(p)
-        for p in ("members.view_global_membertraining", "members.view_global_member")
-    ):
-        member = getattr(user, "member", None)
-        viewable = set()
-        if member is not None:
-            viewable = set(
-                Member._base_manager.filter(member.member_acl_q("view")).values_list(
-                    "pk", flat=True
-                )
-            )
-        manages_registrations = user.has_perm("members.may_manage_all_registrations")
+    if not (can_all(user, "trainings.view") or can_all(user, "members.view")):
+        grants = grants_of(user)
+        viewable = grants.q("trainings.view", Member) | grants.q("members.view", Member)
+        viewable |= grants.q("registrations.view", Member)
+        viewable = set(Member._base_manager.filter(viewable).values_list("pk", flat=True))
         for training in rows:
-            training.hide_certificate = training.member_id not in viewable and not (
-                manages_registrations and not training.member.confirmed
-            )
+            training.hide_certificate = training.member_id not in viewable
     return rows
 
 
@@ -534,7 +520,7 @@ TRAINING_RELATIONS = {"fks": ("member", "category"), "m2m": {"activity_ids": "ac
 
 def _authorize_training_success(request, data, global_perm):
     if any(field in data for field in TRAINING_SUCCESS_FIELDS):
-        authorize_any(request, "members.manage_success_trainings", global_perm)
+        authorize_any(request, "trainings.record_success", global_perm)
 
 
 @router.post("/trainings", response={201: schemas.TrainingOut})
@@ -546,7 +532,7 @@ def create_training(request, payload: schemas.MemberTrainingCreate):
     """
     guards.guard_create_training(request)
     data = payload.dict(exclude_unset=True)
-    _authorize_training_success(request, data, "members.add_global_membertraining")
+    _authorize_training_success(request, data, "trainings.edit")
     return 201, save_payload(MemberTraining(), data, **TRAINING_RELATIONS)
 
 
@@ -576,12 +562,12 @@ def update_training(request, training_id: int, payload: schemas.MemberTrainingUp
     """
     training = get_authorized(request, MemberTraining, training_id, guards.guard_change_training)
     data = payload.dict(exclude_unset=True)
-    _authorize_training_success(request, data, "members.change_global_membertraining")
+    _authorize_training_success(request, data, "trainings.edit")
     if data.get("member_id") not in (None, training.member_id):
         # An unknown id is left to ``partial_clean`` below (422).
         target = Member.all_objects.filter(pk=data["member_id"]).first()
         if target is not None:
-            authorize(request, "members.change_obj_membertraining", target)
+            authorize(request, "trainings.edit", target)
     return save_payload(training, data, **TRAINING_RELATIONS)
 
 
@@ -799,9 +785,7 @@ def list_waiters(request):
 @router.get("/waiters/{waiter_id}", response=schemas.WaiterOut)
 def retrieve_waiter(request, waiter_id: int):
     """Full waiting-list applicant detail, authorized per object."""
-    return get_authorized(
-        request, schemas.waiters(), waiter_id, "members.view_obj_memberwaitinglist"
-    )
+    return get_authorized(request, schemas.waiters(), waiter_id, "waitinglist.view")
 
 
 @router.patch("/waiters/{waiter_id}", response=schemas.WaiterOut)
@@ -969,7 +953,7 @@ def invite_as_user(request, member_id: int):
     internal email address or already has a linked account. Answers 204: the
     caller refetches the member through the detail route.
     """
-    authorize(request, "members.may_invite_as_user")
+    authorize(request, "members.manage_logins")
     member = get_authorized(request, Member, member_id, guards.guard_invite_as_user)
     if not member.invite_as_user(request.user):
         raise ValidationError(_("Member has no internal email address or is already registered."))
@@ -982,7 +966,7 @@ def request_password_reset(request, member_id: int):
 
     Authorized like :func:`invite_as_user`; answers 204.
     """
-    authorize(request, "members.may_invite_as_user")
+    authorize(request, "members.manage_logins")
     member = get_authorized(request, Member, member_id, guards.guard_request_password_reset)
     if not member.request_password_reset(request.user):
         raise ValidationError(_("Member has no linked account or no internal email address."))
@@ -1140,7 +1124,7 @@ def list_activity_categories(request):
 @router.post("/activity-categories", response={201: schemas.ActivityCategoryOut})
 def create_activity_category(request, payload: schemas.ActivityCategoryUpdate):
     """Create an activity category (``members.add_activitycategory``)."""
-    authorize(request, "members.add_activitycategory")
+    authorize(request, "activity_categories.manage")
     category = ActivityCategory(**payload.dict(exclude_unset=True))
     category.full_clean()
     category.save()
@@ -1157,7 +1141,7 @@ def retrieve_activity_category(request, category_id: int):
 @router.patch("/activity-categories/{category_id}", response=schemas.ActivityCategoryOut)
 def update_activity_category(request, category_id: int, payload: schemas.ActivityCategoryUpdate):
     """Update an activity category (``members.change_activitycategory``)."""
-    authorize(request, "members.change_activitycategory")
+    authorize(request, "activity_categories.manage")
     category = get_object_or_404(ActivityCategory, pk=category_id)
     data = payload.dict(exclude_unset=True)
     set_scalar_fields(category, data, list(data.keys()))
@@ -1169,7 +1153,7 @@ def update_activity_category(request, category_id: int, payload: schemas.Activit
 @router.delete("/activity-categories/{category_id}", response={204: None})
 def delete_activity_category(request, category_id: int):
     """Delete an activity category (``members.delete_activitycategory``)."""
-    authorize(request, "members.delete_activitycategory")
+    authorize(request, "activity_categories.manage")
     get_object_or_404(ActivityCategory, pk=category_id).delete()
     return 204, None
 
@@ -1184,7 +1168,7 @@ def list_training_categories(request):
 @router.post("/training-categories", response={201: schemas.TrainingCategoryOut})
 def create_training_category(request, payload: schemas.TrainingCategoryUpdate):
     """Create a training category (``members.add_trainingcategory``)."""
-    authorize(request, "members.add_trainingcategory")
+    authorize(request, "training_categories.manage")
     category = TrainingCategory(**payload.dict(exclude_unset=True))
     category.full_clean()
     category.save()
@@ -1201,7 +1185,7 @@ def retrieve_training_category(request, category_id: int):
 @router.patch("/training-categories/{category_id}", response=schemas.TrainingCategoryOut)
 def update_training_category(request, category_id: int, payload: schemas.TrainingCategoryUpdate):
     """Update a training category (``members.change_trainingcategory``)."""
-    authorize(request, "members.change_trainingcategory")
+    authorize(request, "training_categories.manage")
     category = get_object_or_404(TrainingCategory, pk=category_id)
     data = payload.dict(exclude_unset=True)
     set_scalar_fields(category, data, list(data.keys()))
@@ -1213,7 +1197,7 @@ def update_training_category(request, category_id: int, payload: schemas.Trainin
 @router.delete("/training-categories/{category_id}", response={204: None})
 def delete_training_category(request, category_id: int):
     """Delete a training category (``members.delete_trainingcategory``)."""
-    authorize(request, "members.delete_trainingcategory")
+    authorize(request, "training_categories.manage")
     get_object_or_404(TrainingCategory, pk=category_id).delete()
     return 204, None
 
@@ -1263,7 +1247,7 @@ def list_auth_users(request):
     ``GET /api/logindata/users`` for the account administration surface proper,
     which does carry ``member_name`` — behind ``logindata.view_logindatum``.
     """
-    authorize(request, "members.may_set_auth_user")
+    authorize(request, "members.manage_logins")
     # ``all_objects``: an unconfirmed registration holds an account just as
     # firmly as a confirmed member does, so leaving those out would report a
     # taken account free. Only the ids are read — names must not travel.
@@ -1284,7 +1268,7 @@ def list_auth_users(request):
 @router.get("/{member_id}", response=schemas.MemberOut)
 def retrieve_member(request, member_id: int):
     """Full member detail, authorized per object."""
-    return get_authorized(request, Member, member_id, "members.view_obj_member")
+    return get_authorized(request, Member, member_id, "members.view")
 
 
 @router.patch("/{member_id}", response=schemas.MemberOut)

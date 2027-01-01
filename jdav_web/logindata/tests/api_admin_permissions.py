@@ -25,6 +25,30 @@ PROXY_PERMISSIONS = [
     for model in ("logindatum", "authgroup")
     for action in ACTIONS
 ]
+#: Editing permission groups is ``roles.manage``, which is also the member
+#: access list editors' right: a permission group grants it with all of them.
+ROLE_EDITORS = [
+    ("members", "{}_{}".format(action, model))
+    for model in ("permissionmember", "permissiongroup")
+    for action in ACTIONS
+]
+#: The registration passwords are one capability, viewing included.
+REGISTRATION_PASSWORDS = [("logindata", f"{action}_registrationpassword") for action in ACTIONS]
+#: What reading or managing the accounts, groups and registration passwords
+#: takes: the capabilities are one right each, so a group grants all of a
+#: capability's codenames or none (a part is refused by the import).
+READERS = {
+    "view": [("logindata", "view_logindatum"), ("logindata", "view_authgroup")]
+    + REGISTRATION_PASSWORDS,
+    "change": [
+        ("logindata", f"{action}_{model}")
+        for model in ("logindatum", "authgroup")
+        for action in ("add", "change", "delete")
+    ]
+    + ROLE_EDITORS
+    + REGISTRATION_PASSWORDS,
+    "nothing": [("members", "view_group")],
+}
 AUTH_PERMISSIONS = [
     ("auth", "{}_{}".format(action, model)) for model in ("user", "group") for action in ACTIONS
 ]
@@ -44,7 +68,7 @@ class AccountManagementPermissionsTestCase(ApiTestMixin, TestCase):
     def setUpTestData(cls):
         super().setUpTestData()
         cls.managers = AuthGroup.objects.create(name="Verwaltung")
-        cls.managers.permissions.add(*permissions(PROXY_PERMISSIONS))
+        cls.managers.permissions.add(*permissions(PROXY_PERMISSIONS + ROLE_EDITORS))
         cls.manager = cls.staff_in_group("verwaltung", cls.managers)
         cls.legacy = AuthGroup.objects.create(name="Alte Rechte")
         cls.legacy.permissions.add(*permissions(AUTH_PERMISSIONS))
@@ -143,11 +167,10 @@ class AccountManagementPermissionsTestCase(ApiTestMixin, TestCase):
         self.assertEqual(list(self.subject.groups.all()), [self.managers])
 
     def test_proxy_permissions_the_caller_lacks_cannot_be_handed_out(self):
-        self.managers.permissions.remove(*permissions([("logindata", "delete_logindatum")]))
-        lacking = permissions([("logindata", "delete_logindatum")])[0]
+        lacking = permissions([("logindata", "create_personalaccesstoken")])[0]
         self.group.permissions.add(lacking)
         message = _("You cannot grant permissions you do not hold yourself: %(permissions)s") % {
-            "permissions": "logindata.delete_logindatum"
+            "permissions": "logindata.create_personalaccesstoken"
         }
         headers = self.auth(self.manager)
         r = self.request(
@@ -169,8 +192,9 @@ class AccountManagementPermissionsTestCase(ApiTestMixin, TestCase):
         self.assertFalse(self.subject.groups.exists())
 
     def test_an_account_with_proxy_permissions_the_caller_lacks_is_left_alone(self):
-        self.managers.permissions.remove(*permissions([("logindata", "delete_logindatum")]))
-        self.subject.user_permissions.add(*permissions([("logindata", "delete_logindatum")]))
+        self.subject.user_permissions.add(
+            *permissions([("logindata", "create_personalaccesstoken")])
+        )
         headers = self.auth(self.manager)
         url = "/api/logindata/users/{}".format(self.subject.pk)
         r = self.request("patch", url, {"is_active": False}, **headers)
@@ -186,17 +210,18 @@ class AccountManagementPermissionsTestCase(ApiTestMixin, TestCase):
         self.assertTrue(self.subject.is_active)
         self.assertTrue(self.subject.check_password("secret"))
 
-    def test_creating_an_account_needs_the_change_permission_too(self):
-        # Django's UserAdmin refuses its add view without the change permission.
+    def test_part_of_the_account_codenames_is_all_of_them(self):
+        # Managing accounts is one capability: a group holding some of its
+        # codenames grants all of it (the import lists that as a widening).
         self.managers.permissions.remove(*permissions([("logindata", "change_logindatum")]))
         payload = {"username": "neu", "password1": PASSWORD, "password2": PASSWORD}
         headers = self.auth(self.manager)
         r = self.request("post", "/api/logindata/users", payload, **headers)
-        self.assertEqual(r.status_code, 403, r.content)
-        self.assertFalse(User.objects.filter(username="neu").exists())
-        self.managers.permissions.add(*permissions([("logindata", "change_logindatum")]))
-        r = self.request("post", "/api/logindata/users", payload, **headers)
         self.assertEqual(r.status_code, 201, r.content)
+        self.managers.permissions.remove(*permissions(PROXY_PERMISSIONS))
+        r = self.request("post", "/api/logindata/users", dict(payload, username="neu2"), **headers)
+        self.assertEqual(r.status_code, 403, r.content)
+        self.assertFalse(User.objects.filter(username="neu2").exists())
 
     def read_routes(self):
         return [
@@ -210,9 +235,7 @@ class AccountManagementPermissionsTestCase(ApiTestMixin, TestCase):
 
     def reader(self, action):
         group = AuthGroup.objects.create(name="Nur {}".format(action))
-        group.permissions.add(
-            *permissions([("logindata", "{}_{}".format(action, m)) for m in READ_MODELS])
-        )
+        group.permissions.add(*permissions(READERS[action]))
         return self.staff_in_group("nur-{}".format(action), group)
 
     def test_view_or_change_opens_the_read_routes(self):
@@ -225,7 +248,7 @@ class AccountManagementPermissionsTestCase(ApiTestMixin, TestCase):
                     self.assertEqual(r.status_code, 200, r.content)
 
     def test_neither_view_nor_change_opens_no_read_route(self):
-        headers = self.auth(self.reader("add"))
+        headers = self.auth(self.reader("nothing"))
         for path in self.read_routes():
             with self.subTest(path=path):
                 r = self.client.get(path, **headers)

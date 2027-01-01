@@ -93,13 +93,13 @@ def _validate_upload(upload, max_upload_size, content_types):
 
 @router.get("/sections", response=list[SectionBrief])
 def list_sections(request):
-    authorize(request, "startpage.view_section")
+    authorize(request, "website.manage")
     return Section.objects.all().order_by("title")
 
 
 @router.post("/sections", response=SectionOut)
 def create_section(request, payload: SectionIn):
-    authorize(request, "startpage.add_section")
+    authorize(request, "website.manage")
     _check_urlname(payload.dict())
     section = Section(**payload.dict())
     section.full_clean()
@@ -109,13 +109,13 @@ def create_section(request, payload: SectionIn):
 
 @router.get("/sections/{section_id}", response=SectionOut)
 def retrieve_section(request, section_id: int):
-    authorize(request, "startpage.view_section")
+    authorize(request, "website.manage")
     return get_object_or_404(Section, pk=section_id)
 
 
 @router.put("/sections/{section_id}", response=SectionOut)
 def update_section(request, section_id: int, payload: SectionIn):
-    authorize(request, "startpage.change_section")
+    authorize(request, "website.manage")
     section = get_object_or_404(Section, pk=section_id)
     data = payload.dict()
     _check_urlname(data)
@@ -127,7 +127,7 @@ def update_section(request, section_id: int, payload: SectionIn):
 
 @router.delete("/sections/{section_id}")
 def delete_section(request, section_id: int):
-    authorize(request, "startpage.delete_section")
+    authorize(request, "website.manage")
     section = get_object_or_404(Section, pk=section_id)
     section.delete()
     return {"success": True}
@@ -138,13 +138,13 @@ def delete_section(request, section_id: int):
 
 @router.get("/posts", response=list[PostBrief])
 def list_posts(request):
-    authorize(request, "startpage.view_post")
+    authorize(request, "website.manage")
     return Post.objects.select_related("section").order_by("-date")
 
 
 @router.post("/posts", response=PostOut)
 def create_post(request, payload: PostIn):
-    authorize(request, "startpage.add_post")
+    authorize(request, "website.manage")
     data = payload.dict()
     _check_urlname(data)
     group_ids = data.pop("group_ids")
@@ -157,13 +157,13 @@ def create_post(request, payload: PostIn):
 
 @router.get("/posts/{post_id}", response=PostOut)
 def retrieve_post(request, post_id: int):
-    authorize(request, "startpage.view_post")
+    authorize(request, "website.manage")
     return get_object_or_404(Post, pk=post_id)
 
 
 @router.put("/posts/{post_id}", response=PostOut)
 def update_post(request, post_id: int, payload: PostIn):
-    authorize(request, "startpage.change_post")
+    authorize(request, "website.manage")
     post = get_object_or_404(Post, pk=post_id)
     data = payload.dict()
     _check_urlname(data)
@@ -177,7 +177,7 @@ def update_post(request, post_id: int, payload: PostIn):
 
 @router.delete("/posts/{post_id}")
 def delete_post(request, post_id: int):
-    authorize(request, "startpage.delete_post")
+    authorize(request, "website.manage")
     post = get_object_or_404(Post, pk=post_id)
     post.delete()
     return {"success": True}
@@ -188,13 +188,13 @@ def delete_post(request, post_id: int):
 
 @router.get("/faqs", response=list[FAQBrief])
 def list_faqs(request):
-    authorize(request, "startpage.view_faq")
+    authorize(request, "website.manage")
     return FAQ.objects.all().order_by("question")
 
 
 @router.post("/faqs", response=FAQOut)
 def create_faq(request, payload: FAQIn):
-    authorize(request, "startpage.add_faq")
+    authorize(request, "website.manage")
     faq = FAQ(**payload.dict())
     faq.full_clean()
     faq.save()
@@ -203,13 +203,13 @@ def create_faq(request, payload: FAQIn):
 
 @router.get("/faqs/{faq_id}", response=FAQOut)
 def retrieve_faq(request, faq_id: int):
-    authorize(request, "startpage.view_faq")
+    authorize(request, "website.manage")
     return get_object_or_404(FAQ, pk=faq_id)
 
 
 @router.put("/faqs/{faq_id}", response=FAQOut)
 def update_faq(request, faq_id: int, payload: FAQIn):
-    authorize(request, "startpage.change_faq")
+    authorize(request, "website.manage")
     faq = get_object_or_404(FAQ, pk=faq_id)
     data = payload.dict()
     set_scalar_fields(faq, data, list(data.keys()))
@@ -220,7 +220,7 @@ def update_faq(request, faq_id: int, payload: FAQIn):
 
 @router.delete("/faqs/{faq_id}")
 def delete_faq(request, faq_id: int):
-    authorize(request, "startpage.delete_faq")
+    authorize(request, "website.manage")
     faq = get_object_or_404(FAQ, pk=faq_id)
     faq.delete()
     return {"success": True}
@@ -241,13 +241,13 @@ def list_links(request, include_hidden: bool = False):
     """
     if not include_hidden:
         return Link.objects.filter(visible=True).order_by("title")
-    authorize(request, "startpage.view_link")
+    authorize(request, "website.manage")
     return Link.objects.all().order_by("title")
 
 
 @router.post("/links", response=LinkOut)
 def create_link(request, payload: LinkIn):
-    authorize(request, "startpage.add_link")
+    authorize(request, "website.manage")
     link = Link(**payload.dict())
     link.full_clean()
     link.save()
@@ -256,13 +256,13 @@ def create_link(request, payload: LinkIn):
 
 @router.get("/links/{link_id}", response=LinkOut)
 def retrieve_link(request, link_id: int):
-    authorize(request, "startpage.view_link")
+    authorize(request, "website.manage")
     return get_object_or_404(Link, pk=link_id)
 
 
 @router.put("/links/{link_id}", response=LinkOut)
 def update_link(request, link_id: int, payload: LinkIn):
-    authorize(request, "startpage.change_link")
+    authorize(request, "website.manage")
     link = get_object_or_404(Link, pk=link_id)
     data = payload.dict()
     set_scalar_fields(link, data, list(data.keys()))
@@ -274,7 +274,7 @@ def update_link(request, link_id: int, payload: LinkIn):
 @router.post("/links/{link_id}/icon", response=LinkOut)
 def upload_link_icon(request, link_id: int, icon: UploadedFile = File(...)):
     """Set a link's icon, honoring the field's 5 MiB / image content-type limit."""
-    authorize(request, "startpage.change_link")
+    authorize(request, "website.manage")
     link = get_object_or_404(Link, pk=link_id)
     _validate_upload(icon, 5, content_types=IMAGE_TYPES)
     link.icon = icon
@@ -284,7 +284,7 @@ def upload_link_icon(request, link_id: int, icon: UploadedFile = File(...)):
 
 @router.delete("/links/{link_id}")
 def delete_link(request, link_id: int):
-    authorize(request, "startpage.delete_link")
+    authorize(request, "website.manage")
     link = get_object_or_404(Link, pk=link_id)
     link.delete()
     return {"success": True}
@@ -295,14 +295,14 @@ def delete_link(request, link_id: int):
 
 @router.get("/images", response=list[ImageOut])
 def list_images(request):
-    authorize(request, "startpage.view_image")
+    authorize(request, "website.manage")
     return Image.objects.all().order_by("id")
 
 
 @router.post("/images", response=ImageOut)
 def create_image(request, post_id: int = Form(...), f: UploadedFile = File(...)):
     """Attach an image file to a post, honoring the field's 10 MiB limit."""
-    authorize(request, "startpage.add_image")
+    authorize(request, "website.manage")
     post = get_object_or_404(Post, pk=post_id)
     _validate_upload(f, 10, IMAGE_TYPES)
     return Image.objects.create(post=post, f=f)
@@ -310,7 +310,7 @@ def create_image(request, post_id: int = Form(...), f: UploadedFile = File(...))
 
 @router.get("/images/{image_id}", response=ImageOut)
 def retrieve_image(request, image_id: int):
-    authorize(request, "startpage.view_image")
+    authorize(request, "website.manage")
     return get_object_or_404(Image, pk=image_id)
 
 
@@ -321,7 +321,7 @@ def replace_image_file(request, image_id: int, f: UploadedFile = File(...)):
     Exposed as ``POST`` (not ``PUT``) because ninja's ``PUT`` multipart handling
     needs an extra middleware that is not enabled in this project.
     """
-    authorize(request, "startpage.change_image")
+    authorize(request, "website.manage")
     image = get_object_or_404(Image, pk=image_id)
     _validate_upload(f, 10, IMAGE_TYPES)
     image.f = f
@@ -331,7 +331,7 @@ def replace_image_file(request, image_id: int, f: UploadedFile = File(...)):
 
 @router.delete("/images/{image_id}")
 def delete_image(request, image_id: int):
-    authorize(request, "startpage.delete_image")
+    authorize(request, "website.manage")
     image = get_object_or_404(Image, pk=image_id)
     image.delete()
     return {"success": True}
@@ -342,13 +342,13 @@ def delete_image(request, image_id: int):
 
 @router.get("/member-on-posts", response=list[MemberOnPostBrief])
 def list_member_on_posts(request):
-    authorize(request, "startpage.view_memberonpost")
+    authorize(request, "website.manage")
     return MemberOnPost.objects.all().order_by("id")
 
 
 @router.post("/member-on-posts", response=MemberOnPostOut)
 def create_member_on_post(request, payload: MemberOnPostIn):
-    authorize(request, "startpage.add_memberonpost")
+    authorize(request, "website.manage")
     data = payload.dict()
     member_ids = data.pop("member_ids")
     member_on_post = MemberOnPost(**data)
@@ -360,13 +360,13 @@ def create_member_on_post(request, payload: MemberOnPostIn):
 
 @router.get("/member-on-posts/{mop_id}", response=MemberOnPostOut)
 def retrieve_member_on_post(request, mop_id: int):
-    authorize(request, "startpage.view_memberonpost")
+    authorize(request, "website.manage")
     return get_object_or_404(MemberOnPost, pk=mop_id)
 
 
 @router.put("/member-on-posts/{mop_id}", response=MemberOnPostOut)
 def update_member_on_post(request, mop_id: int, payload: MemberOnPostIn):
-    authorize(request, "startpage.change_memberonpost")
+    authorize(request, "website.manage")
     member_on_post = get_object_or_404(MemberOnPost, pk=mop_id)
     data = payload.dict()
     member_ids = data.pop("member_ids")
@@ -379,7 +379,7 @@ def update_member_on_post(request, mop_id: int, payload: MemberOnPostIn):
 
 @router.delete("/member-on-posts/{mop_id}")
 def delete_member_on_post(request, mop_id: int):
-    authorize(request, "startpage.delete_memberonpost")
+    authorize(request, "website.manage")
     member_on_post = get_object_or_404(MemberOnPost, pk=mop_id)
     member_on_post.delete()
     return {"success": True}

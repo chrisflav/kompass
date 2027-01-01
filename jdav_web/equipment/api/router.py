@@ -18,6 +18,7 @@ from collections import Counter
 from datetime import date
 from datetime import timedelta
 
+from access.policy import can_all
 from contrib.api.perms import authorize
 from contrib.api.perms import Forbidden
 from contrib.api.perms import get_member
@@ -63,8 +64,8 @@ from . import serialize
 
 router = Router()
 
-INVENTORY = "equipment.manage_inventory"
-LENDING = "equipment.manage_lending"
+INVENTORY = "equipment.inventory"
+LENDING = "equipment.lending"
 
 ALLOWED_PHOTO_TYPES = ("image/jpeg", "image/png", "image/gif", "image/webp")
 MAX_PHOTO_SIZE = 10 * 1024 * 1024
@@ -78,7 +79,7 @@ def _validate_upload(upload, content_types, max_size):
 
 
 def _can(request, perm):
-    return request.user.has_perm(perm)
+    return can_all(request.user, perm)
 
 
 def _manager(request):

@@ -10,7 +10,6 @@ from audit.models import AuditEntry
 from audit.testing import AuditTestMixin
 from contrib.testing import ApiTestMixin
 from django.contrib.auth.models import AnonymousUser
-from django.contrib.auth.models import Group
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
@@ -21,6 +20,7 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils.functional import SimpleLazyObject
 from logindata.models import PersonalAccessToken
+from members.models import Group as MemberGroup
 from oauth2_provider.models import get_access_token_model
 
 
@@ -33,8 +33,10 @@ class ScopeTestCase(AuditTestMixin, ApiTestMixin, TestCase):
         with CaptureQueriesContext(connection) as queries:
             with context.scope(actor="command:test") as scope:
                 with self.captureOnCommitCallbacks(execute=True):
-                    Group.objects.create(name="Eins")
-                    Group.objects.create(name="Zwei")
+                    # Member groups: a permission group would also be
+                    # imported into a role (access.sync), two entries more.
+                    MemberGroup.objects.create(name="Eins")
+                    MemberGroup.objects.create(name="Zwei")
                     audit.event("auth.logout", transactional=False)
                 self.assertEqual(len(scope.entries), 3)
         self.assertEqual(len(inserts(queries.captured_queries)), 1)

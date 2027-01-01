@@ -30,9 +30,15 @@ class LudwigsburgalpinDocumentsApiTestCase(ApiTestMixin, TestCase):
         cls.plain_user = User.objects.create_user(
             username="plain", password="secret", is_staff=True
         )
+        # The events are one capability, ``events.manage``, which includes
+        # viewing them (a view-only grant can't be imported). Like the
+        # account on the Ludwigsburg database, this one holds add, change and
+        # delete without view.
         cls.viewer_user = grant(
             User.objects.create_user(username="viewer", password="secret", is_staff=True),
-            "view_termin",
+            "add_termin",
+            "change_termin",
+            "delete_termin",
         )
 
     def post_overview(self, user, payload=None):

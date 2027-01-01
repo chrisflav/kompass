@@ -13,6 +13,9 @@ are labels, not personal data, and are shown.
 
 from collections import defaultdict
 
+from access.mapping import classify
+from access.mapping import MAPPING  # noqa: F401 (the report's callers read it here)
+from access.mapping import merges
 from django.contrib.auth.models import Group as AuthGroup
 from django.contrib.auth.models import User
 from django.utils import timezone
@@ -22,10 +25,6 @@ from members.models import Group
 from members.models import Member
 from members.models import PermissionGroup
 from members.models import PermissionMember
-
-from access.mapping import MAPPING  # noqa: F401 (the report's callers read it here)
-from access.mapping import classify
-from access.mapping import merges
 
 # The decisions that wait for this report, by capability.
 DECISIONS = {

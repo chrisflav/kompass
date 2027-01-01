@@ -373,12 +373,8 @@ class MessageTestCase(BasicMailerTestCase):
         expected_from = f"{self.sender.name} <{self.sender.association_email}>"
         self.assertEqual(from_addr, expected_from)
 
-    def test_filter_queryset_by_change_permissions_member(self):
-        """Test filter_queryset_by_change_permissions_member filters by creator"""
-        filtered = Message.filter_queryset_by_change_permissions_member(
-            self.sender, Message.objects.all()
-        )
-        self.assertEqual(filtered.count(), 0)
+    def test_change_capability(self):
+        self.assertEqual(Message.change_capability, "messages.edit")
 
 
 class PersonalisedSubmitTestCase(BasicMailerTestCase):

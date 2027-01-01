@@ -81,8 +81,12 @@ ANONYMISED_APPLICATION_CODE = "anonymised_application"
 
 
 def has_kompass_access(user):
-    """Whether ``user`` may use Kompass: the admin's own test, ``AdminSite.has_permission``."""
-    return user.is_active and user.is_staff
+    """Whether ``user`` may use Kompass: an active account holding ``kompass.use``,
+    which the base role grants to every account with ``is_staff``. A superuser
+    without it may not, as before."""
+    from access.policy import can
+
+    return user.is_active and can(user, "kompass.use")
 
 
 def is_api_token(access_token):

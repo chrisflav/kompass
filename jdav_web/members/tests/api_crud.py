@@ -716,11 +716,12 @@ class MembersCrudApiTestCase(ApiTestMixin, TestCase):
         self.assertFalse(InvitationToGroup.objects.filter(waiter=waiter.pk).exists())
 
     def test_promote_waiter_refused(self):
-        """Inviting alone is not enough: promoting removes the entry."""
+        """Viewing the waiting list is not enough: promoting changes and removes
+        the entry (``waitinglist.manage``, which any of its codenames grants)."""
         waiter = self._waiter()
         for username, codename in (
-            ("promoinvite", "change_global_memberwaitinglist"),
-            ("promodelete", "delete_global_memberwaitinglist"),
+            ("promoview", "view_global_memberwaitinglist"),
+            ("promolist", "list_global_memberwaitinglist"),
         ):
             user, _ = make_member_user(username)
             r = self.post(

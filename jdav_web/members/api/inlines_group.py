@@ -151,7 +151,7 @@ class WaiterInvitationOut(ModelSchema):
 )
 def list_registration_passwords(request, group_id: int):
     """List a group's registration passwords (``members.view_group``)."""
-    authorize(request, "members.view_group")
+    authorize(request, "groups.view")
     group = get_object_or_404(Group, pk=group_id)
     return group.registrationpassword_set.all().order_by("id")
 
@@ -162,7 +162,7 @@ def list_registration_passwords(request, group_id: int):
 )
 def create_registration_password(request, group_id: int, payload: RegistrationPasswordCreate):
     """Add a registration password to a group (``members.change_group``)."""
-    authorize(request, "members.change_group")
+    authorize(request, "groups.manage")
     group = get_object_or_404(Group, pk=group_id)
     password = RegistrationPassword(group=group, password=payload.password)
     password.full_clean()
@@ -173,7 +173,7 @@ def create_registration_password(request, group_id: int, payload: RegistrationPa
 @router.patch("/registration-passwords/{password_id}", response=RegistrationPasswordOut)
 def update_registration_password(request, password_id: int, payload: RegistrationPasswordUpdate):
     """Update a registration password (``members.change_group``)."""
-    authorize(request, "members.change_group")
+    authorize(request, "groups.manage")
     password = get_object_or_404(RegistrationPassword, pk=password_id)
     return save_payload(password, payload.dict(exclude_unset=True), fks=("group",))
 
@@ -181,7 +181,7 @@ def update_registration_password(request, password_id: int, payload: Registratio
 @router.delete("/registration-passwords/{password_id}", response={204: None})
 def delete_registration_password(request, password_id: int):
     """Delete a registration password (``members.change_group``)."""
-    authorize(request, "members.change_group")
+    authorize(request, "groups.manage")
     get_object_or_404(RegistrationPassword, pk=password_id).delete()
     return 204, None
 
@@ -196,8 +196,8 @@ def list_permission_groups(request, group_id: int):
     Gated on ``change_group`` (not the weaker ``view_group``): the ACL is
     sensitive, so it is only readable by users who may edit the group.
     """
-    authorize(request, "members.change_group")
-    authorize_any(request, "members.view_permissiongroup", "members.change_permissiongroup")
+    authorize(request, "groups.manage")
+    authorize_any(request, "roles.view", "roles.manage")
     group = get_object_or_404(Group, pk=group_id)
     return PermissionGroup.objects.filter(group=group).order_by("id")
 
@@ -213,8 +213,8 @@ def create_permission_group(request, group_id: int, payload: PermissionGroupUpda
     has a one-to-one link to the group, so ``full_clean`` rejects a second record
     for a group that already has one (→ 422).
     """
-    authorize(request, "members.change_group")
-    authorize(request, "members.add_permissiongroup")
+    authorize(request, "groups.manage")
+    authorize(request, "roles.manage")
     group = get_object_or_404(Group, pk=group_id)
     permission_group = PermissionGroup(group=group)
     permission_group.full_clean()
@@ -229,8 +229,8 @@ def update_permission_group(request, permission_group_id: int, payload: Permissi
 
     SENSITIVE: the supplied ``*_ids`` grant object permissions.
     """
-    authorize(request, "members.change_group")
-    authorize(request, "members.change_permissiongroup")
+    authorize(request, "groups.manage")
+    authorize(request, "roles.manage")
     permission_group = get_object_or_404(PermissionGroup, pk=permission_group_id)
     set_relations(permission_group, payload.dict(exclude_unset=True), ACL_M2M)
     return permission_group
@@ -239,8 +239,8 @@ def update_permission_group(request, permission_group_id: int, payload: Permissi
 @router.delete("/permission-groups/{permission_group_id}", response={204: None})
 def delete_permission_group(request, permission_group_id: int):
     """Delete the group's ACL record (``members.change_group``). SENSITIVE."""
-    authorize(request, "members.change_group")
-    authorize(request, "members.delete_permissiongroup")
+    authorize(request, "groups.manage")
+    authorize(request, "roles.manage")
     get_object_or_404(PermissionGroup, pk=permission_group_id).delete()
     return 204, None
 
@@ -254,7 +254,7 @@ def delete_permission_group(request, permission_group_id: int):
 )
 def list_klettertreff_attendees(request, klettertreff_id: int):
     """List a klettertreff's attendees (``members.view_klettertreff``)."""
-    authorize(request, "members.view_klettertreff")
+    authorize(request, "klettertreff.view")
     klettertreff = get_object_or_404(Klettertreff, pk=klettertreff_id)
     return klettertreff_attendees().filter(klettertreff=klettertreff)
 
@@ -265,7 +265,7 @@ def list_klettertreff_attendees(request, klettertreff_id: int):
 )
 def add_klettertreff_attendee(request, klettertreff_id: int, payload: KlettertreffAttendeeCreate):
     """Add a member as attendee of a klettertreff (``members.change_klettertreff``)."""
-    authorize(request, "members.change_klettertreff")
+    authorize(request, "klettertreff.manage")
     klettertreff = get_object_or_404(Klettertreff, pk=klettertreff_id)
     member = get_object_or_404(Member, pk=payload.member_id)
     attendee = KlettertreffAttendee(klettertreff=klettertreff, member=member)
@@ -277,7 +277,7 @@ def add_klettertreff_attendee(request, klettertreff_id: int, payload: Klettertre
 @router.delete("/attendees/{attendee_id}", response={204: None})
 def remove_klettertreff_attendee(request, attendee_id: int):
     """Remove a klettertreff attendee (``members.change_klettertreff``)."""
-    authorize(request, "members.change_klettertreff")
+    authorize(request, "klettertreff.manage")
     get_object_or_404(KlettertreffAttendee, pk=attendee_id).delete()
     return 204, None
 
@@ -293,7 +293,5 @@ def list_waiter_invitations(request, waiter_id: int):
     waiting-list detail; gated on the waiter's object-level
     ``members.view_obj_memberwaitinglist`` permission.
     """
-    waiter = get_authorized(
-        request, MemberWaitingList, waiter_id, "members.view_obj_memberwaitinglist"
-    )
+    waiter = get_authorized(request, MemberWaitingList, waiter_id, "waitinglist.view")
     return waiter.invitationtogroup_set.order_by("-pk")

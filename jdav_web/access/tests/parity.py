@@ -187,12 +187,12 @@ class LudwigsburgImportTestCase(ImportMixin, LudwigsburgFixture, TestCase):
                 )
             },
         )
-        # The base role, for every account with Kompass access.
+        # The base role, held by every account with Kompass access without
+        # an assignment.
         base = Role.objects.get(origin="kompass")
-        self.assertEqual(
-            RoleAssignment.objects.filter(role=base).count(),
-            User.objects.filter(is_staff=True).count(),
-        )
+        self.assertFalse(base.assignments.exists())
+        self.assertTrue(Grants.for_user(self.accounts[42]).can("kompass.use"))
+        self.assertTrue(Grants.for_user(self.accounts[42]).can("members.view", self.members[1042]))
 
     def test_a_rerun_changes_nothing(self):
         importer.run()
@@ -212,9 +212,7 @@ class LudwigsburgImportTestCase(ImportMixin, LudwigsburgFixture, TestCase):
         self.accounts[2].groups.clear()
         importer.run()
         self.assertFalse(
-            RoleAssignment.objects.filter(user=self.accounts[2], source="migration")
-            .exclude(origin__startswith="kompass")
-            .exists()
+            RoleAssignment.objects.filter(user=self.accounts[2], source="migration").exists()
         )
         self.assertTrue(RoleAssignment.objects.filter(role=manual).exists())
         # The imported "Finance" makes way for the manual one.

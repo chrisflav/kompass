@@ -47,9 +47,8 @@ class CommonModelTestCase(TestCase):
         )
         self.assertEqual(meta.default_permissions, expected_permissions)
 
-    def test_filter_queryset_by_change_permissions_member(self):
-        # `filter_queryset_by_change_permissions_member` is a no-op
-        self.assertEqual(CommonModel.filter_queryset_by_change_permissions_member(None, 42), 42)
+    def test_no_change_capability_by_default(self):
+        self.assertIsNone(CommonModel.change_capability)
 
 
 class GlobalPermissionRulesTestCase(TestCase):

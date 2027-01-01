@@ -532,9 +532,7 @@ class Freizeit(CommonModel):
         queryset = queryset.filter(Q(groups__in=groups) | Q(jugendleiter__pk=member.pk)).distinct()
         return queryset
 
-    @classmethod
-    def filter_queryset_by_change_permissions_member(cls, member, queryset):
-        return Freizeit.filter_queryset_by_permissions(member, queryset)
+    change_capability = "excursions.edit"
 
     def crisis_intervention_list_pdf(self, save_only=False):
         """

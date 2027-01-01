@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from access.policy import can_all
 from django.contrib.contenttypes.fields import GenericRelation
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
@@ -31,7 +32,7 @@ class MemberNoteList(models.Model):
     def filter_queryset_by_change_permissions(user, queryset=None):
         if queryset is None:
             queryset = MemberNoteList.objects.all()
-        if user.has_perm("members.change_membernotelist"):
+        if can_all(user, "notelists.manage"):
             return queryset
         else:
             return MemberNoteList.objects.none()

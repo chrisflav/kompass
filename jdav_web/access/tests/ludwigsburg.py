@@ -105,6 +105,8 @@ ACCOUNTS = sorted(set(EVERYONE) | {1, 17, 42, 43, 44})
 SUPERUSERS = {1, 4, 11, 24}
 #: The made-up account holding account 11's groups without being a superuser.
 ELEVEN = "11 ohne Superuser"
+#: A made-up account without Kompass access, whose member leads an excursion.
+NO_ACCESS = "ohne Kompass-Zugang"
 
 #: Member id -> account id, for the members the report names with an account.
 MEMBERS = {92: 11, 115: 2, 118: 1, 127: 10, 131: 14, 148: 19, 178: 23, 186: 18, 216: 21,
@@ -143,10 +145,12 @@ class LudwigsburgFixture:
         for pk in ACCOUNTS:
             cls.accounts[pk] = make_user(f"konto{pk}", is_superuser=pk in SUPERUSERS)
         cls.accounts[ELEVEN] = make_user("konto11b")
+        cls.accounts[NO_ACCESS] = make_user("konto50", is_staff=False)
         # Accounts 16 and 31 get a member the report doesn't show, 42 a member in no group.
         cls.members = {}
         for member_id, account in sorted(MEMBERS.items()) + [(1016, 16), (1031, 31), (1042, 42)]:
             cls.members[member_id] = make_member(f"M{member_id}", user=cls.accounts[account])
+        cls.members[1050] = make_member("M1050", user=cls.accounts[NO_ACCESS])
         for member_id in (393, 427):
             cls.members[member_id] = make_member(f"M{member_id}")
         cls.members[1011] = make_member("M1011", user=cls.accounts[ELEVEN])
@@ -203,7 +207,7 @@ class LudwigsburgFixture:
         cls.objects_groups = [cls.groups[17], cls.groups[8], cls.groups[2]]
         kobolde = make_excursion("Kobolde", leaders=[cls.members[178]], groups=[cls.groups[17]])
         fuechse = make_excursion("Füchse", groups=[cls.groups[8]])
-        jl = make_excursion("JL", leaders=[cls.members[92]])
+        jl = make_excursion("JL", leaders=[cls.members[92], cls.members[1050]])
         cls.objects_excursions = [kobolde, fuechse, jl]
         cls.objects_statements = [
             Statement.objects.create(short_description="Frei", created_by=cls.members[178]),

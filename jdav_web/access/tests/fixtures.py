@@ -23,7 +23,9 @@ from members.models import MemberTraining
 from members.models import MemberWaitingList
 from members.models import TrainingCategory
 
+from ..models import BASE_ROLE
 from ..models import Grant
+from ..models import RELATIONS_ROLE
 from ..models import Role
 from ..models import RoleAssignment
 
@@ -168,6 +170,10 @@ class AccessFixture:
         cls.intervention = Intervention.objects.create(
             ljp_proposal=cls.ljp, date_start=timezone.now(), duration=2, activity="x"
         )
+        # The accounts start without roles: not even the base role, which
+        # every account with Kompass access holds.
+        RoleAssignment.objects.all().delete()
+        Role.objects.filter(origin__in=[BASE_ROLE, RELATIONS_ROLE]).delete()
 
     def holder(self, *grants, user=None):
         """``user`` (the group leader's account by default), holding ``grants``

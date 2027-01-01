@@ -5599,7 +5599,7 @@
             }
           }
         },
-        "description": "Create a draft statement (requires the global add permission).",
+        "description": "Create a draft statement (``statements.create``).",
         "tags": [
           "finance"
         ],

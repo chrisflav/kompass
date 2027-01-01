@@ -53,28 +53,28 @@ class LedgerUpdate(Schema):
 @router.get("/", response=list[LedgerListOut])
 def list_ledgers(request):
     """List all ledgers (default ``finance.view_ledger`` perm, checked globally)."""
-    authorize(request, "finance.view_ledger")
+    authorize(request, "ledgers.manage")
     return Ledger.objects.all().order_by("name")
 
 
 @router.post("/", response=LedgerDetailOut)
 def create_ledger(request, payload: LedgerCreate):
     """Create a ledger (default ``finance.add_ledger`` perm)."""
-    authorize(request, "finance.add_ledger")
+    authorize(request, "ledgers.manage")
     return Ledger.objects.create(name=payload.name)
 
 
 @router.get("/{ledger_id}", response=LedgerDetailOut)
 def retrieve_ledger(request, ledger_id: int):
     """Ledger detail (default ``finance.view_ledger`` perm)."""
-    authorize(request, "finance.view_ledger")
+    authorize(request, "ledgers.manage")
     return get_object_or_404(Ledger, pk=ledger_id)
 
 
 @router.patch("/{ledger_id}", response=LedgerDetailOut)
 def update_ledger(request, ledger_id: int, payload: LedgerUpdate):
     """Update a ledger (default ``finance.change_ledger`` perm)."""
-    authorize(request, "finance.change_ledger")
+    authorize(request, "ledgers.manage")
     ledger = get_object_or_404(Ledger, pk=ledger_id)
     for field, value in payload.dict(exclude_unset=True).items():
         setattr(ledger, field, value)
@@ -85,7 +85,7 @@ def update_ledger(request, ledger_id: int, payload: LedgerUpdate):
 @router.delete("/{ledger_id}", response={204: None})
 def delete_ledger(request, ledger_id: int):
     """Delete a ledger (default ``finance.delete_ledger`` perm)."""
-    authorize(request, "finance.delete_ledger")
+    authorize(request, "ledgers.manage")
     ledger = get_object_or_404(Ledger, pk=ledger_id)
     ledger.delete()
     return 204, None

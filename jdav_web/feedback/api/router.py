@@ -50,8 +50,8 @@ def _clean_message(raw, empty_error, too_long_error):
 def guard_change(request):
     """Changing or answering a note needs ``view`` as well, so changing it is
     never a way around the view permission."""
-    authorize(request, "feedback.view_feedback")
-    authorize(request, "feedback.change_feedback")
+    authorize(request, "feedback.view")
+    authorize(request, "feedback.manage")
 
 
 @router.post("", auth=optional_bearer, response=FeedbackOut)
@@ -84,7 +84,7 @@ def create_feedback(request, payload: FeedbackIn):
 @router.get("", response=list[FeedbackBrief])
 def list_feedback(request):
     """All feedback, newest first."""
-    authorize(request, "feedback.view_feedback")
+    authorize(request, "feedback.view")
     return Feedback.objects.select_related("submitted_by")
 
 
@@ -100,7 +100,7 @@ def _get_feedback(feedback_id):
 @router.get("/{feedback_id}", response=FeedbackOut)
 def retrieve_feedback(request, feedback_id: int):
     """One piece of feedback."""
-    authorize(request, "feedback.view_feedback")
+    authorize(request, "feedback.view")
     return _get_feedback(feedback_id)
 
 
@@ -203,6 +203,6 @@ def reopen_feedback(request, feedback_id: int):
 @router.delete("/{feedback_id}", response={204: None})
 def delete_feedback(request, feedback_id: int):
     """Discard a piece of feedback once it has been dealt with."""
-    authorize(request, "feedback.delete_feedback")
+    authorize(request, "feedback.manage")
     get_object_or_404(Feedback, pk=feedback_id).delete()
     return 204, None

@@ -15,6 +15,7 @@ import datetime
 import re
 from typing import Literal
 
+from access.policy import can_all
 from contrib.api.auth import AnonymisedBearer
 from contrib.api.perms import authorize
 from contrib.api.perms import Forbidden
@@ -49,10 +50,10 @@ router = Router(auth=AnonymisedBearer())
 #: Who may read each table: whoever may already list everything it counts.
 TABLE_GUARDS = {
     KLETTERTREFF: guards.guard_view_klettertreff,
-    EXCURSIONS: requires("members.view_global_freizeit"),
-    EXCURSION_PARTICIPANTS: requires("members.view_global_freizeit"),
-    MEMBERS_GROUP_AGE: requires("members.list_global_member"),
-    MEMBERS_GROUP_GENDER: requires("members.list_global_member"),
+    EXCURSIONS: requires("excursions.view"),
+    EXCURSION_PARTICIPANTS: requires("excursions.view"),
+    MEMBERS_GROUP_AGE: requires("members.list"),
+    MEMBERS_GROUP_GENDER: requires("members.list"),
 }
 
 #: The largest page of feedback.
@@ -185,7 +186,7 @@ def group_name(group):
 def catalogue(request):
     """The groups, age bands and genders the tables use, and the stored snapshots."""
     tables = [table for table in TABLES if may(request, TABLE_GUARDS[table])]
-    feedback = request.user.has_perm("feedback.view_feedback")
+    feedback = can_all(request.user, "feedback.view")
     if not tables and not feedback:
         raise Forbidden(_("You may read none of the anonymised tables."))
     return {
@@ -274,7 +275,7 @@ def read_feedback(request, limit: str = "50", offset: str = "0"):
     note's ID, text, date and status and the answers' text and date are given;
     resolved notes older than ``API_ANONYMISED_FEEDBACK_MONTHS`` are left out.
     """
-    authorize(request, "feedback.view_feedback")
+    authorize(request, "feedback.view")
     if not anonymised.NUMBER_RE.fullmatch(limit) or not 1 <= int(limit) <= MAX_LIMIT:
         raise ValidationError(
             {"limit": [_("Give a limit from 1 to %(max)s.") % {"max": MAX_LIMIT}]}

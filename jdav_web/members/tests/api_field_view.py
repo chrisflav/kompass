@@ -177,12 +177,17 @@ class FieldViewPermissionsTestCase(FieldViewFixture, TestCase):
         # The admin's ``field_view_permissions``, without asking the admin: a
         # field gated on a permission that is not listed here, or listed here
         # and not gated, fails.
+        # ``members.manage_logins`` (D6): linking an account and inviting to
+        # one are one right, so the member's ``permissions`` flags also show
+        # the invitation; they are flags, not a hidden field.
         for codename, fields in MEMBER_FIELDS.items():
             with self.subTest(codename=codename):
                 revealed = self.revealed(self.member, codename.split(".")[1])
-                self.assertEqual(revealed, set(fields))
+                self.assertEqual(revealed - {"permissions"}, set(fields))
         revealed = self.revealed(self.member, *(c.split(".")[1] for c in MEMBER_FIELDS))
-        self.assertEqual(revealed, {f for fields in MEMBER_FIELDS.values() for f in fields})
+        self.assertEqual(
+            revealed - {"permissions"}, {f for fields in MEMBER_FIELDS.values() for f in fields}
+        )
         revealed = self.revealed(self.excursion_detail, "view_approval_excursion")
         self.assertEqual(revealed, set(EXCURSION_FIELDS))
 

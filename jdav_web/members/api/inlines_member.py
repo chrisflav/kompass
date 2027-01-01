@@ -148,8 +148,8 @@ class MemberPermissionIn(AclGrantsIn):
 @router.get("/{member_id}/emergency-contacts", response=list[MemberEmergencyContactOut])
 def list_emergency_contacts(request, member_id: int):
     """List a member's emergency contacts (parent ``view`` + model ``view_obj``)."""
-    member = get_authorized(request, Member, member_id, "members.view_obj_member")
-    authorize(request, "members.view_obj_emergencycontact", member)
+    member = get_authorized(request, Member, member_id, "members.view")
+    authorize(request, "members.view", member)
     return member.emergencycontact_set.all().order_by("pk")
 
 
@@ -169,7 +169,7 @@ def list_registration_emergency_contacts(request, registration_id: int):
         request,
         MemberUnconfirmedProxy,
         registration_id,
-        "members.view_obj_memberunconfirmedproxy",
+        "registrations.view",
     )
     return registration.emergencycontact_set.all().order_by("pk")
 
@@ -177,8 +177,8 @@ def list_registration_emergency_contacts(request, registration_id: int):
 @router.post("/{member_id}/emergency-contacts", response={201: MemberEmergencyContactOut})
 def create_emergency_contact(request, member_id: int, payload: MemberEmergencyContactCreate):
     """Add an emergency contact to a member (parent ``change`` + model ``add_obj``)."""
-    member = get_authorized(request, Member, member_id, "members.change_obj_member")
-    authorize(request, "members.add_obj_emergencycontact", member)
+    member = get_authorized(request, Member, member_id, "members.edit")
+    authorize(request, "members.edit", member)
     data = payload.dict()
     contact = EmergencyContact(member=member, **data)
     # Validate only the fields actually provided (+ member). full_clean() would
@@ -193,8 +193,8 @@ def create_emergency_contact(request, member_id: int, payload: MemberEmergencyCo
 def update_emergency_contact(request, contact_id: int, payload: MemberEmergencyContactUpdate):
     """Edit an emergency contact (parent ``change`` + model ``change_obj``)."""
     contact = get_object_or_404(EmergencyContact, pk=contact_id)
-    authorize(request, "members.change_obj_member", contact.member)
-    authorize(request, "members.change_obj_emergencycontact", contact.member)
+    authorize(request, "members.edit", contact.member)
+    authorize(request, "members.edit", contact.member)
     return save_payload(contact, payload.dict(exclude_unset=True))
 
 
@@ -202,8 +202,8 @@ def update_emergency_contact(request, contact_id: int, payload: MemberEmergencyC
 def delete_emergency_contact(request, contact_id: int):
     """Remove an emergency contact (parent ``change`` + model ``delete_obj``)."""
     contact = get_object_or_404(EmergencyContact, pk=contact_id)
-    authorize(request, "members.change_obj_member", contact.member)
-    authorize(request, "members.delete_obj_emergencycontact", contact.member)
+    authorize(request, "members.edit", contact.member)
+    authorize(request, "members.delete", contact.member)
     contact.delete()
     return 204, None
 
@@ -218,14 +218,14 @@ def delete_emergency_contact(request, contact_id: int):
 @router.get("/{member_id}/documents", response=list[MemberInlineDocumentOut])
 def list_member_documents(request, member_id: int):
     """List a member's extra documents (gated on the parent member's ``view``)."""
-    member = get_authorized(request, Member, member_id, "members.view_obj_member")
+    member = get_authorized(request, Member, member_id, "members.view")
     return member.memberdocument_set.all().order_by("pk")
 
 
 @router.post("/{member_id}/documents", response={201: MemberInlineDocumentOut})
 def create_member_document(request, member_id: int, f: UploadedFile = File(...)):
     """Upload an extra document to a member (multipart; parent ``change`` gate)."""
-    member = get_authorized(request, Member, member_id, "members.change_obj_member")
+    member = get_authorized(request, Member, member_id, "members.edit")
     accept_upload(f, DOCUMENT_CONTENT_TYPES, DOCUMENT_MAX_UPLOAD_SIZE_MB)
     document = MemberDocument(member=member, f=f)
     # The upload constraints are enforced by ``accept_upload`` above, so
@@ -239,7 +239,7 @@ def create_member_document(request, member_id: int, f: UploadedFile = File(...))
 def delete_member_document(request, document_id: int):
     """Delete a member's extra document (gated on the parent member's ``change``)."""
     document = get_object_or_404(MemberDocument, pk=document_id)
-    authorize(request, "members.change_obj_member", document.member)
+    authorize(request, "members.edit", document.member)
     document.delete()
     return 204, None
 
@@ -259,7 +259,7 @@ class MemberRegistrationFormOut(Schema):
 @router.post("/{member_id}/registration-form", response=MemberRegistrationFormOut)
 def upload_registration_form(request, member_id: int, f: UploadedFile = File(...)):
     """Upload/replace a member's registration form (multipart; parent ``change`` gate)."""
-    member = get_authorized(request, Member, member_id, "members.change_obj_member")
+    member = get_authorized(request, Member, member_id, "members.edit")
     accept_upload(f, REGISTRATION_FORM_CONTENT_TYPES, REGISTRATION_FORM_MAX_MB)
     return store_file(member, "registration_form", f)
 
@@ -267,7 +267,7 @@ def upload_registration_form(request, member_id: int, f: UploadedFile = File(...
 @router.delete("/{member_id}/registration-form", response=MemberRegistrationFormOut)
 def clear_registration_form(request, member_id: int):
     """Remove a member's registration form (parent ``change`` gate)."""
-    member = get_authorized(request, Member, member_id, "members.change_obj_member")
+    member = get_authorized(request, Member, member_id, "members.edit")
     return store_file(member, "registration_form", None)
 
 
@@ -283,8 +283,8 @@ def clear_registration_form(request, member_id: int):
 @router.get("/{member_id}/permission-members", response=list[MemberPermissionOut])
 def list_permission_members(request, member_id: int):
     """List a member's ACL row(s) (SENSITIVE → parent ``change`` + model permission)."""
-    authorize_any(request, "members.view_permissionmember", "members.change_permissionmember")
-    member = get_authorized(request, Member, member_id, "members.change_obj_member")
+    authorize_any(request, "roles.view", "roles.manage")
+    member = get_authorized(request, Member, member_id, "members.edit")
     return PermissionMember.objects.filter(member=member).order_by("pk")
 
 
@@ -295,8 +295,8 @@ def create_permission_member(request, member_id: int, payload: MemberPermissionI
     ``PermissionMember`` is a ``OneToOneField`` to the member, so ``full_clean``
     rejects a second row for the same member (→ 422).
     """
-    authorize(request, "members.add_permissionmember")
-    member = get_authorized(request, Member, member_id, "members.change_obj_member")
+    authorize(request, "roles.manage")
+    member = get_authorized(request, Member, member_id, "members.edit")
     permission = PermissionMember(member=member)
     permission.full_clean()
     permission.save()
@@ -307,9 +307,9 @@ def create_permission_member(request, member_id: int, payload: MemberPermissionI
 @router.patch("/permission-members/{permission_id}", response=MemberPermissionOut)
 def update_permission_member(request, permission_id: int, payload: MemberPermissionIn):
     """Edit a member's ACL row (SENSITIVE → parent ``change`` + model permission)."""
-    authorize(request, "members.change_permissionmember")
+    authorize(request, "roles.manage")
     permission = get_object_or_404(PermissionMember, pk=permission_id)
-    authorize(request, "members.change_obj_member", permission.member)
+    authorize(request, "members.edit", permission.member)
     set_relations(permission, payload.dict(exclude_unset=True), ACL_M2M)
     return permission
 
@@ -317,9 +317,9 @@ def update_permission_member(request, permission_id: int, payload: MemberPermiss
 @router.delete("/permission-members/{permission_id}", response={204: None})
 def delete_permission_member(request, permission_id: int):
     """Delete a member's ACL row (SENSITIVE → parent ``change`` + model permission)."""
-    authorize(request, "members.delete_permissionmember")
+    authorize(request, "roles.manage")
     permission = get_object_or_404(PermissionMember, pk=permission_id)
-    authorize(request, "members.change_obj_member", permission.member)
+    authorize(request, "members.edit", permission.member)
     permission.delete()
     return 204, None
 
@@ -343,7 +343,7 @@ def upload_member_image(request, member_id: int, f: UploadedFile = File(...)):
     Mirrors the ``Member.image`` ``RestrictedFileField`` constraints, which the
     admin enforced through the form widget.
     """
-    member = get_authorized(request, Member, member_id, "members.change_obj_member")
+    member = get_authorized(request, Member, member_id, "members.edit")
     accept_upload(f, MEMBER_IMAGE_CONTENT_TYPES, MEMBER_IMAGE_MAX_MB)
     return store_file(member, "image", f)
 
@@ -351,7 +351,7 @@ def upload_member_image(request, member_id: int, f: UploadedFile = File(...)):
 @router.delete("/{member_id}/image", response=MemberImageOut)
 def clear_member_image(request, member_id: int):
     """Remove a member's photo (parent ``change`` gate)."""
-    member = get_authorized(request, Member, member_id, "members.change_obj_member")
+    member = get_authorized(request, Member, member_id, "members.edit")
     return store_file(member, "image", None)
 
 
@@ -375,7 +375,7 @@ def upload_training_certificate(request, training_id: int, f: UploadedFile = Fil
     is an admin inline), so the gate is the member's ``change_obj``.
     """
     training = get_object_or_404(MemberTraining, pk=training_id)
-    authorize(request, "members.change_obj_membertraining", training.member)
+    authorize(request, "trainings.edit", training.member)
     accept_upload(f, CERTIFICATE_CONTENT_TYPES, CERTIFICATE_MAX_MB)
     return store_file(training, "certificate", f)
 
@@ -384,5 +384,5 @@ def upload_training_certificate(request, training_id: int, f: UploadedFile = Fil
 def clear_training_certificate(request, training_id: int):
     """Remove a training's certificate of attendance."""
     training = get_object_or_404(MemberTraining, pk=training_id)
-    authorize(request, "members.change_obj_membertraining", training.member)
+    authorize(request, "trainings.edit", training.member)
     return store_file(training, "certificate", None)

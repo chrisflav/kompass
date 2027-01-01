@@ -10,9 +10,10 @@ they become:
 * every member access list (``PermissionGroup``, ``PermissionMember``) a role
   assigned to the member group or the member it belongs to, with its levels
   as ``groups(…)`` grants on members and registrations;
-* the base role "Kompass": the rights that come from the relations today
-  (oneself, what one created, what one leads), assigned to every account with
-  Kompass access (``is_staff``);
+* the base role "Kompass" (``kompass.use``), which every account with Kompass
+  access (``is_staff``) holds without an assignment, and the role with the
+  rights that come from the relations today (oneself, what one created, what
+  one leads), which every account holds;
 * every finance role (``finance.RoleAssignment.role``) a role with that
   ``key`` and no grants, with one assignment per row, dates included.
 
@@ -57,6 +58,8 @@ from . import capabilities
 from .mapping import classify
 from .mapping import MAPPING
 from .mapping import NO_EFFECT
+from .models import BASE_ROLE
+from .models import RELATIONS_ROLE
 from .role_templates import BY_KEY
 from .scopes import Scope
 
@@ -77,9 +80,12 @@ ACL_LEVELS = {
 }
 ACL_FIELDS = [(level, target) for level in ACL_LEVELS for target in ("groups", "members")]
 
-#: The base role: the template "Kompass", and for parity ``members.delete``
-#: on oneself, which today's rule allows (D9 takes it away later, as a role edit).
-BASE_GRANTS = tuple(BY_KEY["kompass"].grants) + (("members.delete", Scope.SELF.value),)
+#: The rights of the relations: the template "Kompass" but ``kompass.use``,
+#: and for parity ``members.delete`` on oneself, which today's rule allows (D9
+#: takes it away later, as a role edit).
+RELATION_GRANTS = tuple(g for g in BY_KEY["kompass"].grants if g[0] != "kompass.use") + (
+    ("members.delete", Scope.SELF.value),
+)
 
 
 @dataclass(frozen=True, order=True)
@@ -142,17 +148,32 @@ def full_scope(name):
     return {GrantSpec(name, scope.value) for scope in capability.scopes}
 
 
+def _sources():
+    """The codenames with an effect that feed each capability."""
+    sources = defaultdict(set)
+    for codename, names in MAPPING.items():
+        if codename not in NO_EFFECT:
+            for name in names:
+                sources[name].add(codename)
+    return sources
+
+
+SOURCES = _sources()
+
+
 def translate(codenames):
     """The grants ``codenames`` become. Codenames without an effect in the API
     (dropped, or mapped but :data:`NO_EFFECT`) and unknown ones become none.
-    A holder of part of a merge gets the whole capability."""
-    grants = set()
-    for codename in codenames:
-        if codename in NO_EFFECT:
-            continue
-        for name in classify(codename)[1]:
-            grants |= full_scope(name)
-    return frozenset(grants)
+
+    A capability fed by several codenames (a merge) is granted to a holder of
+    any of them: the comparison lists the codenames a holder of a part gains
+    as widenings, which the operator reviews in the dry run before the
+    upgrade.
+    """
+    held = {code for code in codenames if code not in NO_EFFECT}
+    return frozenset(
+        grant for name, sources in SOURCES.items() if sources & held for grant in full_scope(name)
+    )
 
 
 def _codename(app_label, name):
@@ -323,21 +344,24 @@ def _plan(snapshot, result):
             # linked, as the access list does today.
             assignment(AssignmentSpec(origin, origin, member=member_id))
 
-    base = role(
+    role(
         RoleSpec(
-            "kompass",
+            BASE_ROLE,
             _("Kompass"),
-            frozenset(GrantSpec(name, scope) for name, scope in BASE_GRANTS),
+            frozenset({GrantSpec("kompass.use")}),
+            description=_("Using Kompass. Held by every account with Kompass access."),
+        )
+    )
+    role(
+        RoleSpec(
+            RELATIONS_ROLE,
+            _("Own and led records"),
+            frozenset(GrantSpec(name, scope) for name, scope in RELATION_GRANTS),
             description=_(
-                "Using Kompass: one's own record, and what one created or leads. "
-                "Held by every account with Kompass access."
+                "One's own record, and what one created or leads. Held by every account."
             ),
         )
     )
-    for user_id, user in sorted(snapshot.users.items()):
-        if user["staff"]:
-            assignment(AssignmentSpec(f"kompass:user:{user_id}", base, user=user_id))
-
     for row_id, key, member_id, valid_from, valid_to, comment in snapshot.finance_roles:
         origin = f"finance.role:{key}"
         if origin not in roles:
@@ -434,9 +458,10 @@ def before(snapshot, user_id):
             for (level, target), ids in fields.items():
                 for name in ACL_LEVELS[level]:
                     rights |= {f"{name}@{target}({pk})" for pk in ids}
+    relations = {GrantSpec(name, scope) for name, scope in RELATION_GRANTS}
+    rights |= _scoped_rights(_implied(relations))
     if snapshot.users[user_id]["staff"]:
-        base = {GrantSpec(name, scope) for name, scope in BASE_GRANTS}
-        rights |= _scoped_rights(_implied(base)) | {"kompass.use"}
+        rights.add("kompass.use")
     return rights
 
 
@@ -445,7 +470,9 @@ def held_grants(the_plan, snapshot, user_id):
     force today (the finance roles grant nothing)."""
     member_id = snapshot.member_of_user.get(user_id)
     groups = snapshot.member_groups.get(member_id, set()) if member_id is not None else set()
-    grants = set()
+    grants = set(the_plan.roles[RELATIONS_ROLE].grants)
+    if snapshot.users[user_id]["staff"]:
+        grants |= the_plan.roles[BASE_ROLE].grants
     for spec in the_plan.assignments.values():
         if spec.valid_to is not None:
             continue

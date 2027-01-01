@@ -2,6 +2,7 @@ import re
 from functools import wraps
 from urllib.parse import quote
 
+from access.policy import can
 from audit import reads as audit_reads
 from contrib.api.auth import has_kompass_access
 from django.conf import settings
@@ -201,10 +202,10 @@ def _published_member(member):
 def _member_permissions(member):
     # An unconfirmed registration is also shown to who manages registrations.
     if member.confirmed:
-        return [("members.view_obj_member", member)]
+        return [("members.view", member)]
     return [
-        ("members.view_obj_member", member),
-        ("members.view_obj_memberunconfirmedproxy", member),
+        ("members.view", member),
+        ("registrations.view", member),
     ]
 
 
@@ -221,10 +222,10 @@ OWNED_MEDIA = {
         "certificate",
         # The training's permission is evaluated against the member, like the
         # inline it was made for; the member's page lists the trainings too.
-        lambda t: [("members.view_obj_membertraining", t.member)] + _member_permissions(t.member),
+        lambda t: [("trainings.view", t.member)] + _member_permissions(t.member),
     ),
-    "bill_images": (Bill, "proof", lambda b: [("finance.view_obj_statement", b.statement)]),
-    "attachments": (Attachment, "f", lambda a: [("mailer.view_obj_message", a.msg)]),
+    "bill_images": (Bill, "proof", lambda b: [("statements.view", b.statement)]),
+    "attachments": (Attachment, "f", lambda a: [("messages.view", a.msg)]),
     "people": (Member, "image", _member_permissions),
 }
 # Served to anyone: post images and material photos.
@@ -243,7 +244,7 @@ def may_view_file(user, directory, owner):
     ``GET /api/members/trainings`` decide the same for many rows at once.
     """
     _model, _field, permissions = OWNED_MEDIA[directory]
-    return any(user.has_perm(*p) for p in permissions(owner))
+    return any(can(user, *p) for p in permissions(owner))
 
 
 def media_owned(request, path, directory):

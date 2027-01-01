@@ -26,12 +26,23 @@ from members.api.router import MEMBER_REF_LIMIT
 from members.models import DIVERSE
 from members.models import Freizeit
 from members.models import GEMEINSCHAFTS_TOUR
+from members.models import Group
 from members.models import Intervention
 from members.models import LJPProposal
 from members.models import Member
 from members.models import MemberNoteList
 from members.models import NewMemberOnList
 from members.models import PermissionMember
+
+
+def group_of(*members):
+    """A group of ``members``, for an access list: they name groups only (the
+    lists naming single members were dropped, decision D4)."""
+    group = Group.objects.create(name="Benannt {}".format(Group.objects.count()))
+    for member in members:
+        member.group.add(group)
+    return group
+
 
 grant = partial(grant_permissions, app_label="members")
 
@@ -117,8 +128,8 @@ class ExcursionInlineApiTestCase(ApiTestMixin, TestCase):
             prename="Una", lastname="Dated", email=settings.TEST_MAIL, gender=DIVERSE
         )
         self.excursion.add_members([self.participant, undated])
-        PermissionMember.objects.create(member=self.leader).view_members.add(
-            self.participant, undated
+        PermissionMember.objects.create(member=self.leader).view_groups.add(
+            group_of(self.participant, undated)
         )
         r = self.client.get(
             "/api/members/excursions/{}/participants".format(self.excursion.pk),
@@ -154,7 +165,9 @@ class ExcursionInlineApiTestCase(ApiTestMixin, TestCase):
         self.excursion.date = timezone.make_aware(datetime.datetime(2020, 8, 10, 9, 0))
         self.excursion.save()
         self.excursion.add_members([self.participant])
-        PermissionMember.objects.create(member=self.leader).view_members.add(self.participant)
+        PermissionMember.objects.create(member=self.leader).view_groups.add(
+            group_of(self.participant)
+        )
         r = self.client.get(
             "/api/members/excursions/{}/participants".format(self.excursion.pk),
             **self.auth(self.leader_user),
@@ -171,7 +184,7 @@ class ExcursionInlineApiTestCase(ApiTestMixin, TestCase):
         # Leading the excursion shows its list, but a participant's record is
         # gated on the member ACL: only an explicit grant opens it.
         self.excursion.add_members([self.participant, self.other, self.leader])
-        PermissionMember.objects.create(member=self.leader).view_members.add(self.other)
+        PermissionMember.objects.create(member=self.leader).view_groups.add(group_of(self.other))
         r = self.client.get(
             "/api/members/excursions/{}/participants".format(self.excursion.pk),
             **self.auth(self.leader_user),
@@ -188,7 +201,9 @@ class ExcursionInlineApiTestCase(ApiTestMixin, TestCase):
         self.participant.confirmed = False
         self.participant.save()
         self.excursion.add_members([self.participant])
-        PermissionMember.objects.create(member=self.leader).view_members.add(self.participant)
+        PermissionMember.objects.create(member=self.leader).view_groups.add(
+            group_of(self.participant)
+        )
         r = self.client.get(
             "/api/members/excursions/{}/participants".format(self.excursion.pk),
             **self.auth(grant(self.leader_user, "view_global_member")),

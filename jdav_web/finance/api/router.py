@@ -18,6 +18,8 @@ Permission model reuse:
   through the inline on a submitted statement (see ``finance.api.inlines``).
 """
 
+from access.policy import can
+from access.policy import can_all
 from contrib.api.perms import authorize
 from contrib.api.perms import get_authorized
 from contrib.api.perms import get_member
@@ -51,6 +53,7 @@ from ninja.files import UploadedFile
 
 from .approval import approval_payload
 from .guards import check_bindable_excursion
+from .guards import guard_approve_statement
 from .guards import guard_change_bill
 from .guards import guard_change_statement
 from .guards import guard_confirm_statement
@@ -135,7 +138,7 @@ def _guard_costs_covered(request, covered, current=False):
     submitted statement. ``submit()`` freezes the covered bills into the
     obligations, so a covered draft bill would decide its own reimbursement.
     """
-    if covered != current and not request.user.has_perm("finance.process_statementsubmitted"):
+    if covered != current and not can_all(request.user, "statements.process"):
         raise ValidationError(
             {"costs_covered": _("Only the finance department decides which costs are covered.")}
         )
@@ -193,7 +196,7 @@ def _guard_excursion_release(request, statement):
     old = statement.excursion
     if old is None:
         return
-    if not request.user.has_perm("finance.change_obj_statementonexcursionproxy", old):
+    if not can(request.user, "statements.move_excursion", old):
         raise ValidationError(
             {"excursion": _("Only the youth leaders of its excursion can move this statement.")}
         )
@@ -296,8 +299,8 @@ def _statement_response(statement):
 
 @router.post("/statements", response=StatementOut)
 def create_statement(request, payload: StatementCreate):
-    """Create a draft statement (requires the global add permission)."""
-    authorize(request, "finance.add_global_statement")
+    """Create a draft statement (``statements.create``)."""
+    authorize(request, "statements.create")
     excursion = None
     if payload.excursion_id is not None:
         excursion = get_object_or_404(Freizeit, pk=payload.excursion_id)
@@ -316,9 +319,7 @@ def create_statement(request, payload: StatementCreate):
 @router.get("/statements/{statement_id}", response=StatementOut)
 def retrieve_statement(request, statement_id: int):
     """Full statement detail with computed figures, authorized per object."""
-    statement = get_authorized(
-        request, _statement_detail(), statement_id, "finance.view_obj_statement"
-    )
+    statement = get_authorized(request, _statement_detail(), statement_id, "statements.view")
     # Every figure of the detail is read off the rules' result: resolve it once.
     return statement.pin_rule_result()
 
@@ -331,9 +332,7 @@ def statement_finance_overview(request, statement_id: int):
     mirroring ``admin/freizeit_finance_overview.html``. Requires the statement to
     be tied to an excursion (there is nothing to estimate otherwise).
     """
-    statement = get_authorized(
-        request, _statement_detail(), statement_id, "finance.view_obj_statement"
-    )
+    statement = get_authorized(request, _statement_detail(), statement_id, "statements.view")
     excursion = statement.excursion
     if excursion is None:
         raise Http404(_("This statement is not tied to an excursion."))
@@ -557,15 +556,11 @@ def list_bills(request):
     # Only ``list_global`` lists statements ``view_obj`` does not grant: the
     # scoped list is the caller's own and their excursions' statements, which
     # it does. ``jdav_web.views.OWNED_MEDIA`` asks the same before serving.
-    if user.has_perm("finance.list_global_statement") and not user.has_perm(
-        "finance.view_global_statement"
-    ):
+    if can_all(user, "statements.list") and not can_all(user, "statements.view"):
         viewable = {}
         for bill in rows:
             if bill.statement_id not in viewable:
-                viewable[bill.statement_id] = user.has_perm(
-                    "finance.view_obj_statement", bill.statement
-                )
+                viewable[bill.statement_id] = can(user, "statements.view", bill.statement)
             bill.hide_proof = not viewable[bill.statement_id]
     return rows
 
@@ -719,7 +714,7 @@ def delete_transaction(request, transaction_id: int):
     ``finance.api.guards.guard_transaction_inline``).
     """
     transaction = get_object_or_404(Transaction, pk=transaction_id)
-    guard_transaction_inline(request, transaction.statement, "finance.delete_transaction")
+    guard_transaction_inline(request, transaction.statement, "transactions.edit")
     transaction.delete()
     return 204, None
 
@@ -741,7 +736,7 @@ def statement_form(request, statement_id: int):
     together, and an answer the rules have since stopped asking for is not
     handed back to be re-submitted.
     """
-    statement = get_authorized(request, Statement, statement_id, "finance.view_obj_statement")
+    statement = get_authorized(request, Statement, statement_id, "statements.view")
     declarations = rendered_inputs(statement)
     carried = statement.answers
     return {
@@ -761,7 +756,7 @@ def statement_preflight(request, statement_id: int):
     two lists ``submit`` refuses on — so a client can show them before somebody
     presses the button rather than after.
     """
-    statement = get_authorized(request, Statement, statement_id, "finance.view_obj_statement")
+    statement = get_authorized(request, Statement, statement_id, "statements.view")
     result = statement.rule_result
     checks = [{"ok": check.ok, "message": str(check.message)} for check in result.checks]
     failing = [check for check in checks if not check["ok"]]
@@ -777,7 +772,7 @@ def statement_preflight(request, statement_id: int):
 @router.get("/statements/{statement_id}/approval", response=StatementApprovalOut)
 def statement_approval(request, statement_id: int):
     """Who has to sign this statement off, and who has."""
-    statement = get_authorized(request, Statement, statement_id, "finance.view_obj_statement")
+    statement = get_authorized(request, Statement, statement_id, "statements.view")
     return approval_payload(statement, get_member(request))
 
 
@@ -789,7 +784,7 @@ def approve_statement(request, statement_id: int, payload: ApprovalCreate):
     person still has anything to sign is the section's rules' business, and the
     object permission asks them both.
     """
-    statement = get_authorized(request, Statement, statement_id, "finance.approve_obj_statement")
+    statement = get_authorized(request, Statement, statement_id, guard_approve_statement)
     member = get_member(request)
     # The account goes on the row beside the member: a signature from an
     # administrator with no member record is one signature from one person.
@@ -815,7 +810,7 @@ def override_statement_approval(request, statement_id: int, payload: ApprovalOve
     # `schema.d.ts`, both pinned byte for byte, and none of the above is
     # something a client reads.
     statement = get_object_or_404(Statement, pk=statement_id)
-    authorize(request, "finance.process_statementsubmitted")
+    authorize(request, "statements.process")
     if not payload.reason.strip():
         raise ValidationError(_("An override has to say why."))
     member = get_member(request)

@@ -28,6 +28,7 @@ participant inline offered every one.)
 
 from typing import Literal
 
+from access.policy import can_all
 from contrib.api.perms import authorize
 from contrib.permissions import scope_queryset
 from django.core.exceptions import ValidationError
@@ -46,9 +47,9 @@ SelectionKind = Literal["note_list", "excursion", "message"]
 
 # kind -> (model, permission offering the kind, ordering of its entries)
 TARGETS = {
-    "note_list": (MemberNoteList, "members.add_membernotelist", "-date"),
-    "excursion": (Freizeit, "members.add_global_freizeit", "-date"),
-    "message": (Message, "mailer.add_global_message", "-pk"),
+    "note_list": (MemberNoteList, "notelists.manage", "-date"),
+    "excursion": (Freizeit, "excursions.create", "-date"),
+    "message": (Message, "messages.create", "-pk"),
 }
 
 
@@ -110,7 +111,7 @@ def selection_targets(request):
     """
     targets = []
     for kind, (model, permission, ordering) in TARGETS.items():
-        if not request.user.has_perm(permission):
+        if not can_all(request.user, permission):
             continue
         entries = model.filter_queryset_by_change_permissions(request.user).order_by(ordering)
         targets.append(

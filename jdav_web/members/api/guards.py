@@ -9,6 +9,9 @@ so the flags cannot drift from the endpoints. See :mod:`contrib.api.flags`.
 from functools import reduce
 from operator import or_
 
+from access.policy import can_all
+from access.policy import grants_of
+from access.policy import q
 from contrib.api.flags import allowed
 from contrib.api.flags import history_flag
 from contrib.api.flags import ObjectPermissions
@@ -120,44 +123,35 @@ def _refuse_login(request, member):
 # --- groups ---------------------------------------------------------------
 
 
-guard_view_group = requires("members.view_group")
-guard_change_group = requires("members.change_group")
-guard_delete_group = requires("members.delete_group")
+guard_view_group = requires("groups.view")
+guard_change_group = requires("groups.manage")
+guard_delete_group = requires("groups.manage")
 
 
 def visible_groups(user, queryset):
     """The groups in ``queryset`` that ``user`` may see and pick.
 
     The scope of ``GET /groups``, which the SPA's group pickers are built
-    from: holders of ``members.view_group`` reach every group, everyone else
-    the groups they lead (``member.leited_groups``). Callers without a linked
-    member reach none.
+    from: ``groups.list``, every group at scope ``all``, the groups the
+    caller leads at ``led_groups`` (which the base role grants).
     """
-    if user.has_perm("members.view_group"):
-        return queryset
-    member = getattr(user, "member", None)
-    if member is None:
-        return queryset.none()
-    return queryset.filter(pk__in=member.leited_groups.values("pk"))
+    return queryset.filter(q(user, "groups.list", Group))
 
 
 def listable_groups(user, queryset):
     """The groups in ``queryset`` whose members ``user`` may list.
 
-    The groups a message may be addressed to. Holders of
-    ``members.list_global_member`` (the right :func:`contrib.permissions.scope_queryset`
-    lists every member by) or ``members.view_group`` reach every group;
-    everyone else the groups they lead and those whose members the member
-    rights name (:meth:`members.models.Member.group_acl_q`, the groups
-    ``scope_queryset`` lists the members of). Callers without a linked member
-    reach none.
+    The groups a message may be addressed to. Holders of ``members.list`` or
+    ``groups.view`` at scope ``all`` reach every group; everyone else the
+    groups they may list (the ones they lead) and the groups a
+    ``members.list`` grant names (``groups(…)``, from the member access
+    lists), whose members :func:`contrib.permissions.scope_queryset` lists.
     """
-    if user.has_perm("members.list_global_member") or user.has_perm("members.view_group"):
+    grants = grants_of(user)
+    if grants.can_all("members.list") or grants.can_all("groups.view"):
         return queryset
-    member = getattr(user, "member", None)
-    if member is None:
-        return queryset.none()
-    return queryset.filter(Q(pk__in=member.leited_groups.values("pk")) | member.group_acl_q("list"))
+    named = grants.named_groups("members.list")
+    return queryset.filter(grants.q("groups.list", Group) | Q(pk__in=sorted(named)))
 
 
 def check_group_choices(request, field, requested, current=(), scope=visible_groups):
@@ -196,7 +190,7 @@ def check_rights_groups(request, field, requested, current=()):
     valid, and leaving a group needs nothing more.
     """
     requested = set(requested) - set(current)
-    if not requested or request.user.has_perm("members.change_permissiongroup"):
+    if not requested or can_all(request.user, "roles.manage"):
         return
     grants = reduce(
         or_,
@@ -234,9 +228,9 @@ def group_permissions(request, group):
 # --- Klettertreff -----------------------------------------------------------
 
 
-guard_view_klettertreff = requires("members.view_klettertreff")
-guard_change_klettertreff = requires("members.change_klettertreff")
-guard_delete_klettertreff = requires("members.delete_klettertreff")
+guard_view_klettertreff = requires("klettertreff.view")
+guard_change_klettertreff = requires("klettertreff.manage")
+guard_delete_klettertreff = requires("klettertreff.manage")
 
 
 def klettertreff_permissions(request, klettertreff):
@@ -249,9 +243,9 @@ def klettertreff_permissions(request, klettertreff):
 # --- note lists -------------------------------------------------------------
 
 
-guard_view_note_lists = requires("members.view_membernotelist")
-guard_change_note_list = requires("members.change_membernotelist")
-guard_delete_note_list = requires("members.delete_membernotelist")
+guard_view_note_lists = requires("notelists.view")
+guard_change_note_list = requires("notelists.manage")
+guard_delete_note_list = requires("notelists.manage")
 
 
 def note_list_permissions(request, notelist):
@@ -275,9 +269,9 @@ def note_list_row_permissions(request, notelist):
 # was an admin inline on the member).
 
 
-guard_view_training = requires_on("members.view_obj_membertraining", "member")
-guard_change_training = requires_on("members.change_obj_membertraining", "member")
-guard_delete_training = requires_on("members.delete_obj_membertraining", "member")
+guard_view_training = requires_on("trainings.view", "member")
+guard_change_training = requires_on("trainings.edit", "member")
+guard_delete_training = requires_on("trainings.delete", "member")
 
 
 def training_permissions(request, training):
@@ -291,9 +285,9 @@ def training_permissions(request, training):
 # --- waiting list -----------------------------------------------------------
 
 
-guard_change_waiter = requires_on("members.change_obj_memberwaitinglist")
-guard_delete_waiter = requires_on("members.delete_obj_memberwaitinglist")
-guard_invite_waiter = requires("members.change_global_memberwaitinglist")
+guard_change_waiter = requires_on("waitinglist.manage")
+guard_delete_waiter = requires_on("waitinglist.manage")
+guard_invite_waiter = requires("waitinglist.manage")
 
 
 def guard_promote_waiter(request, waiter):
@@ -302,7 +296,7 @@ def guard_promote_waiter(request, waiter):
     guard_delete_waiter(request, waiter)
 
 
-guard_change_invitation = requires_on("members.change_obj_invitationtogroup")
+guard_change_invitation = requires_on("waitinglist.manage")
 
 
 def invitation_permissions(request, invitation):
@@ -321,8 +315,8 @@ def waiter_permissions(request, waiter):
 # --- excursions -------------------------------------------------------------
 
 
-guard_change_excursion = requires_on("members.change_obj_freizeit")
-guard_delete_excursion = requires_on("members.delete_obj_freizeit")
+guard_change_excursion = requires_on("excursions.edit")
+guard_delete_excursion = requires_on("excursions.delete")
 
 
 def excursion_permissions(request, excursion):
@@ -343,11 +337,11 @@ def excursion_permissions(request, excursion):
 # --- members and registrations ----------------------------------------------
 
 
-guard_change_member = requires_on("members.change_obj_member")
+guard_change_member = requires_on("members.edit")
 
 
 def guard_delete_member(request, member):
-    authorize(request, "members.delete_obj_member", member)
+    authorize(request, "members.delete", member)
     # Deleting the record strips its account of the member rights that protect
     # it from a takeover, so it is a takeover check itself.
     _refuse_login(request, member)
@@ -359,8 +353,8 @@ def guard_invite_as_user(request, member):
     The admin offered the action only on members the caller can open. A
     member who already has an account gets a password reset instead.
     """
-    authorize(request, "members.may_invite_as_user")
-    authorize(request, "members.view_obj_member", member)
+    authorize(request, "members.manage_logins")
+    authorize(request, "members.view", member)
     _refuse_login(request, member)
     if member.user_id:
         raise ValidationError(_("Member has no internal email address or is already registered."))
@@ -372,8 +366,8 @@ def guard_request_password_reset(request, member):
     The mail goes to the account's owner, but whoever controls the member's
     addresses could have redirected it, so this is a takeover check.
     """
-    authorize(request, "members.may_invite_as_user")
-    authorize(request, "members.view_obj_member", member)
+    authorize(request, "members.manage_logins")
+    authorize(request, "members.view", member)
     if not member.user_id:
         raise ValidationError(_("Member has no linked account or no internal email address."))
     _refuse_login(request, member)
@@ -388,10 +382,10 @@ def guard_confirm_dav_membership(request, member=None):
     even with the permission, unless they are a superuser. Without ``member``
     (the capability of ``GET /members/me``), the permission alone.
     """
-    authorize(request, "members.confirm_dav_membership")
+    authorize(request, "members.confirm_dav")
     if member is None:
         return
-    authorize(request, "members.view_obj_member", member)
+    authorize(request, "members.view", member)
     if is_own_dav_membership(request.user, member):
         raise Forbidden(_("Nobody may confirm their own DAV membership."))
 
@@ -401,7 +395,7 @@ def is_own_dav_membership(user, member):
     return not user.is_superuser and member.user_id is not None and member.user_id == user.pk
 
 
-guard_change_registration = requires_on("members.change_obj_memberunconfirmedproxy")
+guard_change_registration = requires_on("registrations.manage")
 
 
 def guard_delete_registration(request, registration):
@@ -410,7 +404,7 @@ def guard_delete_registration(request, registration):
     An unconfirmed record can still carry a linked account and member rights
     (a confirmed member can be unconfirmed).
     """
-    authorize(request, "members.delete_obj_memberunconfirmedproxy", registration)
+    authorize(request, "registrations.delete", registration)
     _refuse_login(request, registration)
 
 
@@ -453,10 +447,7 @@ def member_row_permissions(request, member):
     one permission query per row, and the scope already answered it in the
     list's own query. ``test_member_rows`` holds it against ``GET /members/{id}``.
     """
-    return {
-        "view": getattr(member, "_viewable", True)
-        or request.user.has_perm("members.view_global_member")
-    }
+    return {"view": getattr(member, "_viewable", True) or can_all(request.user, "members.view")}
 
 
 # --- capabilities -----------------------------------------------------------
@@ -465,14 +456,14 @@ def member_row_permissions(request, member):
 # ``GET /members/me``'s ``capabilities``.
 
 
-guard_create_member = requires("members.add_global_member")
-guard_create_group = requires("members.add_group")
-guard_create_excursion = requires("members.add_global_freizeit")
-guard_create_training = requires("members.add_global_membertraining")
-guard_create_klettertreff = requires("members.add_klettertreff")
-guard_create_note_list = requires("members.add_membernotelist")
-guard_view_activity_categories = requires("members.view_activitycategory")
+guard_create_member = requires("members.create")
+guard_create_group = requires("groups.manage")
+guard_create_excursion = requires("excursions.create")
+guard_create_training = requires("trainings.edit")
+guard_create_klettertreff = requires("klettertreff.manage")
+guard_create_note_list = requires("notelists.manage")
+guard_view_activity_categories = requires("activity_categories.view")
 
 
 def guard_view_training_categories(request):
-    authorize(request, "members.view_trainingcategory")
+    authorize(request, "training_categories.view")

@@ -24,6 +24,8 @@ from datetime import datetime
 from decimal import Decimal
 from functools import partial
 
+from access.policy import can_all
+from access.policy import q
 from contrib.api.perms import authorize
 from contrib.api.perms import get_authorized
 from contrib.api.perms import partial_clean
@@ -179,13 +181,9 @@ def _authorize_participant_parent(request, parent, write):
     (its admin is a plain ``ModelAdmin``). Any other parent type is a 404.
     """
     if isinstance(parent, Freizeit):
-        authorize(
-            request, "members.change_obj_freizeit" if write else "members.view_obj_freizeit", parent
-        )
+        authorize(request, "excursions.edit" if write else "excursions.view", parent)
     elif isinstance(parent, MemberNoteList):
-        authorize(
-            request, "members.change_membernotelist" if write else "members.view_membernotelist"
-        )
+        authorize(request, "notelists.manage" if write else "notelists.view")
     else:
         raise Http404(_("Unknown participant list."))
 
@@ -207,9 +205,8 @@ def _with_viewer_context(request, parent, participants):
     """
     participants = list(participants)
     viewable = Member.objects.filter(pk__in={p.member_id for p in participants})
-    if not request.user.has_perm("members.view_global_member"):
-        member = getattr(request.user, "member", None)
-        viewable = viewable.filter(member.member_acl_q("view")) if member else viewable.none()
+    if not can_all(request.user, "members.view"):
+        viewable = viewable.filter(q(request.user, "members.view", Member))
     viewable_ids = set(viewable.values_list("pk", flat=True))
     start = timezone.localtime(parent.date) if isinstance(parent, Freizeit) else None
     for participant in participants:
@@ -241,13 +238,11 @@ def _authorize_ljp(request, proposal, write):
     if excursion is not None:
         authorize(
             request,
-            "members.change_obj_freizeit" if write else "members.view_obj_freizeit",
+            "excursions.edit" if write else "excursions.view",
             excursion,
         )
     else:
-        authorize(
-            request, "members.change_global_freizeit" if write else "members.view_global_freizeit"
-        )
+        authorize(request, "excursions.edit" if write else "excursions.view")
 
 
 _view_ljp = partial(_authorize_ljp, write=False)
@@ -364,7 +359,7 @@ def delete_participant(request, participant_id: int):
 @router.get("/excursions/{excursion_id}/ljp-proposal", response=LJPProposalOut)
 def retrieve_ljp_proposal(request, excursion_id: int):
     """Retrieve an excursion's LJP proposal (gated on ``view_obj_freizeit``)."""
-    excursion = get_authorized(request, Freizeit, excursion_id, "members.view_obj_freizeit")
+    excursion = get_authorized(request, Freizeit, excursion_id, "excursions.view")
     proposal = LJPProposal.objects.filter(excursion=excursion).first()
     if proposal is None:
         raise Http404(_("This excursion has no LJP proposal."))
@@ -378,7 +373,7 @@ def create_ljp_proposal(request, excursion_id: int, payload: LJPProposalCreate):
     ``excursion`` is a one-to-one relation, so ``full_clean`` yields 422 if a
     proposal already exists for this excursion.
     """
-    excursion = get_authorized(request, Freizeit, excursion_id, "members.change_obj_freizeit")
+    excursion = get_authorized(request, Freizeit, excursion_id, "excursions.edit")
     proposal = LJPProposal(excursion=excursion, **payload.dict(exclude_unset=True))
     _validate_ljp_combination(proposal.goal, proposal.category)
     proposal.full_clean()

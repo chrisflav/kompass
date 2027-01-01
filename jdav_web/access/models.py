@@ -16,6 +16,16 @@ from django.utils.translation import gettext_lazy as _
 from . import capabilities
 from .scopes import Scope
 
+#: The ``origin`` of the base role, "Kompass": ``kompass.use``, held by every
+#: account with Kompass access (``is_staff``) without an assignment, as long as
+#: ``is_staff`` is what gives Kompass access (D2 makes it an assignment later).
+BASE_ROLE = "kompass"
+#: The ``origin`` of the role with the rights that come from the relations
+#: (oneself, what one created, what one leads), held by every account without
+#: an assignment: the rules granted them whether the account had Kompass
+#: access or not, and the notifications still ask them for either.
+RELATIONS_ROLE = "relations"
+
 
 class Role(models.Model):
     name = models.CharField(verbose_name=_("Name"), max_length=100, unique=True)

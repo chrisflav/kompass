@@ -6,14 +6,16 @@ object's schema leaves these fields empty for anyone without the permission
 audit trail's *Verlauf*) leaves out their names. One table, so the two agree.
 """
 
-ORGANIZATIONAL = "members.may_change_organizationals"
-APPROVAL = "members.view_approval_excursion"
-PROCESSING = "finance.process_statementsubmitted"
+from access.policy import can_all
+
+ORGANIZATIONAL = "members.edit_organizational"
+APPROVAL = "excursions.view_approval"
+PROCESSING = "statements.process"
 
 #: ``{model label: {field name: permission}}``.
 FIELD_VIEW_PERMISSIONS = {
     "members.member": {
-        "user": "members.may_set_auth_user",
+        "user": "members.manage_logins",
         "good_conduct_certificate_presented_date": ORGANIZATIONAL,
         "has_key": ORGANIZATIONAL,
         "has_free_ticket_gym": ORGANIZATIONAL,
@@ -39,5 +41,5 @@ def hidden_fields(user, model):
     return {
         field
         for field, perm in FIELD_VIEW_PERMISSIONS.get(model, {}).items()
-        if not user.has_perm(perm)
+        if not can_all(user, perm)
     }

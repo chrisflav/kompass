@@ -1,11 +1,14 @@
-"""Object-level authorization helpers for the REST API.
+"""Authorization helpers for the REST API.
 
-These delegate straight into the existing ``django-rules`` machinery via
-``user.has_perm(perm, obj)`` (resolved by ``ObjectPermissionBackend``), so the
-API reuses the same predicates the admin enforces. See
-``contrib.permissions.scope_queryset`` for the list/row-level counterpart.
+They ask the access app (:mod:`access.policy`) by capability name
+(``"members.edit"``): with an object, whether the caller's grants reach it;
+without one, whether the caller holds the capability at its widest scope
+(``all``), which is what a global codename meant. A refusal is a
+``PermissionDenied`` naming the capability. See
+``contrib.permissions.scope_queryset`` for the list counterpart.
 """
 
+from access.policy import grants_of
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
@@ -71,48 +74,48 @@ def partial_clean(instance, changed_fields):
     instance.full_clean(exclude=exclude)
 
 
-def authorize(request, perm, obj=None):
-    """Raise :class:`PermissionDenied` unless the user holds ``perm`` for ``obj``.
-
-    ``perm`` is a rules codename such as ``"members.change_obj_member"`` or a
-    global codename such as ``"finance.process_statementsubmitted"``.
-    """
-    if not request.user.has_perm(perm, obj):
-        raise PermissionDenied(perm)
+def allows(request, capability, obj=None):
+    """Whether the caller may ``capability`` on ``obj``, or without one at its
+    widest scope (:meth:`access.policy.Grants.can_all`)."""
+    grants = grants_of(request.user)
+    return grants.can_all(capability) if obj is None else grants.can(capability, obj)
 
 
-def requires(perm):
-    """A guard admitting the holders of the global ``perm``, whatever the object."""
+def authorize(request, capability, obj=None):
+    """Raise :class:`PermissionDenied` unless :func:`allows`."""
+    if not allows(request, capability, obj):
+        raise PermissionDenied(capability)
+
+
+def requires(capability):
+    """A guard admitting the holders of ``capability`` at its widest scope, whatever the object."""
 
     def guard(request, *objects):
-        authorize(request, perm)
+        authorize(request, capability)
 
     return guard
 
 
-def requires_on(perm, attr=None):
-    """A guard admitting the holders of ``perm`` on its object, or on the object's ``attr``."""
+def requires_on(capability, attr=None):
+    """A guard admitting the holders of ``capability`` on its object, or on the object's ``attr``."""
 
     def guard(request, obj):
-        authorize(request, perm, getattr(obj, attr) if attr else obj)
+        authorize(request, capability, getattr(obj, attr) if attr else obj)
 
     return guard
 
 
-def authorize_any(request, *perms):
-    """Raise :class:`PermissionDenied` unless the user holds one of the global ``perms``.
-
-    Mirrors the admin's view gate, which admits either ``view_<model>`` or
-    ``change_<model>``.
-    """
-    if not any(request.user.has_perm(perm) for perm in perms):
-        raise PermissionDenied(perms[0])
+def authorize_any(request, *capabilities):
+    """Raise :class:`PermissionDenied` unless the user holds one of ``capabilities``
+    at its widest scope: a page that either lists or edits something."""
+    if not any(allows(request, capability) for capability in capabilities):
+        raise PermissionDenied(capabilities[0])
 
 
 def get_authorized(request, source, pk, check):
     """Fetch object ``pk`` of ``source`` (a model or a queryset) once ``check`` allows it, or 403/404.
 
-    ``check`` is a permission codename, authorized on the object, or a guard,
+    ``check`` is a capability, authorized on the object, or a guard,
     called as ``check(request, obj)``. A queryset lets a detail endpoint load
     the relations its schema resolves in bulk.
     """

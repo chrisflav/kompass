@@ -146,6 +146,7 @@ ADAPTERS = {
         Adapter("members.member", groups="group", members="pk"),
         Adapter("members.group", groups="pk"),
         Adapter("members.memberwaitinglist", groups="invitationtogroup__group"),
+        Adapter("members.invitationtogroup", groups="group"),
         Adapter("members.membertraining", members="member"),
         Adapter("members.emergencycontact", groups="member__group", members="member"),
         Adapter("members.freizeit", excursions="pk"),

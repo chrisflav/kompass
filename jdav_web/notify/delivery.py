@@ -20,7 +20,8 @@ import uuid
 from collections import defaultdict
 
 import audit
-from access import legacy
+from access.policy import can
+from access.policy import can_all
 from django.apps import apps
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
@@ -47,13 +48,14 @@ OPT_OUT_PATH = "/benachrichtigung/abbestellen"
 def may_view(member, trigger, obj):
     """Whether ``member``'s account may view ``obj`` as ``trigger`` requires.
 
-    Today's answer (``access.legacy``) until the permission redesign is
-    switched on; then ``Grants.for_user(account).can(trigger.view, obj)``.
+    The account's grants (:mod:`access.policy`) on the object the trigger
+    names, or without one the capability at its widest scope.
     """
     user = member.user
     if user is None or not user.is_active:
         return False
-    return legacy.check(user, trigger.view, trigger.viewed(obj))
+    viewed = trigger.viewed(obj)
+    return can_all(user, trigger.view) if viewed is None else can(user, trigger.view, viewed)
 
 
 def opted_out(rule, members):
