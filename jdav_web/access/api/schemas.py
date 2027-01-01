@@ -1,8 +1,14 @@
 """What the API says about the caller's own grants (``GET /members/me``)."""
 
+from enum import StrEnum
+
 from ninja import Schema
 
+from .. import capabilities
 from ..scopes import Scope
+
+#: Every capability's name, as an enum: the client's checks are typed by it.
+CapabilityName = StrEnum("CapabilityName", {name: name for name in capabilities.REGISTRY})
 
 
 class ScopeOut(Schema):
@@ -23,7 +29,7 @@ class LeadsOut(Schema):
 
 #: Every capability the caller holds, with its scopes. A capability without
 #: scopes is held at ``all``; one the caller does not hold is absent.
-GrantsOut = dict[str, list[ScopeOut]]
+GrantsOut = dict[CapabilityName, list[ScopeOut]]
 
 GRANTS_DESCRIPTION = (
     "Every capability the caller holds (``access/capabilities.py``), with the "
