@@ -11,6 +11,7 @@ import {
   multipartFields,
   server,
   useMe,
+  grant,
 } from "../../test/server";
 import { currentUrl, renderRoute } from "../../test/utils";
 import { cartStorageKey } from "./cart";
@@ -795,7 +796,7 @@ describe("material — Materialtyp", () => {
   });
 
   it("lists retired pieces apart and says they go with a deleted type", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let deleted = false;
     server.use(
       http.get(api("/api/material/types/10"), () =>
@@ -829,7 +830,7 @@ describe("material — Materialtyp", () => {
   });
 
   it("names a single retired piece, and asks plainly when there is none", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     server.use(
       http.get(api("/api/material/types/10"), () =>
         HttpResponse.json({ ...TYPE, parts: [], retired_parts: [part(7, { status: "retired" })] }),
@@ -903,7 +904,7 @@ describe("material — Materialtyp", () => {
   });
 
   it("edits and deletes a size", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const calls: Record<string, unknown> = {};
     server.use(
       http.get(api("/api/material/types/11"), () =>
@@ -941,7 +942,7 @@ describe("material — Materialtyp", () => {
   });
 
   it("does not save the type when Enter is pressed in the cart", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let patched = false;
     server.use(
       http.post(api("/api/material/reservations/check"), () => checked()),
@@ -966,7 +967,7 @@ describe("material — Materialtyp", () => {
   });
 
   it("lists the sizes of a type kept by size and adds one", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let created: unknown = null;
     server.use(
       http.get(api("/api/material/types/11"), () =>
@@ -1010,7 +1011,7 @@ describe("material — Materialtyp", () => {
   });
 
   it("names the sets a type belongs to, and offers it no set of its own", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     server.use(
       http.get(api("/api/material/types/10"), () =>
         HttpResponse.json({ ...TYPE, parts: [], in_sets: [ref(12, "Totem Satz")] }),
@@ -1025,7 +1026,7 @@ describe("material — Materialtyp", () => {
   });
 
   it("lets the inventory add, change and remove the types of a set", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const calls: Record<string, unknown> = {};
     server.use(
       http.get(api("/api/material/types/12"), () => HttpResponse.json(SET_TYPE)),
@@ -1079,7 +1080,7 @@ describe("material — Materialtyp", () => {
   });
 
   it("offers an empty type to the inventory to become a set", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     server.use(http.get(api("/api/material/types/10"), () => HttpResponse.json({ ...TYPE, parts: [] })));
     const { user } = renderRoute("/kompass/material/types/10");
     await user.click(await screen.findByRole("tab", { name: "Satz (0)" }));
@@ -1087,7 +1088,7 @@ describe("material — Materialtyp", () => {
   });
 
   it("lets the inventory edit the type, replace its photo and add pieces", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let patch: unknown = null;
     let created: unknown = null;
     let photo = false;
@@ -1137,7 +1138,7 @@ describe("material — Materialtyp", () => {
 
 describe("material — Teil", () => {
   it("enlarges the photo of a piece, and changes it only in edit mode", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     server.use(
       http.get(api("/api/material/parts/1"), () => HttpResponse.json(partOut({ photo: "/media/images/s.png" }))),
     );
@@ -1153,7 +1154,7 @@ describe("material — Teil", () => {
   });
 
   it("shows the piece, its reservations and its history", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const { user } = renderRoute("/kompass/material/parts/1");
     expect(await screen.findByText("überschritten")).toBeInTheDocument();
     expect(screen.getByText("überfällig")).toBeInTheDocument();
@@ -1177,7 +1178,7 @@ describe("material — Teil", () => {
   });
 
   it("leaves edit mode when a link leads to another piece", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let patched = false;
     server.use(
       http.get(api("/api/material/parts/1"), () => HttpResponse.json(partOut({ parent: part(5) }))),
@@ -1202,7 +1203,7 @@ describe("material — Teil", () => {
   });
 
   it("builds a piece from the stock into this one, leaving out what cannot go in", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const calls: { query?: URLSearchParams; body?: unknown } = {};
     server.use(
       http.get(api("/api/material/parts/1"), () => HttpResponse.json(partOut({ components: [part(3)] }))),
@@ -1238,7 +1239,7 @@ describe("material — Teil", () => {
   });
 
   it("creates new pieces built into this one", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let body: unknown;
     server.use(
       http.post(api("/api/material/parts"), async ({ request }) => {
@@ -1261,7 +1262,7 @@ describe("material — Teil", () => {
   });
 
   it("takes a piece out, from the assembly or from the piece itself", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const patched: Record<number, unknown> = {};
     server.use(
       http.get(api("/api/material/parts/1"), () =>
@@ -1284,7 +1285,7 @@ describe("material — Teil", () => {
   });
 
   it("builds nothing into a piece out on loan, and offers no assembly without the inventory", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     server.use(
       http.get(api("/api/material/parts/1"), () =>
         HttpResponse.json(
@@ -1310,7 +1311,7 @@ describe("material — Teil", () => {
     expect(screen.queryByRole("button", { name: "Teil einbauen" })).not.toBeInTheDocument();
     nested.unmount();
 
-    useMe({ permissions: [] });
+    useMe({ grants: {} });
     server.use(
       http.get(api("/api/material/parts/1"), () =>
         HttpResponse.json(partOut({ parent: part(4), components: [part(3)] })),
@@ -1357,7 +1358,7 @@ describe("material — Teil", () => {
   });
 
   it("lets the lending team take back a piece lent to someone", async () => {
-    useMe({ permissions: ["equipment.manage_lending"] });
+    useMe({ grants: grant("equipment.lending") });
     let body: unknown = null;
     server.use(
       http.get(api("/api/material/parts/1"), () =>
@@ -1400,7 +1401,7 @@ describe("material — Teil", () => {
   });
 
   it("records an inspection", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let fields: Record<string, string> = {};
     server.use(
       http.post(api("/api/material/parts/1/inspections"), async ({ request }) => {
@@ -1439,7 +1440,7 @@ describe("material — Teil", () => {
   });
 
   it("deletes a piece without history after a plain confirmation, and drops it from the cart", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let deleted = false;
     server.use(
       http.get(api("/api/material/parts/1"), () =>
@@ -1465,7 +1466,7 @@ describe("material — Teil", () => {
   });
 
   it("warns before deleting a piece with history, and offers retiring it instead", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let deleted = false;
     server.use(
       http.get(api("/api/material/parts/1"), () =>
@@ -1497,7 +1498,7 @@ describe("material — Teil", () => {
   });
 
   it("asks for a lent piece to be taken back before it is deleted", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     server.use(http.get(api("/api/material/parts/1"), () => HttpResponse.json(partOut({ lent_until: TOMORROW }))));
     const { user } = renderRoute("/kompass/material/parts/1");
     await user.click(await screen.findByRole("button", { name: "Aktionen ▾" }));
@@ -1509,14 +1510,14 @@ describe("material — Teil", () => {
   });
 
   it("offers deleting a piece to the inventory only", async () => {
-    useMe({ permissions: ["equipment.manage_lending"] });
+    useMe({ grants: grant("equipment.lending") });
     const { user } = renderRoute("/kompass/material/parts/1");
     await user.click(await screen.findByRole("button", { name: "Aktionen ▾" }));
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
   });
 
   it("saves an edit and shows field errors", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let attempt = 0;
     server.use(
       http.patch(api("/api/material/parts/1"), () => {
@@ -1554,7 +1555,7 @@ describe("material — Mein Material", () => {
   });
 
   it("marks the Materialverwaltung in the menu on its tabs", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const { user } = renderRoute("/kompass/material/locations");
     await user.click(await screen.findByRole("button", { name: /^Material/ }));
     const menu = within(document.querySelector(".nav-dropdown") as HTMLElement);
@@ -1904,7 +1905,7 @@ describe("material — Ausgabe", () => {
 
 describe("material — Bestand", () => {
   it("filters the pieces and hands a selection on to a location (#449)", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     let body: unknown = null;
     server.use(
       http.get(api("/api/material/parts"), () =>
@@ -1931,7 +1932,7 @@ describe("material — Bestand", () => {
   });
 
   it("creates a new type and adds its pieces", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const calls: Record<string, unknown> = {};
     server.use(
       http.get(api("/api/material/parts"), () => HttpResponse.json([])),
@@ -1973,7 +1974,7 @@ describe("material — Bestand für wen", () => {
   });
 
   it("shows those who only lend the pieces and places, but not the inventory's pages", async () => {
-    useMe({ permissions: ["equipment.manage_lending"] });
+    useMe({ grants: grant("equipment.lending") });
     server.use(http.get(api("/api/material/parts"), () => HttpResponse.json([part(1)])));
     const { user } = renderRoute("/kompass/material/stock");
     expect(await screen.findByText("Griffwerk")).toBeInTheDocument();
@@ -2056,7 +2057,7 @@ describe("material — Wunschliste, Orte, Tags", () => {
   });
 
   it("edits and deletes a location", async () => {
-    useMe({ permissions: ["equipment.manage_inventory"] });
+    useMe({ grants: grant("equipment.inventory") });
     const calls: Record<string, unknown> = {};
     server.use(
       http.put(api("/api/material/locations/3"), async ({ request }) => {

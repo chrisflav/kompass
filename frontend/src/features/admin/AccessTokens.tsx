@@ -68,7 +68,7 @@ function formatDateTime(value: string): string {
  * of `/api/anonymised/`; every other route refuses it.
  */
 export function AccessTokensList() {
-  const { can, isSuperuser } = usePermissions();
+  const { has, isSuperuser } = usePermissions();
   const toast = useToast();
   const confirm = useConfirmDialog();
   const [creating, setCreating] = useState(false);
@@ -96,7 +96,7 @@ export function AccessTokensList() {
         breadcrumbs={[{ label: "Zugangstokens" }]}
         subtitle="Zugang zur Kompass-API ohne Anmeldung im Browser."
         actions={
-          can("logindata.create_personalaccesstoken") && (
+          has("accounts.tokens") && (
             <Button onClick={() => setCreating(true)}>Neues Token</Button>
           )
         }

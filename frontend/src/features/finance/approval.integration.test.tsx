@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { api, djangoValidation, http, HttpResponse, server, useMe } from "../../test/server";
+import { api, djangoValidation, http, HttpResponse, server, useMe, grant } from "../../test/server";
 import { renderRoute } from "../../test/utils";
 
 const HANNAH = { id: 7, name: "Hannah Beckers" };
@@ -277,7 +277,7 @@ describe("statement approval — the actions", () => {
   });
 
   it("overrides a step with a reason on the record", async () => {
-    useMe({ permissions: ["finance.process_statementsubmitted"] });
+    useMe({ grants: grant("statements.process") });
     approvalReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -301,7 +301,7 @@ describe("statement approval — the actions", () => {
   });
 
   it("keeps the dialog open and says why a refused override was refused", async () => {
-    useMe({ permissions: ["finance.process_statementsubmitted"] });
+    useMe({ grants: grant("statements.process") });
     approvalReturns();
     server.use(
       http.post(api("/api/finance/statements/1/override-approval"), () =>
@@ -325,7 +325,7 @@ describe("statement approval — the actions", () => {
   });
 
   it("falls back to the generic message when a refusal names no field", async () => {
-    useMe({ permissions: ["finance.process_statementsubmitted"] });
+    useMe({ grants: grant("statements.process") });
     approvalReturns();
     server.use(
       http.post(api("/api/finance/statements/1/override-approval"), () =>
@@ -345,7 +345,7 @@ describe("statement approval — the actions", () => {
   });
 
   it("closes the override dialog on Abbrechen", async () => {
-    useMe({ permissions: ["finance.process_statementsubmitted"] });
+    useMe({ grants: grant("statements.process") });
     approvalReturns();
     const { user } = renderRoute(APPROVAL);
 
@@ -361,7 +361,7 @@ describe("statement approval — the actions", () => {
   it("also closes the override dialog on its own × button, falling back to the name", async () => {
     // No description on this constraint, so the dialog's warning falls back
     // to the bare name instead.
-    useMe({ permissions: ["finance.process_statementsubmitted"] });
+    useMe({ grants: grant("statements.process") });
     approvalReturns({ constraints: [constraint({ description: "" })] });
     const { user } = renderRoute(APPROVAL);
 
@@ -375,7 +375,7 @@ describe("statement approval — the actions", () => {
   });
 
   it("reports an override that never reached the server", async () => {
-    useMe({ permissions: ["finance.process_statementsubmitted"] });
+    useMe({ grants: grant("statements.process") });
     approvalReturns();
     server.use(
       http.post(api("/api/finance/statements/1/override-approval"), () => HttpResponse.error()),

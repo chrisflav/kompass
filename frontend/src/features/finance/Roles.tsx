@@ -50,7 +50,7 @@ function useRoleMemberOptions(enabled: boolean) {
 /* --- list ---------------------------------------------------------------- */
 
 export function RolesList() {
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const query = useApiQuery(["finance", "roles"], () => unwrap(client.GET("/api/finance/roles")));
@@ -86,7 +86,7 @@ export function RolesList() {
         breadcrumbs={[{ label: "Rollen" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
-          can("finance.add_roleassignment") && (
+          has("finance_roles.manage") && (
             <Button onClick={() => setCreating(true)}>Rolle vergeben</Button>
           )
         }
@@ -228,7 +228,7 @@ export function RoleDetailPage() {
 }
 
 function RoleDetailBody({ assignment, crumbs }: { assignment: RoleAssignmentOut; crumbs: Crumb[] }) {
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const [editing, setEditing] = useState(false);
   const [role, setRole] = useState(assignment.role);
   const [memberId, setMemberId] = useState(String(assignment.member.id));
@@ -239,7 +239,7 @@ function RoleDetailBody({ assignment, crumbs }: { assignment: RoleAssignmentOut;
   const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirmDialog();
-  const canChange = can("finance.change_roleassignment");
+  const canChange = has("finance_roles.manage");
   // Only who may change an assignment saw the admin's member select.
   const memberOptions = useRoleMemberOptions(canChange);
 
@@ -364,7 +364,7 @@ function RoleDetailBody({ assignment, crumbs }: { assignment: RoleAssignmentOut;
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              {can("finance.delete_roleassignment") && (
+              {has("finance_roles.manage") && (
                 <Button
                   type="button"
                   variant="danger"

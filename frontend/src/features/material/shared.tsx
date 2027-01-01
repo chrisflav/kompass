@@ -27,11 +27,11 @@ export const MATERIAL = ["material"];
 
 /** Who may manage the inventory, and who may lend for others. */
 export function useMaterialRoles() {
-  const { can, canAny } = usePermissions();
+  const { has, hasAny } = usePermissions();
   return {
-    inventory: can("equipment.manage_inventory"),
-    lending: can("equipment.manage_lending"),
-    manager: canAny("equipment.manage_inventory", "equipment.manage_lending"),
+    inventory: has("equipment.inventory"),
+    lending: has("equipment.lending"),
+    manager: hasAny("equipment.inventory", "equipment.lending"),
   };
 }
 

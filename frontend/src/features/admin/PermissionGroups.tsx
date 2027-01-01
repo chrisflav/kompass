@@ -29,7 +29,7 @@ type PermissionBrief = components["schemas"]["PermissionBrief"];
 /* --- list ---------------------------------------------------------------- */
 
 export function PermissionGroupsList() {
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const query = useApiQuery(["auth", "permission-groups"], () =>
@@ -57,7 +57,7 @@ export function PermissionGroupsList() {
         breadcrumbs={[{ label: "Rechtegruppen" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
-          can("logindata.add_authgroup") && <Button onClick={() => setCreating(true)}>Neue Rechtegruppe</Button>
+          has("roles.manage") && <Button onClick={() => setCreating(true)}>Neue Rechtegruppe</Button>
         }
       />
       {creating && (
@@ -201,7 +201,7 @@ function PermissionGroupDetailBody({ group }: { group: AuthGroupOut }) {
   const toast = useToast();
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const [editing, setEditing] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [form, setForm] = useState(() => formOf(group));
@@ -318,7 +318,7 @@ function PermissionGroupDetailBody({ group }: { group: AuthGroupOut }) {
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              {can("logindata.delete_authgroup") && (
+              {has("roles.manage") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -337,7 +337,7 @@ function PermissionGroupDetailBody({ group }: { group: AuthGroupOut }) {
                   Löschen
                 </Button>
               )}
-              {can("logindata.change_authgroup") && (
+              {has("roles.manage") && (
                 <Button
                   type="button"
                   onClick={() => {

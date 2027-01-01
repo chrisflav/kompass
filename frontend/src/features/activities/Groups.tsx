@@ -41,7 +41,7 @@ type PermissionGroupUpdate = components["schemas"]["PermissionGroupUpdate"];
  * we add the name search + sortable name and default to name ascending. */
 
 export function GroupsList() {
-  const { can, capable } = usePermissions();
+  const { has, capable } = usePermissions();
   const navigate = useNavigate();
   const hidden = useHiddenFields();
   const [creating, setCreating] = useState(false);
@@ -83,7 +83,7 @@ export function GroupsList() {
             {capable("create_group") && (
               <Button onClick={() => setCreating(true)}>Neue Gruppe</Button>
             )}
-            {can("members.view_group") && (
+            {has("groups.view", "all") && (
               <DownloadButton
                 path="/api/members/documents/groups/overview"
                 method="POST"
@@ -92,7 +92,7 @@ export function GroupsList() {
                 Übersicht (xlsx)
               </DownloadButton>
             )}
-            {can("members.view_group") && (
+            {has("groups.view", "all") && (
               <DownloadButton
                 path="/api/members/documents/groups/checklist"
                 method="POST"
@@ -362,7 +362,7 @@ function makeForm(group: GroupOut) {
 function GroupDetailBody({ group, enums }: { group: GroupOut; enums: ActivityEnums }) {
   const navigate = useNavigate();
   const confirm = useConfirmDialog();
-  const { canAny } = usePermissions();
+  const { hasAny } = usePermissions();
   const hidden = useHiddenFields();
   const removeMutation = useApiMutation(
     () =>
@@ -710,7 +710,7 @@ function GroupDetailBody({ group, enums }: { group: GroupOut; enums: ActivityEnu
           // Like the admin, the ACL needs the PermissionGroup model permissions
           // on top of being able to change the group.
           ...(allows(group, "change") &&
-          canAny("members.view_permissiongroup", "members.change_permissiongroup")
+          hasAny("roles.view", "roles.manage")
             ? [
                 {
                   id: "berechtigungen",
@@ -911,10 +911,10 @@ function PermissionGroupsInline({
   registerFlush: (fn: () => Promise<void>) => void;
 }) {
   const invalidate = [["groups", groupId, "permission-groups"]];
-  const { can } = usePermissions();
-  const canAdd = can("members.add_permissiongroup");
-  const canChange = can("members.change_permissiongroup");
-  const canDelete = can("members.delete_permissiongroup");
+  const { has } = usePermissions();
+  const canAdd = has("roles.manage");
+  const canChange = has("roles.manage");
+  const canDelete = has("roles.manage");
   // A changed grant changes which members (and their excursions) people see.
   const markStale = [queryKeys.members(), queryKeys.excursions()];
   const listQuery = useApiQuery(["groups", groupId, "permission-groups"], () =>

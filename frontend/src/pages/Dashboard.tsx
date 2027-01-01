@@ -308,7 +308,7 @@ function MaterialPanel({ lending }: { lending: boolean }) {
 export function Dashboard() {
   useDocumentTitle("Übersicht");
   const me = useMe();
-  const { capable, can } = usePermissions();
+  const { capable, has } = usePermissions();
   const site = useSite();
   const memberId = me.data?.member_id ?? null;
   const firstName = me.data?.name?.split(" ")[0];
@@ -456,7 +456,7 @@ export function Dashboard() {
 
   const material = hasMember && (
     <Section key="material" label="Material">
-      <MaterialPanel lending={can("equipment.manage_lending")} />
+      <MaterialPanel lending={has("equipment.lending")} />
     </Section>
   );
 

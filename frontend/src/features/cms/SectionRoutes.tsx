@@ -80,7 +80,7 @@ function SectionFormFields({
 }
 
 export function SectionsList() {
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const navigate = useNavigate();
   const toast = useToast();
   const [creating, setCreating] = useState(false);
@@ -131,7 +131,7 @@ export function SectionsList() {
       <PageHeader
         breadcrumbs={[{ label: "Bereiche" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
-        actions={can("startpage.add_section") && <Button onClick={openCreate}>Neuer Bereich</Button>}
+        actions={has("website.manage") && <Button onClick={openCreate}>Neuer Bereich</Button>}
       />
       {creating && (
         <Modal title="Neuer Bereich" onClose={() => setCreating(false)}>

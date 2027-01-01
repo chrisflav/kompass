@@ -645,7 +645,7 @@
             }
           }
         },
-        "description": "The authenticated user's own identity (name + linked member, if any).\n\nAny authenticated user may read their own identity — no object permission is\ninvolved. Declared before the greedy single-segment ``/{member_id}`` route so\nit is matched first. ``member_id`` is null when the account has no linked\n``Member`` (e.g. a pure administrator login).",
+        "description": "The authenticated user's own identity (name + linked member, if any).\n\nAny authenticated user may read their own identity — no object permission is\ninvolved. Declared before the greedy single-segment ``/{member_id}`` route so\nit is matched first. ``member_id`` is null when the account has no linked\n``Member`` (e.g. a pure administrator login).\n\n``grants`` is what the caller holds by its roles, capability by capability\nwith the scopes (``access.policy.Grants.held``), and ``leads`` the groups\nand excursions the ``led_*`` scopes reach, so the client can tell what it\nmay do without a codename. ``permissions`` (the codenames of the old\ntables) is kept until the client no longer reads it.",
         "tags": [
           "members"
         ],
@@ -17500,11 +17500,16 @@
         "type": "object"
       },
       "MemberRowPermissions": {
-        "description": "``view``: the member's detail opens; the list also names members one may only list.",
+        "description": "``view``: the member's detail opens; the list also names members one may only list.\n``change``: the member may be changed, which the list's actions on a selection\n(echo, taking back the confirmation) need for each member.",
         "properties": {
           "view": {
             "default": false,
             "title": "View",
+            "type": "boolean"
+          },
+          "change": {
+            "default": false,
+            "title": "Change",
             "type": "boolean"
           }
         },
@@ -18765,6 +18770,91 @@
         "title": "Capabilities",
         "type": "object"
       },
+      "CapabilityName": {
+        "enum": [
+          "kompass.use",
+          "members.list",
+          "members.view",
+          "members.edit",
+          "members.delete",
+          "members.create",
+          "members.edit_groups",
+          "members.edit_organizational",
+          "members.view_qualifications",
+          "members.confirm_dav",
+          "members.manage_logins",
+          "registrations.list",
+          "registrations.view",
+          "registrations.manage",
+          "registrations.delete",
+          "waitinglist.list",
+          "waitinglist.view",
+          "waitinglist.manage",
+          "groups.list",
+          "groups.view",
+          "groups.manage",
+          "trainings.list",
+          "trainings.view",
+          "trainings.edit",
+          "trainings.delete",
+          "trainings.record_success",
+          "training_categories.view",
+          "training_categories.manage",
+          "activity_categories.view",
+          "activity_categories.manage",
+          "klettertreff.view",
+          "klettertreff.manage",
+          "notelists.view",
+          "notelists.manage",
+          "excursions.list",
+          "excursions.view",
+          "excursions.edit",
+          "excursions.delete",
+          "excursions.create",
+          "excursions.view_approval",
+          "excursions.approve",
+          "statements.list",
+          "statements.view",
+          "statements.view_drafts",
+          "statements.edit",
+          "statements.edit_submitted",
+          "statements.move_excursion",
+          "statements.delete",
+          "statements.create",
+          "statements.process",
+          "statements.manage_paid",
+          "transactions.view",
+          "transactions.edit",
+          "ledgers.manage",
+          "rulesets.view",
+          "rulesets.manage",
+          "finance_roles.manage",
+          "messages.create",
+          "messages.list",
+          "messages.view",
+          "messages.edit",
+          "messages.delete",
+          "mail_templates.manage",
+          "mail.addresses.manage",
+          "mail.delivery.manage",
+          "notifications.manage",
+          "equipment.inventory",
+          "equipment.lending",
+          "website.manage",
+          "feedback.view",
+          "feedback.manage",
+          "events.manage",
+          "accounts.view",
+          "accounts.manage",
+          "accounts.registration_passwords",
+          "accounts.tokens",
+          "roles.view",
+          "roles.manage",
+          "audit.view"
+        ],
+        "title": "CapabilityName",
+        "type": "string"
+      },
       "HiddenFields": {
         "description": "The fields this deployment hides, per model (``[fields] <model>_exclude``).\n\nThe SPA leaves them out of its forms, detail pages and list columns; the\nAPI still sends and accepts them.",
         "properties": {
@@ -18794,6 +18884,29 @@
           }
         },
         "title": "HiddenFields",
+        "type": "object"
+      },
+      "LeadsOut": {
+        "description": "The groups and excursions the caller's member leads today: what the\nscopes ``led_groups`` and ``led_excursions`` reach. Empty without a member.",
+        "properties": {
+          "groups": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "excursions": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Excursions",
+            "type": "array"
+          }
+        },
+        "title": "LeadsOut",
         "type": "object"
       },
       "MeOut": {
@@ -18843,6 +18956,28 @@
           "capabilities": {
             "$ref": "#/components/schemas/Capabilities"
           },
+          "grants": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ScopeOut"
+              },
+              "type": "array"
+            },
+            "description": "Every capability the caller holds (``access/capabilities.py``), with the scopes it holds it at, e.g. ``{\"members.view\": [{\"scope\": \"led_groups\", \"groups\": []}, {\"scope\": \"groups\", \"groups\": [17]}]}``. A capability without scopes is held at ``all``; ``list`` includes what ``view`` grants. A superuser holds every capability at ``all`` except ``kompass.use``.",
+            "propertyNames": {
+              "$ref": "#/components/schemas/CapabilityName"
+            },
+            "title": "Grants",
+            "type": "object"
+          },
+          "leads": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LeadsOut"
+              }
+            ],
+            "description": "The groups and excursions the scopes `led_groups` and `led_excursions` of `grants` reach: those the caller's member leads today."
+          },
           "hidden_fields": {
             "allOf": [
               {
@@ -18863,6 +18998,39 @@
           "capabilities"
         ],
         "title": "MeOut",
+        "type": "object"
+      },
+      "Scope": {
+        "enum": [
+          "all",
+          "led_groups",
+          "led_excursions",
+          "own",
+          "self",
+          "groups"
+        ],
+        "title": "Scope",
+        "type": "string"
+      },
+      "ScopeOut": {
+        "description": "One scope a capability is held at. ``groups`` lists the member groups\na ``groups`` scope names, and is empty for every other scope.",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "groups": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Groups",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "title": "ScopeOut",
         "type": "object"
       },
       "TrainingBrief": {

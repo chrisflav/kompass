@@ -155,7 +155,7 @@ function PostForm({
 }
 
 export function PostsList() {
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const navigate = useNavigate();
   const toast = useToast();
   const [creating, setCreating] = useState(false);
@@ -219,7 +219,7 @@ export function PostsList() {
       <PageHeader
         breadcrumbs={[{ label: "Beiträge" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
-        actions={can("startpage.add_post") && <Button onClick={() => setCreating(true)}>Neuer Beitrag</Button>}
+        actions={has("website.manage") && <Button onClick={() => setCreating(true)}>Neuer Beitrag</Button>}
       />
       {creating && (
         <Modal

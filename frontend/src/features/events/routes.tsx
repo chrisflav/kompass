@@ -31,7 +31,7 @@ type TerminOut = components["schemas"]["TerminOut"];
 /* --- list ---------------------------------------------------------------- */
 
 function TermineList() {
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const navigate = useNavigate();
   const toast = useToast();
   const [creating, setCreating] = useState(false);
@@ -114,7 +114,7 @@ function TermineList() {
         subtitle={`${view.rows.length} / ${view.total}`}
         actions={
           <>
-            {can("ludwigsburgalpin.view_termin") && (
+            {has("events.manage") && (
               <DownloadButton
                 path="/api/ludwigsburgalpin/documents/termine/overview"
                 method="POST"
@@ -124,7 +124,7 @@ function TermineList() {
                 {exportIds === null ? "Übersicht (Excel)" : `Übersicht (Excel, ${exportIds.length})`}
               </DownloadButton>
             )}
-            {can("ludwigsburgalpin.add_termin") && (
+            {has("events.manage") && (
               <Button onClick={() => setCreating(true)}>Neuer Termin</Button>
             )}
           </>

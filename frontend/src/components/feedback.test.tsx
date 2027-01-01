@@ -9,6 +9,7 @@ import {
   HttpResponse,
   server,
   useMe,
+  grant,
 } from "../test/server";
 import { renderRoute, renderWithApp } from "../test/utils";
 import { draftKey } from "./feedbackDraft";
@@ -450,21 +451,21 @@ describe("feedback inbox", () => {
     expect(screen.getByText("Mozilla/5.0")).toBeInTheDocument();
   });
 
-  it("hides the delete action without the permission", async () => {
-    // Holding only the change permission: its button appearing proves the
-    // permissions have loaded, so the missing one is really hidden.
-    useMe({ permissions: ["feedback.change_feedback"] });
+  it("hides answering, resolving and deleting with feedback.view alone", async () => {
+    // Changing and deleting are one capability, feedback.manage.
+    useMe({ grants: grant("feedback.view") });
     listReturns();
     server.use(
       http.get(api("/api/feedback/1"), () => HttpResponse.json({ ...ROWS[1], user_agent: "" })),
     );
     renderRoute("/kompass/feedback/1");
-    await screen.findByRole("button", { name: "Wieder öffnen" });
+    await screen.findByRole("button", { name: "Zurück" });
+    expect(screen.queryByRole("button", { name: "Wieder öffnen" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Löschen" })).not.toBeInTheDocument();
   });
 
   it("deletes once confirmed", async () => {
-    useMe({ permissions: ["feedback.delete_feedback"] });
+    useMe({ grants: grant("feedback.manage") });
     listReturns();
     let deleted = false;
     server.use(
@@ -482,8 +483,8 @@ describe("feedback inbox", () => {
     await waitFor(() => expect(deleted).toBe(true));
   });
 
-  it("hides the resolve action without the permission", async () => {
-    useMe({ permissions: ["feedback.delete_feedback"] });
+  it("hides the resolve action without feedback.view, which resolving needs too", async () => {
+    useMe({ grants: grant("feedback.manage") });
     listReturns();
     server.use(
       http.get(api("/api/feedback/2"), () => HttpResponse.json({ ...ROWS[0], user_agent: "" })),
@@ -496,7 +497,7 @@ describe("feedback inbox", () => {
   });
 
   it("marks open feedback as resolved", async () => {
-    useMe({ permissions: ["feedback.change_feedback"] });
+    useMe({ grants: grant("feedback.view", "feedback.manage") });
     listReturns();
     let resolved = false;
     server.use(
@@ -518,7 +519,7 @@ describe("feedback inbox", () => {
   });
 
   it("reopens resolved feedback and says who closed it", async () => {
-    useMe({ permissions: ["feedback.change_feedback"] });
+    useMe({ grants: grant("feedback.view", "feedback.manage") });
     listReturns();
     let reopened = false;
     server.use(
@@ -541,7 +542,7 @@ describe("feedback inbox", () => {
   });
 
   it("answers the sender and resolves in the same step", async () => {
-    useMe({ permissions: ["feedback.change_feedback"] });
+    useMe({ grants: grant("feedback.view", "feedback.manage") });
     listReturns();
     let body: unknown = null;
     let current: Record<string, unknown> = { ...ROWS[0], user_agent: "" };
@@ -589,7 +590,7 @@ describe("feedback inbox", () => {
   });
 
   it("offers no resolving when answering resolved feedback", async () => {
-    useMe({ permissions: ["feedback.change_feedback"] });
+    useMe({ grants: grant("feedback.view", "feedback.manage") });
     listReturns();
     server.use(
       http.get(api("/api/feedback/2"), () =>
@@ -603,7 +604,7 @@ describe("feedback inbox", () => {
   });
 
   it("keeps the dialog open when the answer cannot be sent", async () => {
-    useMe({ permissions: ["feedback.change_feedback"] });
+    useMe({ grants: grant("feedback.view", "feedback.manage") });
     listReturns();
     server.use(
       http.get(api("/api/feedback/2"), () => HttpResponse.json({ ...ROWS[0], user_agent: "" })),
@@ -627,7 +628,7 @@ describe("feedback inbox", () => {
   });
 
   it("cannot answer a sender without an address, and says why", async () => {
-    useMe({ permissions: ["feedback.change_feedback"] });
+    useMe({ grants: grant("feedback.view", "feedback.manage") });
     listReturns();
     server.use(
       http.get(api("/api/feedback/1"), () => HttpResponse.json({ ...ROWS[1], user_agent: "" })),

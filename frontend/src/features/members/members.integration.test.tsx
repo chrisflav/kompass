@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   api,
   DEFAULT_ME,
+  denying,
   http,
   HttpResponse,
   NO_CAPABILITIES,
@@ -189,6 +190,28 @@ describe("members list — bulk actions", () => {
     // One succeeded, one failed — the user must be told both.
     expect(await screen.findByText(/Rückmeldung von 1 Teilnehmer\*in angefordert/)).toBeInTheDocument();
     expect(await screen.findByText(/Nele Braun.*Kein Geburtsdatum/)).toBeInTheDocument();
+  });
+});
+
+describe("members list — actions checked member by member", () => {
+  it("offers echo and taking back the confirmation only if every selected member may be changed", async () => {
+    // Each is asked of every member (`members.edit` on it): a leader may
+    // change their groups' members, not the others.
+    listReturns([MEMBERS[0], { ...MEMBERS[1], permissions: denying("change") }]);
+    const { user } = renderRoute("/kompass/members");
+    await waitForList();
+    await user.click(screen.getByLabelText("Alle auswählen"));
+    await user.click(screen.getByRole("button", { name: /Aktionen für Auswahl/ }));
+    await screen.findByRole("button", { name: "Nachricht an Auswahl" });
+    expect(screen.queryByRole("button", { name: "Echo anfordern" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Bestätigung aufheben" })).not.toBeInTheDocument();
+
+    // The changeable one alone: both are offered.
+    await user.click(screen.getByRole("button", { name: "Auswahl aufheben" }));
+    await user.click(screen.getAllByLabelText("Zeile auswählen")[0]);
+    await user.click(screen.getByRole("button", { name: /Aktionen für Auswahl/ }));
+    expect(await screen.findByRole("button", { name: "Echo anfordern" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Bestätigung aufheben" })).toBeInTheDocument();
   });
 });
 

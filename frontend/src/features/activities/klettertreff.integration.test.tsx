@@ -11,6 +11,7 @@ import {
   NO_CAPABILITIES,
   server,
   useMe,
+  grant,
 } from "../../test/server";
 import {
   currentSearch,
@@ -229,7 +230,7 @@ describe("activities — Klettertreff list", () => {
   });
 
   it("offers only youth leaders and presets no leader for a creator who is none", async () => {
-    useMe({ permissions: ["members.add_klettertreff"] });
+    useMe({ grants: grant("klettertreff.manage") });
     listReturns();
     let body: unknown = null;
     detailReturns();
@@ -262,7 +263,7 @@ describe("activities — Klettertreff list", () => {
   });
 
   it("creates a date, requiring a group, with today and the creator as leader preset", async () => {
-    useMe({ permissions: ["members.add_klettertreff"] });
+    useMe({ grants: grant("klettertreff.manage") });
     listReturns();
     let body: unknown = null;
     server.use(
@@ -303,7 +304,7 @@ describe("activities — Klettertreff list", () => {
   it("needs a date, and sends no leader for an account without a member", async () => {
     // A Klettertreff always has a date: the backend refuses null, so a cleared
     // date blocks Anlegen instead of failing on the server.
-    useMe({ permissions: ["members.add_klettertreff"], member_id: null as unknown as number });
+    useMe({ grants: grant("klettertreff.manage"), member_id: null as unknown as number });
     listReturns();
     let body: unknown = null;
     server.use(
@@ -347,7 +348,7 @@ describe("activities — Klettertreff list", () => {
   });
 
   it("fills every field of the create form", async () => {
-    useMe({ permissions: ["members.add_klettertreff"] });
+    useMe({ grants: grant("klettertreff.manage") });
     listReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -374,7 +375,7 @@ describe("activities — Klettertreff list", () => {
   });
 
   it("shows every server field error on the create form", async () => {
-    useMe({ permissions: ["members.add_klettertreff"] });
+    useMe({ grants: grant("klettertreff.manage") });
     listReturns();
     server.use(
       http.post(api("/api/members/klettertreff"), () =>
@@ -403,7 +404,7 @@ describe("activities — Klettertreff list", () => {
   });
 
   it("reports a create that never reached the server", async () => {
-    useMe({ permissions: ["members.add_klettertreff"] });
+    useMe({ grants: grant("klettertreff.manage") });
     listReturns();
     server.use(http.post(api("/api/members/klettertreff"), () => HttpResponse.error()));
     const { user } = renderRoute("/kompass/klettertreff");
@@ -484,7 +485,7 @@ describe("activities — Klettertreff detail", () => {
   it("renders a fresh, red delete button after a save", async () => {
     // Feedback #25: the "Speichern" <button> must not be reused as "Löschen",
     // or the tap's sticky hover and the focus carry over onto the delete.
-    useMe({ permissions: ["members.delete_klettertreff", "members.change_klettertreff"] });
+    useMe({ grants: grant("klettertreff.manage") });
     detailReturns();
     server.use(http.patch(api("/api/members/klettertreff/9"), () => HttpResponse.json(KT)));
     const { user } = renderRoute("/kompass/klettertreff/9");
@@ -703,7 +704,7 @@ describe("activities — Klettertreff detail", () => {
   });
 
   it("deletes a date once confirmed, and reports a refusal", async () => {
-    useMe({ permissions: ["members.delete_klettertreff", "members.change_klettertreff"] });
+    useMe({ grants: grant("klettertreff.manage") });
     detailReturns();
     let attempt = 0;
     server.use(
@@ -920,7 +921,7 @@ describe("dateBucket", () => {
 
 describe("activities — Klettertreff: remaining paths", () => {
   it("opens a date from its row and closes the create modal with ×", async () => {
-    useMe({ permissions: ["members.add_klettertreff", "members.change_klettertreff"] });
+    useMe({ grants: grant("klettertreff.manage") });
     listReturns();
     detailReturns();
     const { user } = renderRoute("/kompass/klettertreff");
@@ -936,7 +937,7 @@ describe("activities — Klettertreff: remaining paths", () => {
   });
 
   it("names a date by its group when it has no topic", async () => {
-    useMe({ permissions: ["members.delete_klettertreff"] });
+    useMe({ grants: grant("klettertreff.manage") });
     detailReturns({ topic: "" });
     const { user } = renderRoute("/kompass/klettertreff/9");
     await user.click(await screen.findByRole("button", { name: "Löschen" }));

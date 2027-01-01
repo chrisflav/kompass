@@ -7,6 +7,12 @@ import type { components } from "./schema";
 /** What the user may do beyond single objects: navigation and "Neu …" buttons. */
 export type Capabilities = components["schemas"]["Capabilities"];
 export type Capability = Exclude<keyof Capabilities, "has_member">;
+/** A right of the capability registry (`access/capabilities.py`), e.g. `members.view`. */
+export type CapabilityName = components["schemas"]["CapabilityName"];
+/** One scope a capability is held at, with the groups a `groups` scope names. */
+export type HeldScope = components["schemas"]["ScopeOut"];
+/** Every capability the caller holds, with its scopes; one not held is absent. */
+export type HeldGrants = Partial<Record<CapabilityName, HeldScope[]>>;
 /** The fields this deployment hides, per model (`[fields] <model>_exclude`). */
 export type HiddenFields = components["schemas"]["HiddenFields"];
 
@@ -19,8 +25,15 @@ export interface Me {
   member_id: number | null;
   is_staff: boolean;
   is_superuser: boolean;
-  /** Global permission codenames ("app.codename") the user holds. */
+  /**
+   * The codenames of the old permission tables. Kept while the backend sends
+   * them; every check reads `grants` instead.
+   */
   permissions: string[];
+  /** What the user holds by their roles: capability → scopes. See `useGrant`. */
+  grants: HeldGrants;
+  /** The groups and excursions the scopes `led_groups` / `led_excursions` reach. */
+  leads: { groups: number[]; excursions: number[] };
   /**
    * Each answered by the check of the endpoint it stands for, e.g.
    * `create_statement` by `POST /finance/statements`'s.
@@ -74,6 +87,8 @@ async function fetchMe(): Promise<Me> {
     ...me,
     is_superuser: me.is_superuser ?? false,
     permissions: me.permissions ?? [],
+    grants: me.grants ?? {},
+    leads: me.leads ?? { groups: [], excursions: [] },
     capabilities: me.capabilities ?? {},
     hidden_fields: me.hidden_fields ?? {},
   };
@@ -95,37 +110,87 @@ export function useMe() {
 }
 
 /**
- * Global permission check for hiding actions the backend would refuse.
+ * The object a scoped capability is asked about, as far as its scopes see it:
+ * the groups it belongs to (`groups`, `led_groups`), its excursion
+ * (`led_excursions`), the member who created it (`own`) and the member it is
+ * (`self`). Leave out what the object does not have.
+ */
+export interface GrantTarget {
+  groups?: readonly number[];
+  excursion?: number | null;
+  creator?: number | null;
+  member?: number | null;
+}
+
+/**
+ * Whether `me` holds `capability`: at any scope without `target`, at scope
+ * `all` for `"all"` (what an old global codename meant), or at a scope reaching
+ * `target`. A superuser's grants already list every capability at `all`.
  *
- * The Django admin hid buttons the user had no permission for; the SPA showed
- * every "Neu …" button unconditionally and let the click fail with a 403 after
- * the user had filled in a whole modal. This restores the admin's behaviour.
+ * For an object the API sent, prefer its own `permissions` flags (`allows`):
+ * they are the endpoint's answer. This is for what has no object yet, or a
+ * list of ids the page knows.
+ */
+export function holds(
+  me: Pick<Me, "grants" | "leads" | "member_id"> | undefined,
+  capability: CapabilityName,
+  target?: "all" | GrantTarget,
+): boolean {
+  const held = me?.grants[capability];
+  if (!held?.length) return false;
+  if (target === undefined) return true;
+  if (target === "all") return held.some((g) => g.scope === "all");
+  const inAny = (ids: readonly number[] | undefined, among: readonly number[]) =>
+    (ids ?? []).some((id) => among.includes(id));
+  const self = me?.member_id ?? null;
+  return held.some((grant) => {
+    switch (grant.scope) {
+      case "all":
+        return true;
+      case "groups":
+        return inAny(target.groups, grant.groups);
+      case "led_groups":
+        return inAny(target.groups, me?.leads.groups ?? []);
+      case "led_excursions":
+        return target.excursion != null && (me?.leads.excursions ?? []).includes(target.excursion);
+      case "own":
+        return self !== null && target.creator === self;
+      case "self":
+        return self !== null && target.member === self;
+    }
+  });
+}
+
+/**
+ * What the user may do, for hiding actions the API would refuse.
  *
- * Purely cosmetic: the API re-checks every request, and object-level rules
- * (which depend on the row) are still only decided server-side.
+ * Purely cosmetic: the API re-checks every request. Each check names the
+ * capability the endpoint's guard asks for, so the two answer alike.
  */
 export function usePermissions() {
   const me = useMe();
-  const granted = me.data?.permissions;
-  const superuser = me.data?.is_superuser ?? false;
-  const capabilities = me.data?.capabilities;
+  const data = me.data;
+  const capabilities = data?.capabilities;
   return {
     /**
      * Whether the API lets the user do `capability` (`GET /members/me`'s
-     * `capabilities`). Prefer this to `can` wherever there is one: it is the
-     * endpoint's own answer, not a guess from a codename.
+     * `capabilities`): the endpoint's own answer, for the checks with one.
      */
     capable: (capability: Capability) => capabilities?.[capability] ?? false,
-    /** Whether the user holds every one of `codenames` ("app.codename"). */
-    can: (...codenames: string[]) =>
-      superuser || codenames.every((c) => granted?.includes(c) ?? false),
-    /** Whether the user holds at least one of `codenames`. */
-    canAny: (...codenames: string[]) =>
-      superuser || codenames.some((c) => granted?.includes(c) ?? false),
+    /** Whether the user holds `capability`; see `holds` for `target`. */
+    has: (capability: CapabilityName, target?: "all" | GrantTarget) =>
+      holds(data, capability, target),
+    /** Whether the user holds at least one of `capabilities`, at any scope. */
+    hasAny: (...names: CapabilityName[]) => names.some((name) => holds(data, name)),
     /** False until `/me` has answered, so nothing flashes before it is known. */
-    loaded: granted !== undefined,
-    isSuperuser: superuser,
+    loaded: data !== undefined,
+    isSuperuser: data?.is_superuser ?? false,
   };
+}
+
+/** Whether the user holds `capability` (at `target`, see `holds`). False until `/me` answered. */
+export function useGrant(capability: CapabilityName, target?: "all" | GrantTarget): boolean {
+  return holds(useMe().data, capability, target);
 }
 
 /** The per-object flags of an API response (`permissions`, e.g. `{change, delete}`). */

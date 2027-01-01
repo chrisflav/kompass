@@ -1,10 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import { api, http, HttpResponse, server, useMe } from "../../test/server";
+import { api, DEFAULT_ME, http, HttpResponse, server, useMe, grant } from "../../test/server";
 import { renderRoute } from "../../test/utils";
 
-const CREATE = "logindata.create_personalaccesstoken";
+const CREATE = grant("accounts.tokens");
 const dropdown = () => within(document.querySelector(".ms-dropdown") as HTMLElement);
 
 const TOKEN = {
@@ -49,7 +49,7 @@ describe("access tokens", () => {
   });
 
   it("creates an anonymised token for an agent while they are switched on", async () => {
-    useMe({ permissions: [CREATE] });
+    useMe({ grants: CREATE });
     listReturns([]);
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -82,7 +82,7 @@ describe("access tokens", () => {
   });
 
   it("says when no provider may read feedback, and shows the server's refusal", async () => {
-    useMe({ permissions: [CREATE] });
+    useMe({ grants: CREATE });
     listReturns([]);
     server.use(
       http.get(api("/api/logindata/tokens/options"), () =>
@@ -114,7 +114,7 @@ describe("access tokens", () => {
   });
 
   it("creates a token and shows it once, ready to copy", async () => {
-    useMe({ permissions: [CREATE] });
+    useMe({ grants: CREATE });
     listReturns([]);
     let body: unknown = null;
     server.use(
@@ -167,7 +167,7 @@ describe("access tokens", () => {
   });
 
   it("creates a token that never expires", async () => {
-    useMe({ permissions: [CREATE] });
+    useMe({ grants: CREATE });
     listReturns([{ ...TOKEN, expires: null }]);
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -195,7 +195,8 @@ describe("access tokens", () => {
   });
 
   it("lets a superuser create a token for a bot account and see every account's", async () => {
-    useMe({ is_superuser: true });
+    // A superuser holds every capability, which /me lists.
+    useMe({ is_superuser: true, grants: { ...DEFAULT_ME.grants, ...grant("accounts.tokens") } });
     listReturns([TOKEN, { ...TOKEN, id: 4, name: "Bot", user: { id: 9, username: "feedback-bot" } }]);
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -234,7 +235,7 @@ describe("access tokens", () => {
   });
 
   it("shows the reason a token was refused on its field", async () => {
-    useMe({ permissions: [CREATE] });
+    useMe({ grants: CREATE });
     listReturns([]);
     server.use(
       http.post(api("/api/logindata/tokens"), () =>
@@ -256,7 +257,7 @@ describe("access tokens", () => {
   });
 
   it("toasts a network failure without field errors, since there are none to show", async () => {
-    useMe({ permissions: [CREATE] });
+    useMe({ grants: CREATE });
     listReturns([]);
     server.use(http.post(api("/api/logindata/tokens"), () => HttpResponse.error()));
     const { user } = renderRoute("/kompass/tokens");
@@ -270,7 +271,7 @@ describe("access tokens", () => {
   });
 
   it("shows the reason an expiry was refused on its own field", async () => {
-    useMe({ permissions: [CREATE] });
+    useMe({ grants: CREATE });
     listReturns([]);
     server.use(
       http.post(api("/api/logindata/tokens"), () =>
@@ -341,7 +342,7 @@ describe("access tokens", () => {
   });
 
   it("is in the user menu for those who may create tokens", async () => {
-    useMe({ permissions: [CREATE] });
+    useMe({ grants: CREATE });
     listReturns();
     const { user } = renderRoute("/kompass/tokens");
     await user.click(await screen.findByRole("button", { name: /Hannah Beckers/ }));
@@ -351,11 +352,11 @@ describe("access tokens", () => {
     );
   });
 
-  it("is not in the user menu for anyone else", async () => {
+  it("is in the user menu of everyone, who may list and revoke their own", async () => {
     listReturns();
     const { user } = renderRoute("/kompass/tokens");
     await user.click(await screen.findByRole("button", { name: /Hannah Beckers/ }));
     expect(await screen.findByText("Abmelden")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Zugangstokens" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Zugangstokens" })).toBeInTheDocument();
   });
 });

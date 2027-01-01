@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { api, djangoValidation, http, HttpResponse, server, DEFAULT_ME, useMe } from "../../test/server";
+import { api, djangoValidation, http, HttpResponse, server, DEFAULT_ME, useMe, grant } from "../../test/server";
 import { renderRoute } from "../../test/utils";
 
 const ROUTE = "/kompass/youth-leader-search";
@@ -33,7 +33,7 @@ const RESULTS = [
 
 /** Grant the search permission on top of the default identity. */
 function maySearch() {
-  useMe({ permissions: [...DEFAULT_ME.permissions, "members.may_see_qualities"] });
+  useMe({ grants: { ...DEFAULT_ME.grants, ...grant("members.view_qualifications") } });
 }
 
 /** Serve the options and results; returns the query strings the search was called with. */

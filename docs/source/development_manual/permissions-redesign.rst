@@ -1338,7 +1338,13 @@ over five tables. It also feeds the finance ruleset (2.9).
   ``groups`` scope names it. This replaces the ID lists of
   ``PermissionGroupOut``.
 * **``/me``** gets a new field ``grants: {"members.view": ["led_groups",
-  "self"], …}`` that replaces the raw codename list ``permissions``.
+  "self"], …}`` that replaces the raw codename list ``permissions``. As built,
+  each scope is an object, so that ``groups`` can name its groups
+  (``{"members.view": [{"scope": "led_groups", "groups": []}, {"scope":
+  "groups", "groups": [17]}]}``), a capability without scopes is held at
+  ``all``, and a sibling ``leads: {"groups": […], "excursions": […]}`` says what
+  ``led_groups`` and ``led_excursions`` reach, so the SPA can evaluate a grant
+  for an object it shows.
   ``capabilities`` keeps its current meaning (#484: booleans such as
   ``create_statement``, each answered by running an endpoint's guard) and is
   not renamed or reshaped; it is computed from ``Grants`` like everything else.
@@ -1997,9 +2003,11 @@ strict import and the parity tests stand in for the shadow release, and the old
 tables stay the editing surface through ``access.sync``. Left for the next
 steps, in this order:
 
-1. ``/me``: the ``grants`` field (2.8), and the SPA's ~60 ``can("…")`` checks
-   moved to it (phase 4, with the role editor). Until then the SPA reads the
-   codenames of ``permissions``, which the old tables still hold.
+1. Done: ``/me`` has ``grants`` and ``leads`` (2.8), and the SPA's checks ask
+   them by capability through one helper (``usePermissions().has``,
+   ``useGrant``, ``frontend/src/api/me.ts``) instead of the codenames of
+   ``permissions``; each names the capability its endpoint's guard asks for.
+   Still open of phase 4: the "Rollen" editor and dropping the ACL inlines.
 2. ``statements.view_drafts`` read by the statement list and detail (PQ3); the
    import grants it with every ``statements.view@all``, so nothing changes until
    a role holds one without the other.

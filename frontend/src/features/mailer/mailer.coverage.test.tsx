@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-import { api, http, HttpResponse, server, useMe } from "../../test/server";
+import { api, http, HttpResponse, server, useMe, grant } from "../../test/server";
 import { renderRoute } from "../../test/utils";
 
 // The workspace is a lazily loaded chunk; load it once up front so its cold
@@ -108,7 +108,7 @@ describe("mailer — Nachrichten without storage", () => {
 
 describe("mailer — attachments when the network fails", () => {
   it("names the file and the network error when an upload cannot reach the server", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     messageBase();
     let submitted = false;
     server.use(

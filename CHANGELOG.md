@@ -90,6 +90,27 @@ work. Numbers in parentheses are pull requests on
   statements of their groups' excursions, which they could already open; holders of
   `view_global_statement` without `list_global_statement` see every statement in the list,
   which each of them could already open.
+- **`GET /api/members/me` says what the caller holds by its roles**: `grants` (every
+  capability with the scopes it is held at) and `leads` (the groups and excursions the
+  `led_*` scopes reach). The member list's rows say whether the caller may change the member
+  (`permissions.change`). `capabilities` and the codenames of `permissions` are still sent.
+- **Kompass shows what the roles allow.** Every menu entry, button, tab and field that
+  depended on a Django permission now asks for the capability the API checks for it, so they
+  follow the roles, including the base role and roles held through member groups. What changes
+  for the user, in each case to match what the API already allowed or refused:
+  - *Zugangstokens* is in every account's menu: everyone may list and revoke their own tokens.
+    Only creating one takes the right to create tokens.
+  - A right that several permissions make up (the ledgers, the website, the events, the email
+    addresses, mail delivery, the finance roles, the accounts, the registration passwords, the
+    feedback, the roles and access lists, inviting members and linking accounts) shows its entries
+    and buttons only to those who hold all of it. Holding part of it showed them before, and the
+    API refused the request.
+  - On a selection of members, *Echo anfordern* and *Bestätigung aufheben* are offered when
+    the caller may change every selected member, as the API checks member by member. Before,
+    they needed the right to change every member.
+  - The *Berechtigungen* tab of a member appears only if the caller may also change the
+    member, which reading the access list needs.
+  - *2FA zurücksetzen* is no longer offered on a superuser's account to someone who isn't one.
 - `manage.py access_import` re-runs the import (`--dry-run`: only compare). The parity tests
   (`access/tests/parity.py`) rebuild the grants of the Ludwigsburg report and compare the old and
   the new decisions for every account, capability and object.

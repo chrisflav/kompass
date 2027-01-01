@@ -26,7 +26,7 @@ type LedgerDetailOut = components["schemas"]["LedgerDetailOut"];
 /* --- list ---------------------------------------------------------------- */
 
 export function LedgersList() {
-  const { can } = usePermissions();
+  const { has } = usePermissions();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const query = useApiQuery(["ledgers"], () =>
@@ -50,7 +50,7 @@ export function LedgersList() {
       <PageHeader
         breadcrumbs={[{ label: "Konten" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
-        actions={can("finance.add_ledger") && <Button onClick={() => setCreating(true)}>Neues Konto</Button>}
+        actions={has("ledgers.manage") && <Button onClick={() => setCreating(true)}>Neues Konto</Button>}
       />
       {creating && (
         <Modal title="Neues Konto" onClose={() => setCreating(false)}>
@@ -155,7 +155,7 @@ function LedgerDetailBody({ ledger, crumbs }: { ledger: LedgerDetailOut; crumbs:
   const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirmDialog();
-  const { can } = usePermissions();
+  const { has } = usePermissions();
 
   const remove = useApiMutation(
     () =>
@@ -235,7 +235,7 @@ function LedgerDetailBody({ ledger, crumbs }: { ledger: LedgerDetailOut; crumbs:
               <Button type="button" variant="ghost" onClick={() => history.back()}>
                 Zurück
               </Button>
-              {can("finance.delete_ledger") && (
+              {has("ledgers.manage") && (
                 <Button
                   type="button"
                   variant="danger"
@@ -254,7 +254,7 @@ function LedgerDetailBody({ ledger, crumbs }: { ledger: LedgerDetailOut; crumbs:
                   Löschen
                 </Button>
               )}
-              {can("finance.change_ledger") && (
+              {has("ledgers.manage") && (
                 <Button type="button" onClick={startEditing}>
                   Bearbeiten
                 </Button>

@@ -2,6 +2,7 @@ import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 
 import { API_BASE } from "../api/client";
+import type { CapabilityName, HeldGrants, HeldScope } from "../api/me";
 import type { Site } from "../api/site";
 import type { TerminChoice, TerminEnums } from "../api/terminEnums";
 import type { ActivityEnums, EnumChoice } from "../api/activityEnums";
@@ -68,6 +69,36 @@ export const DEFAULT_ME = {
     "logindata.change_logindatum",
     "logindata.delete_logindatum",
   ],
+  // What those codenames became as roles; every check reads these.
+  grants: grant(
+    "members.create",
+    "members.edit",
+    "members.delete",
+    "groups.manage",
+    "roles.view",
+    "roles.manage",
+    "notelists.manage",
+    "excursions.create",
+    "waitinglist.manage",
+    "statements.create",
+    "statements.manage_paid",
+    "ledgers.manage",
+    "transactions.view",
+    "klettertreff.view",
+    "klettertreff.manage",
+    "notelists.view",
+    "activity_categories.view",
+    "activity_categories.manage",
+    "training_categories.view",
+    "training_categories.manage",
+    "mail.addresses.manage",
+    "website.manage",
+    "events.manage",
+    "feedback.view",
+    "accounts.view",
+    "accounts.manage",
+  ),
+  leads: { groups: [] as number[], excursions: [] as number[] },
   // Every capability: tests of a hidden entry or button narrow these.
   capabilities: {
     has_member: true,
@@ -93,6 +124,19 @@ export const DEFAULT_ME = {
   // Nothing hidden: tests of `[fields] <model>_exclude` hide their own.
   hidden_fields: { member: [] as string[], excursion: [] as string[], group: [] as string[] },
 };
+
+/**
+ * `/me`'s grants holding each of `specs`: a capability name for scope `all`
+ * (what a capability without scopes is held at), or `name@scope`.
+ */
+export function grant(...specs: (CapabilityName | `${CapabilityName}@${HeldScope["scope"]}`)[]): HeldGrants {
+  const grants: HeldGrants = {};
+  for (const spec of specs) {
+    const [name, scope = "all"] = spec.split("@") as [CapabilityName, HeldScope["scope"]?];
+    grants[name] = [...(grants[name] ?? []), { scope, groups: [] }];
+  }
+  return grants;
+}
 
 /** Every per-object flag the API sends, allowed: what a fixture without `permissions` gets. */
 export const ALL_ALLOWED = Object.fromEntries(

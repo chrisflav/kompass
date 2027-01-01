@@ -13,6 +13,7 @@ import {
   server,
   useMe,
   useSite,
+  grant,
 } from "../test/server";
 import {
   captureNavigations,
@@ -819,7 +820,7 @@ describe("Dashboard", () => {
   });
 
   it("links the lending desk for the material team", async () => {
-    useMe({ permissions: ["equipment.manage_lending"] });
+    useMe({ grants: grant("equipment.lending") });
     dashboardReturns();
     renderWithApp(<Dashboard />, { route: "/kompass" });
     expect(await screen.findByRole("link", { name: "Ausgabe →" })).toHaveAttribute(

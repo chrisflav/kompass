@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { api, http, HttpResponse, server, useMe } from "../../test/server";
+import { api, http, HttpResponse, server, useMe, grant } from "../../test/server";
 import { renderRoute, sortByEveryColumn } from "../../test/utils";
 import { ATTEMPTS_PAGE_SIZE } from "./delivery";
 
@@ -26,7 +26,9 @@ const HEALTHY = {
   last_bounce_detail: "",
 };
 
-const STATE_PERMS = ["mailer.view_maildeliverystate"];
+// The API opens the page and every action on it to `mail.delivery.manage`
+// alone; without it, a page opened by its URL offers nothing.
+const VIEWER = {};
 
 function statesReturn(rows = [SUSPENDED, HEALTHY]) {
   server.use(http.get(api("/api/mailer/delivery-states"), () => HttpResponse.json(rows)));
@@ -37,7 +39,7 @@ const confirmIn = async (text: string | RegExp) =>
 
 describe("mailer — Zustellstatus", () => {
   it("lists, searches and filters the delivery states", async () => {
-    useMe({ permissions: STATE_PERMS });
+    useMe({ grants: VIEWER });
     statesReturn();
     const { user } = renderRoute("/kompass/mailer/delivery-states");
     expect(await screen.findByText("gone@foo.com")).toBeInTheDocument();
@@ -54,14 +56,14 @@ describe("mailer — Zustellstatus", () => {
   });
 
   it("says so when no address has bounced", async () => {
-    useMe({ permissions: STATE_PERMS });
+    useMe({ grants: VIEWER });
     statesReturn([]);
     renderRoute("/kompass/mailer/delivery-states");
     expect(await screen.findByText("Keine Zustellprobleme bekannt.")).toBeInTheDocument();
   });
 
   it("reactivates the selected addresses after confirmation", async () => {
-    useMe({ permissions: ["mailer.change_maildeliverystate"] });
+    useMe({ grants: grant("mail.delivery.manage") });
     statesReturn();
     let body: unknown = null;
     server.use(
@@ -85,7 +87,7 @@ describe("mailer — Zustellstatus", () => {
   });
 
   it("reports how many were reactivated, and a refusal", async () => {
-    useMe({ permissions: ["mailer.change_maildeliverystate"] });
+    useMe({ grants: grant("mail.delivery.manage") });
     statesReturn();
     let calls = 0;
     server.use(
@@ -109,8 +111,8 @@ describe("mailer — Zustellstatus", () => {
     expect(await screen.findByText("Gerade nicht möglich.")).toBeInTheDocument();
   });
 
-  it("offers no selection to reactivate with only the view permission", async () => {
-    useMe({ permissions: STATE_PERMS });
+  it("offers no selection to reactivate without mail.delivery.manage", async () => {
+    useMe({ grants: VIEWER });
     statesReturn();
     renderRoute("/kompass/mailer/delivery-states");
     await screen.findByText("gone@foo.com");
@@ -119,7 +121,7 @@ describe("mailer — Zustellstatus", () => {
   });
 
   it("does not reactivate when the confirmation is declined", async () => {
-    useMe({ permissions: ["mailer.change_maildeliverystate"] });
+    useMe({ grants: grant("mail.delivery.manage") });
     statesReturn();
     let posted = false;
     server.use(
@@ -137,7 +139,7 @@ describe("mailer — Zustellstatus", () => {
   });
 
   it("suspends an address by hand, from its record or by entering it", async () => {
-    useMe({ permissions: [...STATE_PERMS, "mailer.change_maildeliverystate"] });
+    useMe({ grants: grant("mail.delivery.manage") });
     statesReturn();
     const bodies: unknown[] = [];
     server.use(
@@ -169,7 +171,7 @@ describe("mailer — Zustellstatus", () => {
   });
 
   it("reports a refused suspension", async () => {
-    useMe({ permissions: ["mailer.change_maildeliverystate"] });
+    useMe({ grants: grant("mail.delivery.manage") });
     statesReturn();
     server.use(
       http.post(api("/api/mailer/delivery-states/suspend"), () =>
@@ -186,7 +188,7 @@ describe("mailer — Zustellstatus", () => {
   });
 
   it("closes the suspend dialog without sending anything", async () => {
-    useMe({ permissions: [...STATE_PERMS, "mailer.change_maildeliverystate"] });
+    useMe({ grants: grant("mail.delivery.manage") });
     statesReturn();
     let called = false;
     server.use(
@@ -203,8 +205,8 @@ describe("mailer — Zustellstatus", () => {
     expect(called).toBe(false);
   });
 
-  it("offers no manual suspension to viewers", async () => {
-    useMe({ permissions: STATE_PERMS });
+  it("offers no manual suspension without mail.delivery.manage", async () => {
+    useMe({ grants: VIEWER });
     statesReturn();
     const { user } = renderRoute("/kompass/mailer/delivery-states");
     await user.click(await screen.findByText("ok@foo.com"));
@@ -214,7 +216,7 @@ describe("mailer — Zustellstatus", () => {
 
   it("offers no selection without the permission", async () => {
     // An account that opened the page by its URL; the list itself would be refused.
-    useMe({ permissions: [] });
+    useMe({ grants: {} });
     statesReturn();
     renderRoute("/kompass/mailer/delivery-states");
     await screen.findByText("gone@foo.com");
@@ -222,7 +224,7 @@ describe("mailer — Zustellstatus", () => {
   });
 
   it("shows the last bounce and deletes the record with the delete permission", async () => {
-    useMe({ permissions: [...STATE_PERMS, "mailer.delete_maildeliverystate"] });
+    useMe({ grants: grant("mail.delivery.manage") });
     statesReturn();
     let deleted = false;
     server.use(
@@ -244,7 +246,7 @@ describe("mailer — Zustellstatus", () => {
   });
 
   it("reports a failed delete, and keeps the button away without the permission", async () => {
-    useMe({ permissions: [...STATE_PERMS, "mailer.delete_maildeliverystate"] });
+    useMe({ grants: grant("mail.delivery.manage") });
     statesReturn();
     server.use(
       http.delete(api("/api/mailer/delivery-states/2"), () =>
@@ -262,7 +264,7 @@ describe("mailer — Zustellstatus", () => {
   });
 
   it("does nothing when the delete is declined", async () => {
-    useMe({ permissions: [...STATE_PERMS, "mailer.delete_maildeliverystate"] });
+    useMe({ grants: grant("mail.delivery.manage") });
     statesReturn();
     let deleted = false;
     server.use(
@@ -283,7 +285,7 @@ describe("mailer — Zustellstatus", () => {
   });
 
   it("hides the delete button without the delete permission", async () => {
-    useMe({ permissions: STATE_PERMS });
+    useMe({ grants: VIEWER });
     statesReturn();
     const { user } = renderRoute("/kompass/mailer/delivery-states");
     await user.click(await screen.findByText("gone@foo.com"));
@@ -314,7 +316,7 @@ function attempt(n: number, extra: Record<string, unknown> = {}) {
 
 describe("mailer — Zustellprotokoll", () => {
   it("searches, filters and pages the audit trail on the server", async () => {
-    useMe({ permissions: ["mailer.view_deliveryattempt"] });
+    useMe({ grants: grant("mail.delivery.manage") });
     const requests: URLSearchParams[] = [];
     server.use(
       http.get(api("/api/mailer/delivery-attempts"), ({ request }) => {
@@ -369,7 +371,7 @@ describe("mailer — Zustellprotokoll", () => {
   });
 
   it("shows one page without paging controls, and the empty fields as dashes", async () => {
-    useMe({ permissions: ["mailer.change_deliveryattempt"] });
+    useMe({ grants: grant("mail.delivery.manage") });
     server.use(
       http.get(api("/api/mailer/delivery-attempts"), () =>
         HttpResponse.json({
@@ -387,7 +389,7 @@ describe("mailer — Zustellprotokoll", () => {
   });
 
   it("says so when nothing matches", async () => {
-    useMe({ permissions: ["mailer.view_deliveryattempt"] });
+    useMe({ grants: grant("mail.delivery.manage") });
     server.use(
       http.get(api("/api/mailer/delivery-attempts"), () =>
         HttpResponse.json({ total: 0, items: [], addresses: [] }),

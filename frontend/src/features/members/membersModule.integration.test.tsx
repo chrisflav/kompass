@@ -11,6 +11,7 @@ import {
   NO_CAPABILITIES,
   server,
   useMe,
+  grant,
 } from "../../test/server";
 import {
   currentUrl,
@@ -73,7 +74,7 @@ function membersListReturns(rows: unknown[] = [MEMBER_BRIEF]) {
 }
 
 /** May create a member and set its groups (the admin's add form needs both). */
-const CREATOR = ["members.add_global_member", "members.may_change_member_group"];
+const CREATOR = grant("members.create", "members.edit_groups");
 
 describe("Meine Gruppen", () => {
   it("lists only the groups the signed-in user leads", async () => {
@@ -233,7 +234,7 @@ describe("members list — extras", () => {
   it("leaves the groups out of the create form without may_change_member_group", async () => {
     // The admin's add form shows the groups read-only without it, and the API
     // refuses non-empty group_ids then.
-    useMe({ permissions: ["members.add_global_member"] });
+    useMe({ grants: grant("members.create") });
     membersListReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -258,7 +259,7 @@ describe("members list — extras", () => {
   });
 
   it("creates a member, sending the gender as a number and blanks as null", async () => {
-    useMe({ permissions: CREATOR });
+    useMe({ grants: CREATOR });
     membersListReturns();
     let body: Record<string, unknown> | null = null;
     server.use(
@@ -308,7 +309,7 @@ describe("members list — extras", () => {
   });
 
   it("shows every server field error on the create form", async () => {
-    useMe({ permissions: CREATOR });
+    useMe({ grants: CREATOR });
     membersListReturns();
     server.use(
       http.post(api("/api/members/"), () =>
@@ -346,7 +347,7 @@ describe("members list — extras", () => {
   });
 
   it("builds a note list from the selection", async () => {
-    useMe({ permissions: ["members.add_membernotelist", "members.change_membernotelist"] });
+    useMe({ grants: grant("notelists.manage") });
     membersListReturns();
     const participants: unknown[] = [];
     server.use(
@@ -461,7 +462,7 @@ describe("members list — extras", () => {
   });
 
   it("invites the selection to create an account", async () => {
-    useMe({ permissions: ["members.may_invite_as_user"] });
+    useMe({ grants: grant("members.manage_logins") });
     membersListReturns();
     let invited = 0;
     server.use(
@@ -487,7 +488,7 @@ describe("members list — extras", () => {
   it("offers the invitation with may_invite_as_user only, as the admin action did", async () => {
     // change_global_member alone is not enough; the admin action's
     // allowed_permissions was may_invite_as_user.
-    useMe({ permissions: ["members.change_global_member"], capabilities: NO_CAPABILITIES });
+    useMe({ grants: grant("members.edit"), capabilities: NO_CAPABILITIES });
     membersListReturns();
     const { user } = renderRoute("/kompass/members");
     await user.click(await screen.findByLabelText("Zeile auswählen"));
@@ -509,7 +510,7 @@ describe("members list — extras", () => {
   });
 
   it("opens a new excursion pre-filled with the selection", async () => {
-    useMe({ permissions: ["members.add_global_freizeit"] });
+    useMe({ grants: grant("excursions.create") });
     membersListReturns();
     server.use(http.get(api("/api/members/excursions"), () => HttpResponse.json([])));
     const { user } = renderRoute("/kompass/members");
@@ -525,7 +526,7 @@ describe("members list — extras", () => {
   });
 
   it("composes a message to the selection", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     membersListReturns();
     server.use(
       http.get(api("/api/members/excursions"), () => HttpResponse.json([])),
@@ -556,11 +557,7 @@ describe("members list — extras", () => {
 
   it("adds the selection to an existing excursion", async () => {
     useMe({
-      permissions: [
-        "members.add_membernotelist",
-        "members.add_global_freizeit",
-        "mailer.add_global_message",
-      ],
+      grants: grant("notelists.manage", "excursions.create", "messages.create"),
     });
     membersListReturns();
     let body: unknown = null;
@@ -599,7 +596,7 @@ describe("members list — extras", () => {
   });
 
   it("adds the selection to an existing note list and opens it", async () => {
-    useMe({ permissions: ["members.add_membernotelist"] });
+    useMe({ grants: grant("notelists.manage") });
     membersListReturns();
     server.use(
       http.get(api("/api/members/selection/targets"), () =>
@@ -629,7 +626,7 @@ describe("members list — extras", () => {
   });
 
   it("names the recipients added to an existing message", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     membersListReturns([MEMBER_BRIEF, { ...MEMBER_BRIEF, id: 43, name: "Bert Berg" }]);
     server.use(
       http.get(api("/api/members/selection/targets"), () => HttpResponse.json([TARGETS[2]])),
@@ -680,7 +677,7 @@ describe("members list — extras", () => {
   });
 
   it("reports a refused addition and closes on Abbrechen", async () => {
-    useMe({ permissions: ["mailer.add_global_message"] });
+    useMe({ grants: grant("messages.create") });
     membersListReturns();
     server.use(
       http.get(api("/api/members/selection/targets"), () => HttpResponse.json([TARGETS[2]])),
@@ -1286,7 +1283,7 @@ describe("member detail — uploads and actions", () => {
   });
 
   it("edits and removes an existing training on save", async () => {
-    useMe({ permissions: ["members.manage_success_trainings"] });
+    useMe({ grants: grant("trainings.record_success") });
     detailReturns();
     let patched: Record<string, unknown> | null = null;
     let deleted = false;
@@ -1349,7 +1346,7 @@ describe("member detail — uploads and actions", () => {
   });
 
   it("keeps a training's success status read-only without a success-granting permission", async () => {
-    useMe({ permissions: [] });
+    useMe({ grants: {} });
     detailReturns();
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -1394,7 +1391,7 @@ describe("member detail — uploads and actions", () => {
   it("lets a global training officer set the success status of an existing training", async () => {
     // Admin parity: the standalone training admin has no field restrictions,
     // so change_global_membertraining covers participated / passed.
-    useMe({ permissions: ["members.change_global_membertraining"] });
+    useMe({ grants: grant("trainings.edit") });
     detailReturns();
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -1419,8 +1416,8 @@ describe("member detail — uploads and actions", () => {
     expect(patched).toMatchObject({ participated: true, passed: true });
   });
 
-  it("lets add_global_membertraining set the success status of a new training only", async () => {
-    useMe({ permissions: ["members.add_global_membertraining"] });
+  it("lets trainings.edit at scope all set the success status of new and existing trainings", async () => {
+    useMe({ grants: grant("trainings.edit") });
     detailReturns();
     let created: Record<string, unknown> | null = null;
     server.use(
@@ -1435,8 +1432,8 @@ describe("member detail — uploads and actions", () => {
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: "Ausbildungen" }));
     await screen.findByDisplayValue("Trainer C");
-    // The existing training stays read-only: changing it needs the change permission.
-    expect(visibleCheckboxes()).toHaveLength(0);
+    // Creating and changing are one capability: the existing training is editable too.
+    expect(visibleCheckboxes()).toHaveLength(2);
 
     await user.click(screen.getByRole("button", { name: "+ Ausbildung" }));
     const dialog = within(await screen.findByRole("dialog"));
@@ -1445,9 +1442,8 @@ describe("member detail — uploads and actions", () => {
     await user.type(dialog.getByLabelText(/Titel/), "Trainer B");
     await user.click(dialog.getByRole("button", { name: "Hinzufügen" }));
 
-    const [, passed] = visibleCheckboxes();
-    expect(visibleCheckboxes()).toHaveLength(2);
-    await user.click(passed);
+    expect(visibleCheckboxes()).toHaveLength(4);
+    await user.click(visibleCheckboxes()[3]);
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
     await waitFor(() => expect(created).not.toBeNull());
@@ -1673,7 +1669,7 @@ describe("members list — remaining paths", () => {
   });
 
   it("opens a member from its row and closes the create modal with ×", async () => {
-    useMe({ permissions: CREATOR });
+    useMe({ grants: CREATOR });
     membersListReturns();
     server.use(
       http.get(api("/api/members/42"), () =>
@@ -1699,11 +1695,7 @@ describe("members list — remaining paths", () => {
 
   it("reports a failed note-list build and a failed bulk action", async () => {
     useMe({
-      permissions: [
-        "members.add_membernotelist",
-        "members.change_membernotelist",
-        "members.change_global_member",
-      ],
+      grants: grant("notelists.manage", "members.edit"),
     });
     membersListReturns();
     server.use(
@@ -1825,7 +1817,7 @@ describe("member detail — every field", () => {
   }
 
   it("carries every edited field into the PATCH", async () => {
-    useMe({ permissions: [...DEFAULT_ME.permissions, "members.may_change_organizationals"] });
+    useMe({ grants: { ...DEFAULT_ME.grants, ...grant("members.edit_organizational") } });
     returns();
     let patched: Record<string, unknown> | null = null;
     server.use(
@@ -1901,7 +1893,7 @@ describe("member detail — every field", () => {
   });
 
   it("fills every field of the create form and of each inline dialog", async () => {
-    useMe({ permissions: CREATOR });
+    useMe({ grants: CREATOR });
     server.use(
       http.get(api("/api/members/"), () => HttpResponse.json([MEMBER_BRIEF])),
       http.get(api("/api/members/groups"), () => HttpResponse.json(GROUPS)),
@@ -2304,7 +2296,7 @@ describe("member detail — every field", () => {
   });
 
   it("shows an em dash for every optional field left empty", async () => {
-    useMe({ permissions: [...DEFAULT_ME.permissions, "members.may_change_organizationals"] });
+    useMe({ grants: { ...DEFAULT_ME.grants, ...grant("members.edit_organizational") } });
     returns({
       email: "",
       alternative_email: null,

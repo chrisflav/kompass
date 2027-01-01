@@ -10,6 +10,7 @@ import {
   HttpResponse,
   server,
   useMe,
+  grant,
 } from "../../test/server";
 import {
   fillEveryField,
@@ -66,7 +67,7 @@ describe("groups list", () => {
   });
 
   it("hides the document downloads from someone who may not view groups", async () => {
-    useMe({ permissions: [] });
+    useMe({ grants: {} });
     groupsReturn();
     renderRoute("/kompass/groups");
     await waitFor(() => expect(screen.getByText("Klettergruppe")).toBeInTheDocument());
@@ -344,7 +345,7 @@ describe("group list — documents", () => {
     });
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
-    useMe({ permissions: ["members.view_group"] });
+    useMe({ grants: grant("groups.list", "groups.view") });
     const requested: string[] = [];
     server.use(
       http.post(api("/api/members/documents/groups/overview"), () => {
@@ -809,7 +810,7 @@ describe("group detail — Gruppenberechtigungen", () => {
   // PermissionGroup model permissions on top of changing the group.
   it("is hidden from an account without the PermissionGroup permissions", async () => {
     useMe({
-      permissions: DEFAULT_ME.permissions.filter((p) => !p.endsWith("_permissiongroup")),
+      grants: { ...DEFAULT_ME.grants, "roles.view": undefined, "roles.manage": undefined },
     });
     const requested: string[] = [];
     const record = ({ request }: { request: Request }) => {
@@ -829,10 +830,7 @@ describe("group detail — Gruppenberechtigungen", () => {
 
   it("is read-only to an account that may only view it", async () => {
     useMe({
-      permissions: [
-        ...DEFAULT_ME.permissions.filter((p) => !p.endsWith("_permissiongroup")),
-        "members.view_permissiongroup",
-      ],
+      grants: { ...DEFAULT_ME.grants, "roles.manage": undefined, ...grant("roles.view") },
     });
     fullDetailReturns({}, [
       http.get(api("/api/members/groups/7/permission-groups"), () =>
