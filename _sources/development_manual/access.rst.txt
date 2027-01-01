@@ -1,8 +1,8 @@
 .. _development_manual/access:
 
-#########################
-The access app (phase 1)
-#########################
+##############
+The access app
+##############
 
 The ``access`` app is the permission model that replaces Django's codenames, the
 member access lists (``PermissionMember``/``PermissionGroup``), the django-rules
@@ -13,10 +13,16 @@ what phase 1 built and where it deviates from the proposal.
 
 .. note::
 
-   **Nothing uses the app yet.** No API guard, list, flag, ``/me``, media check
-   or SPA page reads it, and no data is imported into it (that is phase 2).
-   Every access decision is still made by the old model. ``migrate`` only
-   creates three empty tables.
+   **Every access decision goes through the app.** The API's guards
+   (``contrib.api.perms.authorize``, ``requires``, ``requires_on``), its
+   lists (``contrib.permissions.scope_queryset``), the per-object flags, the
+   field gates, the protected media, the generated documents, the selection
+   targets and the notifications ask ``access.policy`` by capability. The
+   migration ``access/0003`` imports today's grants into roles
+   (``access.importer``), and until the SPA has a role editor the old tables
+   stay where rights are edited: each change is imported at once
+   (``access.sync``). What still reads codenames is listed under "Not yet
+   switched" below.
 
 In one paragraph: an account holds **roles**. A role is a named set of
 **grants**, each a **capability** (``members.edit``) with a **scope** (``all``,
@@ -81,6 +87,27 @@ Modules
    when there are any; the led groups and excursions are one query each, the
    first time a check needs them.
 
+``access/mapping.py``
+   The table from today's codenames to capabilities, shared by the phase-0
+   report (``manage.py access_report``) and the import: mapped, dropped on
+   purpose (with the reason next to it) or unknown.
+
+``access/importer.py``
+   The import (section 3.1 of the proposal). ``run()`` reads the old tables
+   (``Snapshot``), plans the roles (``plan``), compares every account's rights
+   before and after (``compare``) and writes (``apply``) unless an account
+   would lose a right or an unknown codename is granted: then it raises
+   ``ImportRefused`` with the comparison and writes nothing. ``manage.py
+   access_import [--dry-run] [--names]`` runs it; the migration runs it
+   strictly. Roles and assignments it writes carry an ``origin``; a re-run
+   updates exactly those.
+
+``access/sync.py``
+   Re-runs the import, leniently, whenever a permission group, an account's
+   groups or own permissions, a member access list or a finance role
+   assignment changes, when an account or a member group is renamed (the
+   roles are named after them), and when an account is deleted.
+
 ``access/role_templates.py``
    The built-in roles shipped as templates (D1): Kompass (the base role),
    Jugendleiter*in, Geschäftsstelle, Finanzen, Kassenprüfung, Materialwart*in,
@@ -130,8 +157,83 @@ next to ``roles.manage`` (D5), members as assignment subjects (2.1) and
 * The base template "Kompass" has no ``members.delete@self`` (D9). The role the
   import creates for today's accounts (phase 2) still has it, for parity.
 
-Open points for phase 2
-=======================
+Roles the import makes
+======================
+
+* **Each permission group** a role of the same name, assigned to its
+  accounts. The one named "Standard" is the role assigned on sign-up.
+* **Each account's own permissions** a role "Einzelrechte von …", or the role
+  of a permission group with exactly the same grants.
+* **Each member access list** a role "Zugriffsliste …", assigned to its member
+  group or its member, with ``groups(…)`` grants for members and registrations.
+* **"Kompass"** (``kompass.use``), held by every account with ``is_staff``,
+  and **"Own and led records"** (oneself, what one created, what one leads),
+  held by every account. Neither needs an assignment: ``Grants`` adds them.
+* **Each finance role** a role with that ``key`` and no grants, with one
+  member assignment per ``finance.RoleAssignment`` row, dates included.
+
+* **Each account holding a merged capability only across its sources** a role
+  "Zusammengesetzte Rechte von …" with that capability, assigned to the account
+  (see below).
+
+A merged capability (one that several codenames become, such as
+``ledgers.manage`` from ``{add,change,delete,view}_ledger``) is granted only
+where every codename behind it is held. As in Django, what an account holds is
+the sum of its permission groups and its own permissions: a group with add,
+change and delete of the ledgers and another with view together grant
+``ledgers.manage``. Each group's role holds what is complete inside the group;
+what is complete only across an account's sources goes into that account's role
+"Zusammengesetzte Rechte" (origin ``auth.user:<id>:combined``), listed in the
+dry run under "Combined across permission groups". The sync re-plans on every
+change, so the role goes when the set is no longer complete. An account holding
+part of a merge even across all its sources gets nothing of it: the comparison
+lists the codenames held as lost, so the migration and ``access_import``
+refuse, and ``access.sync`` logs it.
+
+The access-list editors (``members/api/acl.py``) let a caller add a group to a
+level of a member access list only if it holds each capability the level
+grants at a scope covering that group (``Grants.covers``, ``access.scopes.covers``):
+``all``, or ``groups(…)`` naming it. It is the access lists' form of the
+permission-group editor's rule, which hands out only codenames the caller
+holds. Adding single members (``*_member_ids``) is refused with 422. Adding a
+member to a group hands the member the rights of the group's access list, so
+``members/api/guards.py`` (``check_rights_groups``) asks the same of who adds
+a member to a group, through the same helper: ``roles.manage``, and each
+capability the group's list grants at a scope covering the groups it names.
+That holds for changing a member (oneself included) or a registration,
+creating a member, and inviting or promoting a waiting-list entry (422).
+
+The comparison doesn't model what today's lists derive from the relations and
+the member access lists beyond members and registrations. The dry run lists
+the one such loss known, the training list following the member access lists
+(X1), in a section of its own, "Not compared", which doesn't refuse.
+
+A run that writes locks the base role's row first and reads and writes in one
+transaction, so that two edits of the old tables at the same time are imported
+one after the other.
+
+Not yet switched
+================
+
+These still read codenames or leadership directly. They are not access
+checks of the API, or they are the editing surface the import reads:
+
+* the finance rulesets' ``permission_holders`` and ``finance_upgrade_check``
+  (the approval routing; the ruleset interface version 2 of proposal 2.9);
+* ``equipment.services.inspection_contacts`` (who is told about PSA
+  inspections: the holders of ``equipment.manage_inventory``);
+* the escalation check of the account and permission-group editors
+  (``logindata/rights.py``), which compares the codenames those editors
+  hand out;
+* ``GET /api/members/me``'s ``permissions``, the raw codenames the SPA still
+  reads for its navigation;
+* ``statements.view_drafts``, which the import grants with
+  ``statements.view@all``; the statement list doesn't read it yet (PQ3);
+* the django-rules object rules and ``Member.may_*``/``member_acl_q``, which
+  only ``access/legacy.py`` reads now, for the parity tests.
+
+Open points from phase 1
+========================
 
 * ``view`` implies ``list`` (D8). Today ``view_global_<model>`` without
   ``list_global_<model>`` lists only the rows of the member's own scope. The

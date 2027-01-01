@@ -175,7 +175,7 @@ und Datum der Einladung an die Kommentare der Anmeldung angehängt, nach dem Bew
 
 Was die Warteliste nicht abfragt, also Adresse, Telefonnummer, Notfallkontakte und das
 unterschriebene Anmeldeformular, fehlt danach noch. Ergänze es in der Registrierung, bevor du sie
-bestätigst. Dazu brauchst du die Rechte, Wartende einzuladen und zu löschen.
+bestätigst. Dazu brauchst du das Recht, die Warteliste zu verwalten.
 
 Pflege der Warteliste
 ^^^^^^^^^^^^^^^^^^^^^

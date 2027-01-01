@@ -21,9 +21,9 @@
 <meta content="#ffffff" media="(prefers-color-scheme: light)" name="theme-color"/>
 <meta content="#030711" media="(prefers-color-scheme: dark)" name="theme-color"/>
 <meta content="width=device-width, initial-scale=1" name="viewport"/>
-<title>The access app (phase 1) | Kompass 3.1.1 Dokumentation</title>
-<meta content="The access app (phase 1) | Kompass 3.1.1 Dokumentation" property="og:title"/>
-<meta content="The access app (phase 1) | Kompass 3.1.1 Dokumentation" name="twitter:title"/>
+<title>The access app | Kompass 3.1.1 Dokumentation</title>
+<meta content="The access app | Kompass 3.1.1 Dokumentation" property="og:title"/>
+<meta content="The access app | Kompass 3.1.1 Dokumentation" name="twitter:title"/>
 <link href="../_static/pygments.css?v=9588741d" rel="stylesheet" type="text/css"/>
 <link href="../_static/pygments_dark.css" id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css"/>
 <link href="../_static/theme.css?v=979577e3" rel="stylesheet" type="text/css"/>
@@ -109,7 +109,7 @@
 <li class="toctree-l2"><a class="reference internal" href="testing.html">Testing</a></li>
 <li class="toctree-l2"><a class="reference internal" href="performance.html">Performance</a></li>
 <li class="toctree-l2"><a class="reference internal" href="audit.html">Audit trail</a></li>
-<li class="toctree-l2 current"><a class="current reference internal" href="#">The access app (phase 1)</a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#">The access app</a></li>
 <li class="toctree-l2"><a class="reference internal" href="translations.html">Translations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ci.html">Continuous Integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="releases.html">Releases</a></li>
@@ -136,11 +136,11 @@
 </svg>
 </a>
 <div class="mr-1">/</div><a class="hover:text-foreground overflow-hidden text-ellipsis whitespace-nowrap" href="index.html">Development Documentation</a>
-<div class="mr-1">/</div><span aria-current="page" class="font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">The access app (phase 1)</span>
+<div class="mr-1">/</div><span aria-current="page" class="font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">The access app</span>
 </nav>
 <div id="content" role="main">
-<section id="the-access-app-phase-1">
-<span id="development-manual-access"></span><h1>The access app (phase 1)<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#the-access-app-phase-1">¶</a></h1>
+<section id="the-access-app">
+<span id="development-manual-access"></span><h1>The access app<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#the-access-app">¶</a></h1>
 <p>The <code class="docutils literal notranslate"><span class="pre">access</span></code> app is the permission model that replaces Django’s codenames, the
 member access lists (<code class="docutils literal notranslate"><span class="pre">PermissionMember</span></code>/<code class="docutils literal notranslate"><span class="pre">PermissionGroup</span></code>), the django-rules
 predicates and <code class="docutils literal notranslate"><span class="pre">is_staff</span></code>. The design, its decisions and the migration plan are
@@ -149,10 +149,16 @@ in the permission redesign proposal (PR #493,
 what phase 1 built and where it deviates from the proposal.</p>
 <div class="admonition note">
 <p class="admonition-title">Bemerkung</p>
-<p><strong>Nothing uses the app yet.</strong> No API guard, list, flag, <code class="docutils literal notranslate"><span class="pre">/me</span></code>, media check
-or SPA page reads it, and no data is imported into it (that is phase 2).
-Every access decision is still made by the old model. <code class="docutils literal notranslate"><span class="pre">migrate</span></code> only
-creates three empty tables.</p>
+<p><strong>Every access decision goes through the app.</strong> The API’s guards
+(<code class="docutils literal notranslate"><span class="pre">contrib.api.perms.authorize</span></code>, <code class="docutils literal notranslate"><span class="pre">requires</span></code>, <code class="docutils literal notranslate"><span class="pre">requires_on</span></code>), its
+lists (<code class="docutils literal notranslate"><span class="pre">contrib.permissions.scope_queryset</span></code>), the per-object flags, the
+field gates, the protected media, the generated documents, the selection
+targets and the notifications ask <code class="docutils literal notranslate"><span class="pre">access.policy</span></code> by capability. The
+migration <code class="docutils literal notranslate"><span class="pre">access/0003</span></code> imports today’s grants into roles
+(<code class="docutils literal notranslate"><span class="pre">access.importer</span></code>), and until the SPA has a role editor the old tables
+stay where rights are edited: each change is imported at once
+(<code class="docutils literal notranslate"><span class="pre">access.sync</span></code>). What still reads codenames is listed under „Not yet
+switched“ below.</p>
 </div>
 <p>In one paragraph: an account holds <strong>roles</strong>. A role is a named set of
 <strong>grants</strong>, each a <strong>capability</strong> (<code class="docutils literal notranslate"><span class="pre">members.edit</span></code>) with a <strong>scope</strong> (<code class="docutils literal notranslate"><span class="pre">all</span></code>,
@@ -211,6 +217,24 @@ Loading the grants is one query, plus one each for named groups and members
 when there are any; the led groups and excursions are one query each, the
 first time a check needs them.</p>
 </dd>
+<dt><code class="docutils literal notranslate"><span class="pre">access/mapping.py</span></code></dt><dd><p>The table from today’s codenames to capabilities, shared by the phase-0
+report (<code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">access_report</span></code>) and the import: mapped, dropped on
+purpose (with the reason next to it) or unknown.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">access/importer.py</span></code></dt><dd><p>The import (section 3.1 of the proposal). <code class="docutils literal notranslate"><span class="pre">run()</span></code> reads the old tables
+(<code class="docutils literal notranslate"><span class="pre">Snapshot</span></code>), plans the roles (<code class="docutils literal notranslate"><span class="pre">plan</span></code>), compares every account’s rights
+before and after (<code class="docutils literal notranslate"><span class="pre">compare</span></code>) and writes (<code class="docutils literal notranslate"><span class="pre">apply</span></code>) unless an account
+would lose a right or an unknown codename is granted: then it raises
+<code class="docutils literal notranslate"><span class="pre">ImportRefused</span></code> with the comparison and writes nothing. <code class="docutils literal notranslate"><span class="pre">manage.py</span>
+<span class="pre">access_import</span> <span class="pre">[--dry-run]</span> <span class="pre">[--names]</span></code> runs it; the migration runs it
+strictly. Roles and assignments it writes carry an <code class="docutils literal notranslate"><span class="pre">origin</span></code>; a re-run
+updates exactly those.</p>
+</dd>
+<dt><code class="docutils literal notranslate"><span class="pre">access/sync.py</span></code></dt><dd><p>Re-runs the import, leniently, whenever a permission group, an account’s
+groups or own permissions, a member access list or a finance role
+assignment changes, when an account or a member group is renamed (the
+roles are named after them), and when an account is deleted.</p>
+</dd>
 <dt><code class="docutils literal notranslate"><span class="pre">access/role_templates.py</span></code></dt><dd><p>The built-in roles shipped as templates (D1): Kompass (the base role),
 Jugendleiter*in, Geschäftsstelle, Finanzen, Kassenprüfung, Materialwart*in,
 Website and Administration. Data only, nothing creates them yet.</p>
@@ -261,8 +285,79 @@ conditional unique constraints.</p></li>
 import creates for today’s accounts (phase 2) still has it, for parity.</p></li>
 </ul>
 </section>
-<section id="open-points-for-phase-2">
-<h2>Open points for phase 2<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#open-points-for-phase-2" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#open-points-for-phase-2'">¶</a></h2>
+<section id="roles-the-import-makes">
+<h2>Roles the import makes<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#roles-the-import-makes" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#roles-the-import-makes'">¶</a></h2>
+<ul class="simple">
+<li><p><strong>Each permission group</strong> a role of the same name, assigned to its
+accounts. The one named „Standard“ is the role assigned on sign-up.</p></li>
+<li><p><strong>Each account’s own permissions</strong> a role „Einzelrechte von …“, or the role
+of a permission group with exactly the same grants.</p></li>
+<li><p><strong>Each member access list</strong> a role „Zugriffsliste …“, assigned to its member
+group or its member, with <code class="docutils literal notranslate"><span class="pre">groups(…)</span></code> grants for members and registrations.</p></li>
+<li><p><strong>„Kompass“</strong> (<code class="docutils literal notranslate"><span class="pre">kompass.use</span></code>), held by every account with <code class="docutils literal notranslate"><span class="pre">is_staff</span></code>,
+and <strong>„Own and led records“</strong> (oneself, what one created, what one leads),
+held by every account. Neither needs an assignment: <code class="docutils literal notranslate"><span class="pre">Grants</span></code> adds them.</p></li>
+<li><p><strong>Each finance role</strong> a role with that <code class="docutils literal notranslate"><span class="pre">key</span></code> and no grants, with one
+member assignment per <code class="docutils literal notranslate"><span class="pre">finance.RoleAssignment</span></code> row, dates included.</p></li>
+<li><p><strong>Each account holding a merged capability only across its sources</strong> a role
+„Zusammengesetzte Rechte von …“ with that capability, assigned to the account
+(see below).</p></li>
+</ul>
+<p>A merged capability (one that several codenames become, such as
+<code class="docutils literal notranslate"><span class="pre">ledgers.manage</span></code> from <code class="docutils literal notranslate"><span class="pre">{add,change,delete,view}_ledger</span></code>) is granted only
+where every codename behind it is held. As in Django, what an account holds is
+the sum of its permission groups and its own permissions: a group with add,
+change and delete of the ledgers and another with view together grant
+<code class="docutils literal notranslate"><span class="pre">ledgers.manage</span></code>. Each group’s role holds what is complete inside the group;
+what is complete only across an account’s sources goes into that account’s role
+„Zusammengesetzte Rechte“ (origin <code class="docutils literal notranslate"><span class="pre">auth.user:&lt;id&gt;:combined</span></code>), listed in the
+dry run under „Combined across permission groups“. The sync re-plans on every
+change, so the role goes when the set is no longer complete. An account holding
+part of a merge even across all its sources gets nothing of it: the comparison
+lists the codenames held as lost, so the migration and <code class="docutils literal notranslate"><span class="pre">access_import</span></code>
+refuse, and <code class="docutils literal notranslate"><span class="pre">access.sync</span></code> logs it.</p>
+<p>The access-list editors (<code class="docutils literal notranslate"><span class="pre">members/api/acl.py</span></code>) let a caller add a group to a
+level of a member access list only if it holds each capability the level
+grants at a scope covering that group (<code class="docutils literal notranslate"><span class="pre">Grants.covers</span></code>, <code class="docutils literal notranslate"><span class="pre">access.scopes.covers</span></code>):
+<code class="docutils literal notranslate"><span class="pre">all</span></code>, or <code class="docutils literal notranslate"><span class="pre">groups(…)</span></code> naming it. It is the access lists‘ form of the
+permission-group editor’s rule, which hands out only codenames the caller
+holds. Adding single members (<code class="docutils literal notranslate"><span class="pre">*_member_ids</span></code>) is refused with 422. Adding a
+member to a group hands the member the rights of the group’s access list, so
+<code class="docutils literal notranslate"><span class="pre">members/api/guards.py</span></code> (<code class="docutils literal notranslate"><span class="pre">check_rights_groups</span></code>) asks the same of who adds
+a member to a group, through the same helper: <code class="docutils literal notranslate"><span class="pre">roles.manage</span></code>, and each
+capability the group’s list grants at a scope covering the groups it names.
+That holds for changing a member (oneself included) or a registration,
+creating a member, and inviting or promoting a waiting-list entry (422).</p>
+<p>The comparison doesn’t model what today’s lists derive from the relations and
+the member access lists beyond members and registrations. The dry run lists
+the one such loss known, the training list following the member access lists
+(X1), in a section of its own, „Not compared“, which doesn’t refuse.</p>
+<p>A run that writes locks the base role’s row first and reads and writes in one
+transaction, so that two edits of the old tables at the same time are imported
+one after the other.</p>
+</section>
+<section id="not-yet-switched">
+<h2>Not yet switched<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#not-yet-switched" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#not-yet-switched'">¶</a></h2>
+<p>These still read codenames or leadership directly. They are not access
+checks of the API, or they are the editing surface the import reads:</p>
+<ul class="simple">
+<li><p>the finance rulesets‘ <code class="docutils literal notranslate"><span class="pre">permission_holders</span></code> and <code class="docutils literal notranslate"><span class="pre">finance_upgrade_check</span></code>
+(the approval routing; the ruleset interface version 2 of proposal 2.9);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">equipment.services.inspection_contacts</span></code> (who is told about PSA
+inspections: the holders of <code class="docutils literal notranslate"><span class="pre">equipment.manage_inventory</span></code>);</p></li>
+<li><p>the escalation check of the account and permission-group editors
+(<code class="docutils literal notranslate"><span class="pre">logindata/rights.py</span></code>), which compares the codenames those editors
+hand out;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/members/me</span></code>’s <code class="docutils literal notranslate"><span class="pre">permissions</span></code>, the raw codenames the SPA still
+reads for its navigation;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">statements.view_drafts</span></code>, which the import grants with
+<code class="docutils literal notranslate"><span class="pre">statements.view@all</span></code>; the statement list doesn’t read it yet (PQ3);</p></li>
+<li><p>the django-rules object rules and <code class="docutils literal notranslate"><span class="pre">Member.may_*</span></code>/<code class="docutils literal notranslate"><span class="pre">member_acl_q</span></code>, which
+only <code class="docutils literal notranslate"><span class="pre">access/legacy.py</span></code> reads now, for the parity tests.</p></li>
+</ul>
+</section>
+<section id="open-points-from-phase-1">
+<h2>Open points from phase 1<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#open-points-from-phase-1" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#open-points-from-phase-1'">¶</a></h2>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">view</span></code> implies <code class="docutils literal notranslate"><span class="pre">list</span></code> (D8). Today <code class="docutils literal notranslate"><span class="pre">view_global_&lt;model&gt;</span></code> without
 <code class="docutils literal notranslate"><span class="pre">list_global_&lt;model&gt;</span></code> lists only the rows of the member’s own scope. The
@@ -303,7 +398,9 @@ members only. The parity test compares them on registrations.</p></li>
 <li><a :data-current="activeSection === '#modules'" class="reference internal" href="#modules">Modules</a></li>
 <li><a :data-current="activeSection === '#rules-of-the-evaluator'" class="reference internal" href="#rules-of-the-evaluator">Rules of the evaluator</a></li>
 <li><a :data-current="activeSection === '#deviations-from-the-proposal'" class="reference internal" href="#deviations-from-the-proposal">Deviations from the proposal</a></li>
-<li><a :data-current="activeSection === '#open-points-for-phase-2'" class="reference internal" href="#open-points-for-phase-2">Open points for phase 2</a></li>
+<li><a :data-current="activeSection === '#roles-the-import-makes'" class="reference internal" href="#roles-the-import-makes">Roles the import makes</a></li>
+<li><a :data-current="activeSection === '#not-yet-switched'" class="reference internal" href="#not-yet-switched">Not yet switched</a></li>
+<li><a :data-current="activeSection === '#open-points-from-phase-1'" class="reference internal" href="#open-points-from-phase-1">Open points from phase 1</a></li>
 </ul>
 </div>
 </aside>

@@ -109,7 +109,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../development_manual/testing.html">Testing</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../development_manual/performance.html">Performance</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../development_manual/audit.html">Audit trail</a></li>
-<li class="toctree-l2"><a class="reference internal" href="../development_manual/access.html">The access app (phase 1)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../development_manual/access.html">The access app</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../development_manual/translations.html">Translations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../development_manual/ci.html">Continuous Integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../development_manual/releases.html">Releases</a></li>
@@ -227,6 +227,27 @@ für Jugendkoordination. Oder,</p></li>
 <li><p>automatisch berechnete Felder wie zum Beispiel das Feld <em>Echo erhalten</em>.</p></li>
 </ul>
 </section>
+<section id="woher-kommen-meine-rechte">
+<h3>Woher kommen meine Rechte?<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#woher-kommen-meine-rechte" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#woher-kommen-meine-rechte'">¶</a></h3>
+<p>Kompass entscheidet jeden Zugriff aus den <em>Rollen</em> deines Kontos. Vergeben werden sie wie bisher:
+über die <em>Rechtegruppen</em> deines Kontos (<em>Verwaltung</em> &gt; <em>Rechtegruppen</em>), über die Zugriffslisten im
+Reiter <em>Berechtigungen</em> eines Mitglieds oder einer Gruppe, und dadurch, dass du eine Gruppe oder
+Ausfahrt leitest. Jede Änderung dort gilt sofort. Dabei gilt:</p>
+<ul class="simple">
+<li><p><strong>Rechte, die zusammengehören, gibt es nur zusammen.</strong> Wer in einer Rechtegruppe zum Beispiel
+nur das Anlegen von Terminen, Buchungen oder Kassen bekommt, darf sie auch ansehen, ändern und
+löschen. Zusammen gehören jeweils: die Termine, die Website, die Kassen, die Buchungen, die
+Notizlisten, die Klettertreffs, die Kategorien der Aus- und Fortbildungen, das Anlegen und
+Ändern von Aus- und Fortbildungen, die Warteliste (einladen, ändern, löschen), die
+Benutzer*innenkonten, die Registrierungspasswörter, die Rechtegruppen zusammen mit den
+Zugriffslisten, die E-Mail-Adressen, die Zustellung von E-Mails, die Finanzrollen und das
+Einladen von Mitgliedern zu einem Konto zusammen mit dem Verknüpfen eines Kontos.</p></li>
+<li><p><strong>Wer Mitglieder ansehen darf, sieht sie auch in der Liste</strong>, also mit der normalen
+Ansichtberechtigung auch die einfache. Das gilt auch für die Registrierungen und die
+Abrechnungen.</p></li>
+<li><p><strong>Zugriffslisten nennen Gruppen</strong>, nicht einzelne Mitglieder.</p></li>
+</ul>
+</section>
 <section id="wieso-haben-manche-eintrage-in-der-teilnehmer-innenubersicht-keinen-link">
 <h3>Wieso haben manche Einträge in der Teilnehmer*innenübersicht keinen Link?<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#wieso-haben-manche-eintrage-in-der-teilnehmer-innenubersicht-keinen-link" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#wieso-haben-manche-eintrage-in-der-teilnehmer-innenubersicht-keinen-link'">¶</a></h3>
 <p>Die Teilnehmer*innen die dir in der Übersicht angezeigt werden sind diejenigen für die du
@@ -337,6 +358,7 @@ auch alle Notfallkontakte auflistet.</p>
 </li>
 <li><a :data-current="activeSection === '#teilnehmer-in-detailansicht'" class="reference internal" href="#teilnehmer-in-detailansicht">Teilnehmer*in Detailansicht</a><ul>
 <li><a :data-current="activeSection === '#wieso-kann-ich-nicht-alle-felder-andern'" class="reference internal" href="#wieso-kann-ich-nicht-alle-felder-andern">Wieso kann ich nicht alle Felder ändern?</a></li>
+<li><a :data-current="activeSection === '#woher-kommen-meine-rechte'" class="reference internal" href="#woher-kommen-meine-rechte">Woher kommen meine Rechte?</a></li>
 <li><a :data-current="activeSection === '#wieso-haben-manche-eintrage-in-der-teilnehmer-innenubersicht-keinen-link'" class="reference internal" href="#wieso-haben-manche-eintrage-in-der-teilnehmer-innenubersicht-keinen-link">Wieso haben manche Einträge in der Teilnehmer*innenübersicht keinen Link?</a></li>
 </ul>
 </li>

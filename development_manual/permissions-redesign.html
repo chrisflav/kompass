@@ -109,7 +109,7 @@
 <li class="toctree-l2"><a class="reference internal" href="testing.html">Testing</a></li>
 <li class="toctree-l2"><a class="reference internal" href="performance.html">Performance</a></li>
 <li class="toctree-l2"><a class="reference internal" href="audit.html">Audit trail</a></li>
-<li class="toctree-l2"><a class="reference internal" href="access.html">The access app (phase 1)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="access.html">The access app</a></li>
 <li class="toctree-l2"><a class="reference internal" href="translations.html">Translations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ci.html">Continuous Integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="releases.html">Releases</a></li>
@@ -143,15 +143,19 @@
 <span id="development-manual-permissions-redesign"></span><h1>Permission model redesign (proposal)<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#permission-model-redesign-proposal">¶</a></h1>
 <div class="admonition note">
 <p class="admonition-title">Bemerkung</p>
-<p>This is a <strong>design proposal</strong>, not a description of how Kompass works today.
-<strong>Status (3.0):</strong> phase 0 (<code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">access_report</span></code>) and phase 1 (the
-<code class="docutils literal notranslate"><span class="pre">access</span></code> app, see <a class="reference internal" href="access.html#development-manual-access"><span class="std std-ref">The access app (phase 1)</span></a>) are implemented; nothing
-reads the new tables yet, and every access decision is still made by the model
-section 1 describes. The Django admin it mentions was removed in 3.0. For what
-is current, see the permissions section of
-<a class="reference internal" href="architecture.html#development-manual-architecture"><span class="std std-ref">Architecture</span></a>. It was written for the maintainer to decide on
-before anyone implements it. The decisions it needs are collected in
-<a class="reference internal" href="#permissions-redesign-decisions"><span class="std std-ref">4. Decisions needed</span></a>.</p>
+<p>This was written as a <strong>design proposal</strong>; section 1 describes the model
+before the redesign. <strong>Status (after 3.1.1):</strong> phase 0 (<code class="docutils literal notranslate"><span class="pre">manage.py</span>
+<span class="pre">access_report</span></code>), phase 1 (the <code class="docutils literal notranslate"><span class="pre">access</span></code> app, see
+<a class="reference internal" href="access.html#development-manual-access"><span class="std std-ref">The access app</span></a>) and phase 2 (the import with its
+before/after comparison, the parity tests) are implemented, and so is the
+core of phase 3: every access decision of the API, the protected media, the
+generated documents and the notifications is made by <code class="docutils literal notranslate"><span class="pre">access.policy</span></code> from
+roles. The old tables stay where rights are edited until the role editor
+(phase 4); each change is imported into roles at once (<code class="docutils literal notranslate"><span class="pre">access.sync</span></code>).
+What remains of phase 3 and the later phases is listed in
+<a class="reference internal" href="#permissions-redesign-phases"><span class="std std-ref">3.4 Phases</span></a>. The decisions are collected in
+<a class="reference internal" href="#permissions-redesign-decisions"><span class="std std-ref">4. Decisions needed</span></a>; D4, D6 and D7 were settled on the
+phase-0 report of the Ludwigsburg database (2027-01-01), see there.</p>
 <p>File and line references are to <code class="docutils literal notranslate"><span class="pre">main</span></code> at <code class="docutils literal notranslate"><span class="pre">20d9ae74</span></code> (2026-12-09).
 Second revision (2026-12-10), after an independent review: transaction and
 approval mapping, stage locks, registrations, the escalation check, the
@@ -1847,28 +1851,38 @@ the relations in the domain tables where they already are.</p>
 <h2>3. Migration<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#migration" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#migration'">¶</a></h2>
 <section id="data-migration">
 <h3>3.1 Data migration<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#data-migration" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#data-migration'">¶</a></h3>
-<p>The import is a function, <code class="docutils literal notranslate"><span class="pre">access.importer.import_legacy()</span></code>, run in two
+<div class="admonition note">
+<p class="admonition-title">Bemerkung</p>
+<p><strong>As implemented</strong> (<code class="docutils literal notranslate"><span class="pre">access/importer.py</span></code>, migration <code class="docutils literal notranslate"><span class="pre">access/0003</span></code>),
+which changes this section where the owner’s brief for phase 2 did: the
+migration is <strong>strict</strong>. Before writing, it computes every account’s rights
+from the old tables, as today’s code reads them, and from the planned
+roles. If any account would lose a right or a codename the mapping doesn’t
+know is granted, it raises with the comparison and writes nothing, and
+<code class="docutils literal notranslate"><span class="pre">migrate</span></code> fails. A merged capability is granted only where <strong>every</strong>
+codename behind it is held (step 6); a partial set is not skipped but
+compared as what it is, a loss of the codenames held, so the import
+refuses until the operator grants the rest or takes the part away. <code class="docutils literal notranslate"><span class="pre">manage.py</span>
+<span class="pre">access_import</span> <span class="pre">--dry-run</span></code> prints the same comparison without writing; the
+operator runs it before the upgrade (CHANGELOG). Without <code class="docutils literal notranslate"><span class="pre">--dry-run</span></code> the
+command re-runs the import, with the same refusal. After the switch, each
+change of the old tables re-runs it leniently (<code class="docutils literal notranslate"><span class="pre">access.sync</span></code>): what
+can’t be imported is logged on <code class="docutils literal notranslate"><span class="pre">kompass.access</span></code>. The base role is split in
+two roles that need no assignment: „Kompass“ (<code class="docutils literal notranslate"><span class="pre">kompass.use</span></code>) for every
+account with <code class="docutils literal notranslate"><span class="pre">is_staff</span></code>, and „Own and led records“ (the relation grants of
+step 5) for every account, as the rules gave them whether or not an account
+had Kompass access.</p>
+</div>
+<p>The import is a function, <code class="docutils literal notranslate"><span class="pre">access.importer.run()</span></code>, run in two
 ways:</p>
 <ul class="simple">
 <li><p>once by a <code class="docutils literal notranslate"><span class="pre">RunPython</span></code> migration in the new <code class="docutils literal notranslate"><span class="pre">access</span></code> app (phase 2), so
-every database has roles after <code class="docutils literal notranslate"><span class="pre">migrate</span></code>. This run is <strong>lenient</strong>: it
-imports what maps losslessly, <strong>skips</strong> partial sets (step 6) and writes
-them to the report (logger <code class="docutils literal notranslate"><span class="pre">kompass.access</span></code>, and as an <code class="docutils literal notranslate"><span class="pre">access.migrated</span></code>
-audit event per skipped set). It never fails <code class="docutils literal notranslate"><span class="pre">migrate</span></code>: nothing reads the
-new tables before phase 3, and a migration that fails on data would block
-every deployment of that release, including fresh databases;</p></li>
+every database has roles after <code class="docutils literal notranslate"><span class="pre">migrate</span></code>;</p></li>
 <li><p>again, as often as needed, by the management command <code class="docutils literal notranslate"><span class="pre">manage.py</span>
 <span class="pre">access_import</span></code> (<code class="docutils literal notranslate"><span class="pre">--dry-run</span></code> prints the report only). A Django migration
 that has been applied is not run again, so re-running „the migration“
-is not an option; the command is the re-runnable path, for the parity runs
-and for the switch in phase 3 (3.4). The command is <strong>strict</strong>: it refuses
-partial sets (step 6) and imports nothing while any remain.</p></li>
+is not an option; the command is the re-runnable path.</p></li>
 </ul>
-<p>The import that counts is the one by the command at the switch (phase 3),
-which replaces everything with <code class="docutils literal notranslate"><span class="pre">source=migration</span></code> anyway. The
-migration-time run is in effect a dry run with a report, which gives every
-installation roles to look at in the SPA (phase 4) and the operator the list
-of what to resolve before the switch.</p>
 <p>Each run reads the old tables and replaces every assignment and role with
 <code class="docutils literal notranslate"><span class="pre">source=migration</span></code> (identified by the origin it records: <code class="docutils literal notranslate"><span class="pre">auth.Group</span></code> id,
 user id, <code class="docutils literal notranslate"><span class="pre">PermissionGroup</span></code>/<code class="docutils literal notranslate"><span class="pre">PermissionMember</span></code> id). Roles and assignments
@@ -1945,8 +1959,10 @@ edit after the switch, and no longer blocks phase 2.</p>
 gets the capability only if it held <strong>every</strong> codename that has an effect
 in the API (codenames only read by the admin’s rules or menu, such as
 <code class="docutils literal notranslate"><span class="pre">add_global_memberwaitinglist</span></code> or <code class="docutils literal notranslate"><span class="pre">change_global_billon*proxy</span></code>, don’t
-count). Partial sets are <strong>skipped and reported</strong> by the migration and
-<strong>refused</strong> by <code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">access_import</span></code> (see above). Phase 0 runs the
+count). A partial set is a loss of the codenames held, which the
+migration and <code class="docutils literal notranslate"><span class="pre">manage.py</span> <span class="pre">access_import</span></code> refuse (see above); the
+re-import after an edit of the old tables (<code class="docutils literal notranslate"><span class="pre">access.sync</span></code>) grants a
+partial set nothing either, and logs it. Phase 0 runs the
 report first, so the operator resolves them before the switch (split the
 capability, or change the group). That way nobody silently gains or loses
 access.</p>
@@ -2276,6 +2292,31 @@ fresh databases fail to migrate.</p></td>
 </tr>
 </tbody>
 </table>
+<p><strong>Status.</strong> Phases 0, 1 and 2 are done. Of phase 3, the switch is done: every
+guard, list, flag, field gate, protected-media check, generated document,
+selection target and notification asks <code class="docutils literal notranslate"><span class="pre">access.policy</span></code> (a capability name in
+every <code class="docutils literal notranslate"><span class="pre">authorize</span></code>/<code class="docutils literal notranslate"><span class="pre">requires</span></code>/<code class="docutils literal notranslate"><span class="pre">requires_on</span></code> call, <code class="docutils literal notranslate"><span class="pre">scope_queryset</span></code> on
+<code class="docutils literal notranslate"><span class="pre">q</span></code>), and the statement delete lock lives in <code class="docutils literal notranslate"><span class="pre">guard_delete_statement</span></code> /
+<code class="docutils literal notranslate"><span class="pre">guard_delete_bill</span></code> (keeping the superuser exemption the rule had). It is
+switched directly, without <code class="docutils literal notranslate"><span class="pre">[access]</span> <span class="pre">engine</span> <span class="pre">=</span> <span class="pre">legacy</span> <span class="pre">|</span> <span class="pre">shadow</span> <span class="pre">|</span> <span class="pre">roles</span></code>: the
+strict import and the parity tests stand in for the shadow release, and the old
+tables stay the editing surface through <code class="docutils literal notranslate"><span class="pre">access.sync</span></code>. Left for the next
+steps, in this order:</p>
+<ol class="arabic simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">/me</span></code>: the <code class="docutils literal notranslate"><span class="pre">grants</span></code> field (2.8), and the SPA’s ~60 <code class="docutils literal notranslate"><span class="pre">can("…")</span></code> checks
+moved to it (phase 4, with the role editor). Until then the SPA reads the
+codenames of <code class="docutils literal notranslate"><span class="pre">permissions</span></code>, which the old tables still hold.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">statements.view_drafts</span></code> read by the statement list and detail (PQ3); the
+import grants it with every <code class="docutils literal notranslate"><span class="pre">statements.view@all</span></code>, so nothing changes until
+a role holds one without the other.</p></li>
+<li><p>The finance rulesets‘ <code class="docutils literal notranslate"><span class="pre">permission_holders</span></code> and <code class="docutils literal notranslate"><span class="pre">finance_upgrade_check</span></code>
+through capability holders (interface version 2, 2.9, phase 5), and
+<code class="docutils literal notranslate"><span class="pre">equipment.services.inspection_contacts</span></code> through <code class="docutils literal notranslate"><span class="pre">equipment.inventory</span></code>.</p></li>
+<li><p>The escalation check (2.7, phase 5) in place of <code class="docutils literal notranslate"><span class="pre">logindata/rights.py</span></code>.</p></li>
+<li><p>Phase 6: the rules backend and <code class="docutils literal notranslate"><span class="pre">rules_permissions</span></code>, <code class="docutils literal notranslate"><span class="pre">Member.may_*</span></code>,
+<code class="docutils literal notranslate"><span class="pre">member_acl_q</span></code>, the old <code class="docutils literal notranslate"><span class="pre">scope_queryset</span></code> kept in <code class="docutils literal notranslate"><span class="pre">access/legacy.py</span></code>,
+the proxies and codenames.</p></li>
+</ol>
 <p>Phases 0, 1, 2, 4 and 6 change no behaviour. Phase 3 changes access <strong>only</strong>
 by the intended differences X1–X3 (3.2), which the parity test asserts and
 the shadow log shows in production before they take effect. Phase 5 adds X4
@@ -2319,6 +2360,56 @@ failing <code class="docutils literal notranslate"><span class="pre">migrate</sp
 refuses them (3.1).</p></li>
 <li><p>D5 gets its migration step (3.1, step 9), and role assignments can have
 a member as subject (2.1).</p></li>
+</ul>
+<p><strong>Settled on the phase-0 report of the Ludwigsburg database (Kompass 3.1.1,
+2027-01-01), with the owner’s „go with recommended“:</strong></p>
+<ul class="simple">
+<li><p><strong>D4: dropped.</strong> No <code class="docutils literal notranslate"><span class="pre">*_members</span></code> field of either access list has a row
+(<code class="docutils literal notranslate"><span class="pre">explicit-member</span> <span class="pre">scope</span> <span class="pre">(*_members)</span> <span class="pre">used</span> <span class="pre">(D4):</span> <span class="pre">no</span></code>). The <code class="docutils literal notranslate"><span class="pre">*_groups</span></code>
+fields are used: two <code class="docutils literal notranslate"><span class="pre">PermissionMember</span></code> rows (the members of accounts 23
+and 30, both leaders of group 17 „Kletterkobolde“) name group 17 at all
+four levels; they become roles assigned to the two members, with
+<code class="docutils literal notranslate"><span class="pre">members.{list,view,edit,delete}</span></code> and
+<code class="docutils literal notranslate"><span class="pre">registrations.{view,manage,delete}</span></code> at <code class="docutils literal notranslate"><span class="pre">groups(17)</span></code>. The scope
+<code class="docutils literal notranslate"><span class="pre">members(…)</span></code> and <code class="docutils literal notranslate"><span class="pre">Grant.members</span></code> are gone; an import meeting a
+<code class="docutils literal notranslate"><span class="pre">*_members</span></code> row reports it as a lost right and refuses.</p></li>
+<li><p><strong>D6: merged.</strong> Neither <code class="docutils literal notranslate"><span class="pre">members.may_invite_as_user</span></code> nor
+<code class="docutils literal notranslate"><span class="pre">members.may_set_auth_user</span></code> is granted anywhere; both are
+<code class="docutils literal notranslate"><span class="pre">members.manage_logins</span></code>.</p></li>
+<li><p><strong>D7: one capability each.</strong> <code class="docutils literal notranslate"><span class="pre">website.manage</span></code>,
+<code class="docutils literal notranslate"><span class="pre">mail.delivery.manage</span></code> and <code class="docutils literal notranslate"><span class="pre">activity_categories.manage</span></code> are not
+granted at all; <code class="docutils literal notranslate"><span class="pre">transactions.edit</span></code>, <code class="docutils literal notranslate"><span class="pre">training_categories.manage</span></code>,
+<code class="docutils literal notranslate"><span class="pre">ledgers.manage</span></code>, <code class="docutils literal notranslate"><span class="pre">klettertreff.manage</span></code>, <code class="docutils literal notranslate"><span class="pre">notelists.manage</span></code>,
+<code class="docutils literal notranslate"><span class="pre">trainings.edit</span></code>, <code class="docutils literal notranslate"><span class="pre">waitinglist.manage</span></code> and <code class="docutils literal notranslate"><span class="pre">feedback.manage</span></code> are
+only granted whole.</p></li>
+<li><p><strong>A merged capability is granted only when all its codenames are
+held</strong> (3.1, step 6). A partial set is compared as a loss of the
+codenames held, and the import refuses. The one partial holder is
+account 17: <code class="docutils literal notranslate"><span class="pre">ludwigsburgalpin.{add,change,delete}_termin</span></code> as its own
+permissions, without <code class="docutils literal notranslate"><span class="pre">view_termin</span></code>, so the import on the report’s
+grants refuses with those three listed under „Lost“. The operator
+resolves it before the upgrade, by granting <code class="docutils literal notranslate"><span class="pre">view_termin</span></code> (account 17
+then holds <code class="docutils literal notranslate"><span class="pre">events.manage</span></code>, which includes viewing) or by taking the
+three away. The parity tests do the first
+(<code class="docutils literal notranslate"><span class="pre">access/tests/ludwigsburg.py</span></code>, <code class="docutils literal notranslate"><span class="pre">RESOLVED</span></code>).</p></li>
+<li><p><strong>The codenames the report called unknown or dropped.</strong> Each is checked
+nowhere in the API or the SPA (the SPA names the menu codenames only in
+tests), so none is carried over and nobody loses access by it:
+<code class="docutils literal notranslate"><span class="pre">feedback.add_feedback</span></code> (feedback arrives through the public form),
+<code class="docutils literal notranslate"><span class="pre">feedback.*_feedbackresponse</span></code> (answers are written under
+<code class="docutils literal notranslate"><span class="pre">change_feedback</span></code>), <code class="docutils literal notranslate"><span class="pre">members.*_klettertreffattendee</span></code> (attendees are
+edited with the meeting, under <code class="docutils literal notranslate"><span class="pre">*_klettertreff</span></code>); the proxies‘
+<code class="docutils literal notranslate"><span class="pre">finance.*_statementunsubmitted</span></code>/<code class="docutils literal notranslate"><span class="pre">*_statementsubmitted</span></code> and
+<code class="docutils literal notranslate"><span class="pre">members.*_memberunconfirmedproxy</span></code>/<code class="docutils literal notranslate"><span class="pre">*_newmemberonlist</span></code> codenames
+(admin changelists and inlines; the API gates registrations on
+<code class="docutils literal notranslate"><span class="pre">may_manage_all_registrations</span></code> and the object rules, participants on the
+excursion); the menu codenames <code class="docutils literal notranslate"><span class="pre">finance.view_bill</span></code>,
+<code class="docutils literal notranslate"><span class="pre">finance.view_statement</span></code>, <code class="docutils literal notranslate"><span class="pre">mailer.view_message</span></code>,
+<code class="docutils literal notranslate"><span class="pre">members.view_member</span></code>, <code class="docutils literal notranslate"><span class="pre">view_freizeit</span></code>, <code class="docutils literal notranslate"><span class="pre">view_memberwaitinglist</span></code>;
+and <code class="docutils literal notranslate"><span class="pre">material.*</span></code> (the old material app, superseded by <code class="docutils literal notranslate"><span class="pre">equipment</span></code>).
+<code class="docutils literal notranslate"><span class="pre">finance.view_global_statementunsubmitted</span></code> is read only by a proxy’s
+admin rule; <code class="docutils literal notranslate"><span class="pre">view_global_statement</span></code> now also grants
+<code class="docutils literal notranslate"><span class="pre">statements.view_drafts</span></code>, as it showed drafts (PQ3).</p></li>
 </ul>
 </div>
 <dl class="simple">

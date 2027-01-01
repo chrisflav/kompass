@@ -109,7 +109,7 @@
 <li class="toctree-l2"><a class="reference internal" href="testing.html">Testing</a></li>
 <li class="toctree-l2"><a class="reference internal" href="performance.html">Performance</a></li>
 <li class="toctree-l2"><a class="reference internal" href="audit.html">Audit trail</a></li>
-<li class="toctree-l2"><a class="reference internal" href="access.html">The access app (phase 1)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="access.html">The access app</a></li>
 <li class="toctree-l2"><a class="reference internal" href="translations.html">Translations</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ci.html">Continuous Integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="releases.html">Releases</a></li>
@@ -888,7 +888,7 @@ Dispatch runs in a Celery task with no request, so it cannot use
 <a class="reference internal" href="permissions-redesign.html#development-manual-permissions-redesign"><span class="std std-ref">permission redesign</span></a> names. It
 needs a constructor from an account. Phase 1 on <code class="docutils literal notranslate"><span class="pre">main</span></code> already has it,
 <code class="docutils literal notranslate"><span class="pre">Grants.for_user(user,</span> <span class="pre">day=None)</span></code> (<code class="docutils literal notranslate"><span class="pre">access/policy.py:69</span></code>, documented in
-<a class="reference internal" href="access.html#development-manual-access"><span class="std std-ref">The access app (phase 1)</span></a>), so nothing new is needed there. Members
+<a class="reference internal" href="access.html#development-manual-access"><span class="std std-ref">The access app</span></a>), so nothing new is needed there. Members
 without an account are skipped. So a rule „statement.submitted → group
 Vorstand“ can never show a statement to a board member without finance
 rights, and a misconfigured rule only sends too few mails. The editor shows how
