@@ -2,31 +2,52 @@
 
 import access.models
 from django.conf import settings
-from django.db import migrations, models
+from django.db import migrations
+from django.db import models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('access', '0003_import_legacy_grants'),
-        ('members', '0072_anonymisedsnapshotlock'),
+        ("access", "0003_import_legacy_grants"),
+        ("members", "0072_anonymisedsnapshotlock"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='roleassignment',
-            name='group',
-            field=models.ForeignKey(blank=True, null=True, on_delete=access.models.cascade_subject, related_name='access_assignments', to='members.group', verbose_name='Group'),
+            model_name="roleassignment",
+            name="group",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=access.models.cascade_subject,
+                related_name="access_assignments",
+                to="members.group",
+                verbose_name="Group",
+            ),
         ),
         migrations.AlterField(
-            model_name='roleassignment',
-            name='member',
-            field=models.ForeignKey(blank=True, null=True, on_delete=access.models.cascade_subject, related_name='access_assignments', to='members.member', verbose_name='Member'),
+            model_name="roleassignment",
+            name="member",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=access.models.cascade_subject,
+                related_name="access_assignments",
+                to="members.member",
+                verbose_name="Member",
+            ),
         ),
         migrations.AlterField(
-            model_name='roleassignment',
-            name='user',
-            field=models.ForeignKey(blank=True, null=True, on_delete=access.models.cascade_subject, related_name='access_assignments', to=settings.AUTH_USER_MODEL, verbose_name='Account'),
+            model_name="roleassignment",
+            name="user",
+            field=models.ForeignKey(
+                blank=True,
+                null=True,
+                on_delete=access.models.cascade_subject,
+                related_name="access_assignments",
+                to=settings.AUTH_USER_MODEL,
+                verbose_name="Account",
+            ),
         ),
     ]
