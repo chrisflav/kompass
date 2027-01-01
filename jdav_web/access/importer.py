@@ -658,7 +658,8 @@ def compare(snapshot, the_plan):
     }
     unknown, dropped = defaultdict(list), defaultdict(list)
     holders = [
-        (f"permission group {pk}", perms) for pk, perms in sorted(snapshot.group_perms.items())
+        (f'permission group {pk} "{snapshot.group_names[pk]}"', perms)
+        for pk, perms in sorted(snapshot.group_perms.items())
     ]
     holders += [(f"account {pk}", perms) for pk, perms in sorted(snapshot.direct.items())]
     for holder, perms in holders:

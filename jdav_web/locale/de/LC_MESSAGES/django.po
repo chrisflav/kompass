@@ -269,6 +269,17 @@ msgid "Made from the permissions given to this account directly."
 msgstr "Aus den Rechten übernommen, die diesem Konto direkt gegeben waren."
 
 #, python-brace-format
+msgid "Combined rights of {user}"
+msgstr "Zusammengesetzte Rechte von {user}"
+
+msgid ""
+"Made from permissions this account holds only across several permission "
+"groups and its own permissions together."
+msgstr ""
+"Aus Rechten erstellt, die dieses Konto nur über mehrere Berechtigungsgruppen "
+"und seine eigenen Rechte zusammen hat."
+
+#, python-brace-format
 msgid "Access list of the group {group}"
 msgstr "Zugriffsliste der Gruppe {group}"
 
