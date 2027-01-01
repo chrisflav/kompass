@@ -152,6 +152,17 @@ class Grants:
             *(grant.group_ids for grant in self._grants(name)[1] if grant.scope == Scope.GROUPS)
         )
 
+    def held(self):
+        """Every capability the account holds, with the scopes it holds it at:
+        ``{name: {ScopeGrant, …}}``. A capability without scopes is held at
+        ``all``; ``list`` includes what ``view`` grants (``implied_by``)."""
+        held = {}
+        for name in capabilities.REGISTRY:
+            grants = self._grants(name)[1]
+            if grants:
+                held[name] = grants
+        return held
+
     def can(self, name, obj=None):
         """Whether the account may ``name``: on ``obj``, or without one, at
         any scope."""
