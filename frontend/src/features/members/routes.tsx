@@ -616,7 +616,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             Als Nutzer*in einladen
           </Button>
         )}
-        {capable("create_note_list") && (
+        {capable("create_note_list") && has("notelists.view") && (
           <Button
             type="button"
             variant="ghost"
