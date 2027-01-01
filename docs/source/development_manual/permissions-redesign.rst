@@ -1982,6 +1982,31 @@ PQ4, four-eyes on one's own statement
        codenames of models that will be deleted. Their lists must be trimmed, or
        fresh databases fail to migrate.
 
+**Status.** Phases 0, 1 and 2 are done. Of phase 3, the switch is done: every
+guard, list, flag, field gate, protected-media check, generated document,
+selection target and notification asks ``access.policy`` (a capability name in
+every ``authorize``/``requires``/``requires_on`` call, ``scope_queryset`` on
+``q``), and the statement delete lock lives in ``guard_delete_statement`` /
+``guard_delete_bill`` (keeping the superuser exemption the rule had). It is
+switched directly, without ``[access] engine = legacy | shadow | roles``: the
+strict import and the parity tests stand in for the shadow release, and the old
+tables stay the editing surface through ``access.sync``. Left for the next
+steps, in this order:
+
+1. ``/me``: the ``grants`` field (2.8), and the SPA's ~60 ``can("…")`` checks
+   moved to it (phase 4, with the role editor). Until then the SPA reads the
+   codenames of ``permissions``, which the old tables still hold.
+2. ``statements.view_drafts`` read by the statement list and detail (PQ3); the
+   import grants it with every ``statements.view@all``, so nothing changes until
+   a role holds one without the other.
+3. The finance rulesets' ``permission_holders`` and ``finance_upgrade_check``
+   through capability holders (interface version 2, 2.9, phase 5), and
+   ``equipment.services.inspection_contacts`` through ``equipment.inventory``.
+4. The escalation check (2.7, phase 5) in place of ``logindata/rights.py``.
+5. Phase 6: the rules backend and ``rules_permissions``, ``Member.may_*``,
+   ``member_acl_q``, the old ``scope_queryset`` kept in ``access/legacy.py``,
+   the proxies and codenames.
+
 Phases 0, 1, 2, 4 and 6 change no behaviour. Phase 3 changes access **only**
 by the intended differences X1–X3 (3.2), which the parity test asserts and
 the shadow log shows in production before they take effect. Phase 5 adds X4

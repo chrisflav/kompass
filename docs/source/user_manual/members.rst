@@ -104,6 +104,27 @@ Manche Felder werden dir nur angezeigt, sind aber nicht änderbar. Das sind entw
   für Jugendkoordination. Oder,
 - automatisch berechnete Felder wie zum Beispiel das Feld *Echo erhalten*.
 
+Woher kommen meine Rechte?
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Kompass entscheidet jeden Zugriff aus den *Rollen* deines Kontos. Vergeben werden sie wie bisher:
+über die *Rechtegruppen* deines Kontos (*Verwaltung* > *Rechtegruppen*), über die Zugriffslisten im
+Reiter *Berechtigungen* eines Mitglieds oder einer Gruppe, und dadurch, dass du eine Gruppe oder
+Ausfahrt leitest. Jede Änderung dort gilt sofort. Dabei gilt:
+
+- **Rechte, die zusammengehören, gibt es nur zusammen.** Wer in einer Rechtegruppe zum Beispiel
+  nur das Anlegen von Terminen, Buchungen oder Kassen bekommt, darf sie auch ansehen, ändern und
+  löschen. Zusammen gehören jeweils: die Termine, die Website, die Kassen, die Buchungen, die
+  Notizlisten, die Klettertreffs, die Kategorien der Aus- und Fortbildungen, das Anlegen und
+  Ändern von Aus- und Fortbildungen, die Warteliste (einladen, ändern, löschen), die
+  Benutzer\*innenkonten, die Registrierungspasswörter, die Rechtegruppen zusammen mit den
+  Zugriffslisten, die E-Mail-Adressen, die Zustellung von E-Mails, die Finanzrollen und das
+  Einladen von Mitgliedern zu einem Konto zusammen mit dem Verknüpfen eines Kontos.
+- **Wer Mitglieder ansehen darf, sieht sie auch in der Liste**, also mit der normalen
+  Ansichtberechtigung auch die einfache. Das gilt auch für die Registrierungen und die
+  Abrechnungen.
+- **Zugriffslisten nennen Gruppen**, nicht einzelne Mitglieder.
+
 Wieso haben manche Einträge in der Teilnehmer\*innenübersicht keinen Link?
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
