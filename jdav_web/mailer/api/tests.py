@@ -11,7 +11,7 @@ from functools import partial
 from unittest import mock
 
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from contrib.testing import make_member_user
 from django.conf import settings
 from django.contrib.auth.models import Permission
@@ -51,7 +51,7 @@ def internal_email(local_part):
     return "{}@{}".format(local_part, domain)
 
 
-grant = partial(grant_permissions, app_label="mailer")
+grant = partial(grant_rights, app_label="mailer")
 
 
 class MailerApiTestCase(ApiTestMixin, TestCase):
@@ -295,7 +295,7 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
 
     def test_email_address_external_change_needs_change_permission(self):
         # The delivery states and the addresses are one capability each: a
-        # part of their codenames grants all of it, so only none refuses.
+        # part of their codenames grants none of it.
         address = EmailAddress.objects.create(name="kontakt")
         address.to_members.add(self.owner)
         viewer = self.other_user
@@ -311,7 +311,7 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
 
     def test_email_address_external_create_needs_add_permission(self):
         # The delivery states and the addresses are one capability each: a
-        # part of their codenames grants all of it, so only none refuses.
+        # part of their codenames grants none of it.
         viewer = self.other_user
         r = self.client.post(
             "/api/mailer/email-addresses",
@@ -379,7 +379,7 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
 
     def test_email_address_external_targets_need_change_permission(self):
         # The delivery states and the addresses are one capability each: a
-        # part of their codenames grants all of it, so only none refuses.
+        # part of their codenames grants none of it.
         address = EmailAddress.objects.create(name="anmeldung")
         address.to_members.add(self.owner)
         viewer = self.other_user
@@ -1516,7 +1516,7 @@ class DeliveryApiTestCase(ApiTestMixin, TestCase):
 
     def test_reactivate_refused_with_view_only(self):
         # The delivery states and the addresses are one capability each: a
-        # part of their codenames grants all of it, so only none refuses.
+        # part of their codenames grants none of it.
         # Looking at the list is not enough to write to it.
         user = self.other_user
         r = self.reactivate(user, [self.suspended.pk])
@@ -1544,7 +1544,7 @@ class DeliveryApiTestCase(ApiTestMixin, TestCase):
 
     def test_suspend_a_new_address_needs_add(self):
         # The delivery states and the addresses are one capability each: a
-        # part of their codenames grants all of it, so only none refuses.
+        # part of their codenames grants none of it.
         changer = self.other_user
         r = self.suspend(changer, "new@foo.com")
         self.assertEqual(r.status_code, 403)
@@ -1565,7 +1565,7 @@ class DeliveryApiTestCase(ApiTestMixin, TestCase):
 
     def test_suspend_refused_without_permission(self):
         # The delivery states and the addresses are one capability each: a
-        # part of their codenames grants all of it, so only none refuses.
+        # part of their codenames grants none of it.
         viewer = self.other_user
         r = self.suspend(viewer, "ok@foo.com")
         self.assertEqual(r.status_code, 403)
@@ -1574,7 +1574,7 @@ class DeliveryApiTestCase(ApiTestMixin, TestCase):
 
     def test_delete_delivery_state(self):
         # The delivery states and the addresses are one capability each: a
-        # part of their codenames grants all of it, so only none refuses.
+        # part of their codenames grants none of it.
         url = "/api/mailer/delivery-states/{}".format(self.suspended.pk)
         viewer = self.other_user
         r = self.client.delete(url, **self.auth(viewer))

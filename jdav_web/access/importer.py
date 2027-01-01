@@ -23,6 +23,9 @@ each account would lose and gain. :func:`run` writes the plan only if no
 account loses anything and no codename the mapping doesn't know is granted;
 otherwise it raises :class:`ImportRefused` with the comparison and writes
 nothing. A right gained (a widening) is listed and doesn't stop the import.
+A capability that merges several codenames is granted only where all of them
+are held (:func:`translate`), so holding part of one is a loss, not a
+widening.
 
 Every role and assignment the import writes has an ``origin`` naming what it
 was made from, and the assignments ``source=migration``. A re-run updates
@@ -165,14 +168,14 @@ def translate(codenames):
     """The grants ``codenames`` become. Codenames without an effect in the API
     (dropped, or mapped but :data:`NO_EFFECT`) and unknown ones become none.
 
-    A capability fed by several codenames (a merge) is granted to a holder of
-    any of them: the comparison lists the codenames a holder of a part gains
-    as widenings, which the operator reviews in the dry run before the
-    upgrade.
+    A capability fed by several codenames (a merge) is granted only to a
+    holder of every one of them. A holder of part of one doesn't get it, and
+    the comparison lists the codenames held as lost: the import refuses until
+    the operator grants the rest or takes the part away.
     """
     held = {code for code in codenames if code not in NO_EFFECT}
     return frozenset(
-        grant for name, sources in SOURCES.items() if sources & held for grant in full_scope(name)
+        grant for name, sources in SOURCES.items() if sources <= held for grant in full_scope(name)
     )
 
 
@@ -502,6 +505,9 @@ class Comparison:
     finance_lost: list
     finance_gained: list
     usernames: dict = field(default_factory=dict)
+    #: account id -> rights today's code derives in a way the comparison
+    #: doesn't model, which the import doesn't carry over (see :func:`unchecked`)
+    unchecked: dict = field(default_factory=dict)
 
     def lost(self):
         return {pk: sorted(old - new) for pk, (old, new) in self.accounts.items() if old - new}
@@ -551,6 +557,25 @@ class Comparison:
         if not gained and not self.finance_gained:
             lines.append("  none")
         lines.append("")
+        lines.append("== Not compared: relation rights (not imported, not refused) ==")
+        lines.append(
+            "  The comparison covers codenames, the member access lists' rights on members"
+        )
+        lines.append(
+            "  and registrations, and the relation rights (oneself, what one created or leads)"
+        )
+        lines.append(
+            "  as one role for every account. It doesn't see what today's lists derive from"
+        )
+        lines.append("  those. Known: the training list no longer follows the member access lists;")
+        lines.append(
+            "  these accounts no longer list the trainings of the members of these groups:"
+        )
+        for pk, rights in sorted(self.unchecked.items()):
+            lines.append(f"  {account(pk)}: " + ", ".join(rights))
+        if not self.unchecked:
+            lines.append("  none")
+        lines.append("")
         lines.append("== Dropped codenames in use (no effect in the API, not imported) ==")
         for code, holders in sorted(self.dropped.items()):
             lines.append(f"  {code}: " + ", ".join(holders))
@@ -559,6 +584,27 @@ class Comparison:
         lines.append("")
         lines.append("Result: " + ("REFUSED, nothing written" if self.refused else "ok"))
         return "\n".join(lines)
+
+
+def unchecked(snapshot, user_id):
+    """What account ``user_id`` loses that :func:`before` doesn't model: the
+    training list follows the member list today, access lists included
+    (``scope_queryset`` on ``member_acl_q("list")``), and ``trainings.list``
+    has no access-list scope (intended difference X1). As
+    ``trainings.list@groups(…)``, for an account without
+    ``list_global_membertraining``."""
+    if "members.list_global_membertraining" in snapshot.effective(user_id):
+        return []
+    member_id = snapshot.member_of_user.get(user_id)
+    if member_id is None:
+        return []
+    groups = snapshot.member_groups.get(member_id, set())
+    rows = [fields for owner, fields in snapshot.acl_member.values() if owner == member_id]
+    rows += [fields for owner, fields in snapshot.acl_group.values() if owner in groups]
+    listed = set()
+    for fields in rows:
+        listed |= fields.get(("list", "groups"), set())
+    return [f"trainings.list@groups({pk})" for pk in sorted(listed)]
 
 
 def compare(snapshot, the_plan):
@@ -600,6 +646,9 @@ def compare(snapshot, the_plan):
         rows(old_rows - new_rows),
         rows(new_rows - old_rows),
         usernames={pk: user["username"] for pk, user in snapshot.users.items()},
+        unchecked={
+            pk: rights for pk in sorted(snapshot.users) if (rights := unchecked(snapshot, pk))
+        },
     )
 
 
@@ -688,15 +737,26 @@ def _set_grants(Grant, role, wanted):
 def run(apps=global_apps, dry_run=False, strict=True):
     """Compare, and unless ``dry_run``, write. Strict: refuse (and write
     nothing) if an account would lose a right or an unknown codename is
-    granted. Returns the :class:`Comparison`."""
-    snapshot = Snapshot(apps)
-    the_plan = plan(snapshot)
-    comparison = compare(snapshot, the_plan)
+    granted. Returns the :class:`Comparison`.
+
+    A run that writes reads and writes in one transaction, and first locks
+    the base role's row: two edits of the old tables at the same time
+    (:mod:`access.sync`) import one after the other, the second from a
+    snapshot that includes the first, instead of the later write putting back
+    a plan made before the other edit. Before the first import there is no
+    row to lock; that import is the migration's, which runs alone."""
     if dry_run:
-        return comparison
-    if comparison.refused:
-        if strict:
-            raise ImportRefused(comparison)
-        logger.warning("access import: rights lost or unknown codenames\n%s", comparison.text())
-    apply(the_plan, apps)
+        snapshot = Snapshot(apps)
+        return compare(snapshot, plan(snapshot))
+    with transaction.atomic():
+        Role = apps.get_model("access", "Role")
+        list(Role.objects.select_for_update().filter(origin=BASE_ROLE).values_list("pk"))
+        snapshot = Snapshot(apps)
+        the_plan = plan(snapshot)
+        comparison = compare(snapshot, the_plan)
+        if comparison.refused:
+            if strict:
+                raise ImportRefused(comparison)
+            logger.warning("access import: rights lost or unknown codenames\n%s", comparison.text())
+        apply(the_plan, apps)
     return comparison

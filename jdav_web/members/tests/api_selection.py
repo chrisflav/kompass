@@ -7,7 +7,7 @@ and the excursion create route's ``participant_ids``.
 import datetime
 
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions as grant
+from contrib.testing import grant_rights as grant
 from contrib.testing import hybridmethod
 from contrib.testing import make_member_user
 from django.conf import settings

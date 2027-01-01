@@ -17,7 +17,7 @@ from decimal import Decimal
 from functools import partial
 
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from contrib.testing import make_member_user
 from django.test import TestCase
 from django.utils import timezone
@@ -26,7 +26,7 @@ from finance.models import Ledger
 from finance.models import Statement
 from finance.models import Transaction
 
-grant = partial(grant_permissions, app_label="finance")
+grant = partial(grant_rights, app_label="finance")
 
 
 class FinanceTransactionInlineApiTestCase(ApiTestMixin, TestCase):

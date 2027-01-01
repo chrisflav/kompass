@@ -1,8 +1,9 @@
 """The import and the new evaluator, against the Ludwigsburg report.
 
-``LudwigsburgImportTestCase`` runs the import on the report's grants: nobody
-loses a right, and the rights gained are exactly the ones the migration
-report lists. ``LudwigsburgParityTestCase`` compares the old evaluator
+``LudwigsburgReportTestCase`` runs the import on the report's grants as they
+are: it refuses, because one account holds part of a merged capability.
+``LudwigsburgImportTestCase`` runs it once that is resolved: nobody loses a
+right, and the rights gained are exactly the ones the migration report lists. ``LudwigsburgParityTestCase`` compares the old evaluator
 (:mod:`access.legacy`, today's codenames, rules and lists) with the new one on
 the imported roles, for every account, capability and object of the
 fixture, and accepts only the differences named in :data:`INTENDED`.
@@ -30,10 +31,9 @@ from .fixtures import make_role
 from .ludwigsburg import ELEVEN
 from .ludwigsburg import LudwigsburgFixture
 from .ludwigsburg import permission
+from .ludwigsburg import RESOLVED
 
-#: What the import adds, by account: account 17 holds add, change and delete
-#: of the events but not view, and ``events.manage`` includes view; members
-#: 178 and 244 have access lists on group 17 at every level, and
+#: What the import adds, by account: members 178 and 244 have access lists on group 17 at every level, and
 #: ``registrations.view`` implies ``registrations.list`` (they lead group 17,
 #: so their list shows the same registrations either way).
 #: The Finance group holds ``view_global_statement`` without
@@ -41,7 +41,6 @@ from .ludwigsburg import permission
 #: (D8): every statement is listed, as each could be opened already.
 WIDENINGS = {
     11: ["finance.list_global_statement"],
-    17: ["ludwigsburgalpin.view_termin"],
     23: ["registrations.list@groups({g17})"],
     30: ["registrations.list@groups({g17})"],
     ELEVEN: ["finance.list_global_statement"],
@@ -51,8 +50,6 @@ WIDENINGS = {
 #: ``(account, capability, object, old, new)``, the object ``None`` for the
 #: capability at scope ``all``.
 INTENDED = {
-    # The events widening above: account 17 may view the events too.
-    (17, "events.manage", None, False, True),
     # The Finance group's statement list (WIDENINGS): every statement.
     (ELEVEN, "statements.list", None, False, True),
     *(
@@ -116,6 +113,42 @@ class ImportMixin:
         }
 
 
+class LudwigsburgReportTestCase(ImportMixin, LudwigsburgFixture, TestCase):
+    """The report's grants before the operator resolved the dry run."""
+
+    resolved = False
+
+    def test_a_part_of_a_merged_capability_is_lost_and_refused(self):
+        state = self.state()
+        comparison = importer.run(dry_run=True)
+        self.assertEqual(
+            comparison.lost(),
+            {
+                self.accounts[17].pk: [
+                    f"ludwigsburgalpin.{action}_termin" for action in ("add", "change", "delete")
+                ]
+            },
+        )
+        self.assertNotIn(self.accounts[17].pk, comparison.gained())
+        with self.assertRaises(importer.ImportRefused):
+            importer.run()
+        self.assertEqual(self.state(), state)
+        # The sync doesn't widen either: account 17 gets no events.manage.
+        self.assertFalse(Grants.for_user(self.accounts[17]).can_all("events.manage"))
+        # What the operator grants after reading the dry run resolves it.
+        for pk, codenames in RESOLVED.items():
+            self.accounts[pk].user_permissions.add(*(permission(code) for code in codenames))
+        self.assertFalse(importer.run().refused)
+        self.assertTrue(Grants.for_user(self.accounts[17]).can_all("events.manage"))
+
+    def test_dry_run_command_lists_the_loss(self):
+        out = io.StringIO()
+        with self.assertRaises(CommandError):
+            call_command("access_import", "--dry-run", stdout=out)
+        lost = out.getvalue().split("== Lost")[1].split("==\n", 1)[1].split("\n\n")[0]
+        self.assertIn(f"account {self.accounts[17].pk}: ludwigsburgalpin.add_termin", lost)
+
+
 class LudwigsburgImportTestCase(ImportMixin, LudwigsburgFixture, TestCase):
     def test_nobody_loses_a_right(self):
         comparison = importer.run()
@@ -126,6 +159,18 @@ class LudwigsburgImportTestCase(ImportMixin, LudwigsburgFixture, TestCase):
     def test_the_widenings_are_the_listed_ones(self):
         comparison = importer.run(dry_run=True)
         self.assertEqual(comparison.gained(), self.widenings())
+
+    def test_the_training_list_loss_is_listed_as_not_compared(self):
+        # X1: not a right the comparison models, so listed apart, not refused.
+        comparison = importer.run(dry_run=True)
+        right = f"trainings.list@groups({self.groups[17].pk})"
+        self.assertEqual(
+            comparison.unchecked, {self.accounts[23].pk: [right], self.accounts[30].pk: [right]}
+        )
+        text = comparison.text()
+        section = text.split("== Not compared")[1].split("\n\n")[0]
+        self.assertIn(f"account {self.accounts[23].pk}: {right}", section)
+        self.assertIn("Result: ok", text)
 
     def test_every_account_keeps_its_rights(self):
         comparison = importer.run(dry_run=True)
@@ -304,7 +349,7 @@ class LudwigsburgImportTestCase(ImportMixin, LudwigsburgFixture, TestCase):
         call_command("access_import", "--dry-run", stdout=out)
         text = out.getvalue()
         self.assertIn("Result: ok", text)
-        self.assertIn("ludwigsburgalpin.view_termin", text)
+        self.assertIn(f"registrations.list@groups({self.groups[17].pk})", text)
         self.assertIn("feedback.add_feedbackresponse", text)
         self.assertNotIn("konto", text)
         self.assertEqual(self.state(), state)

@@ -31,6 +31,7 @@ from urllib.parse import urlencode
 from urllib.parse import urlsplit
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import grant_rights
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -55,10 +56,7 @@ Grant = get_grant_model()
 
 def manager(username, *codenames):
     user = User.objects.create_user(username, password=PASSWORD, is_staff=True)
-    user.user_permissions.add(
-        *Permission.objects.filter(content_type__app_label="logindata", codename__in=codenames)
-    )
-    return User.objects.get(pk=user.pk)
+    return grant_rights(user, *codenames, app_label="logindata")
 
 
 class LogindataParityTestCase(ApiTestMixin, TestCase):

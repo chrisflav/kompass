@@ -33,5 +33,10 @@ class SwitchTestCase(TestCase):
         user = make_user("ohne")
         make_member("Ohne", user=user)
         self.assertFalse(MemberNoteList.filter_queryset_by_change_permissions(user).exists())
+        # notelists.manage merges add, change and delete: one of them isn't enough.
         user = grant_permissions(user, "members.change_membernotelist")
+        self.assertFalse(MemberNoteList.filter_queryset_by_change_permissions(user).exists())
+        user = grant_permissions(
+            user, "members.add_membernotelist", "members.delete_membernotelist"
+        )
         self.assertTrue(MemberNoteList.filter_queryset_by_change_permissions(user).exists())

@@ -8,7 +8,7 @@ centrally at ``/api/ludwigsburgalpin`` (mirroring ``/api/members``).
 from functools import partial
 
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from django.contrib.auth.models import User
 from django.test import TestCase
 from ludwigsburgalpin.models import Termin
@@ -17,7 +17,7 @@ from ludwigsburgalpin.testing import make_termin
 BASE = "/api/ludwigsburgalpin"
 
 
-grant = partial(grant_permissions, app_label="ludwigsburgalpin")
+grant = partial(grant_rights, app_label="ludwigsburgalpin")
 
 
 class LudwigsburgalpinApiTestCase(ApiTestMixin, TestCase):

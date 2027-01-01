@@ -210,6 +210,27 @@ def make_member_user(username, email=None):
     return user, member
 
 
+def whole(*perms):
+    """``perms``, and for each that is part of a merged capability the rest of
+    its codenames: the import grants a capability that several codenames
+    became only with all of them (``access.importer.translate``)."""
+    from access.mapping import merges
+
+    result = list(perms)
+    for codenames in merges().values():
+        if set(codenames) & set(perms):
+            result += [code for code in codenames if code not in result]
+    return result
+
+
+def grant_rights(user, *perms, app_label=None):
+    """:func:`grant_permissions` of :func:`whole`: the capabilities ``perms``
+    are part of, as a holder of the whole gets them."""
+    if app_label:
+        perms = [f"{app_label}.{perm}" for perm in perms]
+    return grant_permissions(user, *whole(*perms))
+
+
 def grant_permissions(user, *perms, app_label=None):
     """Grant ``app_label.codename`` permissions, or bare codenames of ``app_label``.
 

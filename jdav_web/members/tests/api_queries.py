@@ -8,7 +8,7 @@ resolves must be loaded in bulk, not once per row.
 import datetime
 
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from contrib.testing import hybridmethod
 from contrib.testing import make_member_user
 from django.conf import settings
@@ -415,7 +415,7 @@ class ScopedMembersApiQueryCountTestCase(QueryCountMixin, TestCase):
     def setUpTestData(cls):
         super().setUpTestData()
         cls.leader_user, cls.leader = make_member_user("leader")
-        cls.leader_user = grant_permissions(cls.leader_user, "members.list_global_membertraining")
+        cls.leader_user = grant_rights(cls.leader_user, "members.list_global_membertraining")
         leaders_group = cls.make_group()
         cls.leader.group.set([leaders_group])
         cls.group_permissions = PermissionGroup.objects.create(group=leaders_group)

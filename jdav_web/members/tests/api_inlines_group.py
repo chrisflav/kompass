@@ -9,7 +9,7 @@ validation 422.
 from functools import partial
 
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from contrib.testing import make_member_user
 from django.conf import settings
 from django.test import TestCase
@@ -23,7 +23,7 @@ from members.models import MemberWaitingList
 from members.models import PermissionGroup
 from members.models import RegistrationPassword
 
-grant = partial(grant_permissions, app_label="members")
+grant = partial(grant_rights, app_label="members")
 
 
 class GroupInlineApiTestCase(ApiTestMixin, TestCase):

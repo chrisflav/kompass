@@ -171,8 +171,20 @@ Roles the import makes
 * **Each finance role** a role with that ``key`` and no grants, with one
   member assignment per ``finance.RoleAssignment`` row, dates included.
 
-A holder of part of a merged capability gets all of it; the comparison lists
-that as a widening.
+A merged capability (one that several codenames become, such as
+``ledgers.manage`` from ``{add,change,delete,view}_ledger``) is granted only
+where every codename behind it is held. A holder of part of one gets nothing
+of it: the comparison lists the codenames held as lost, so the migration and
+``access_import`` refuse, and ``access.sync`` logs it.
+
+The comparison doesn't model what today's lists derive from the relations and
+the member access lists beyond members and registrations. The dry run lists
+the one such loss known, the training list following the member access lists
+(X1), in a section of its own, "Not compared", which doesn't refuse.
+
+A run that writes locks the base role's row first and reads and writes in one
+transaction, so that two edits of the old tables at the same time are imported
+one after the other.
 
 Not yet switched
 ================

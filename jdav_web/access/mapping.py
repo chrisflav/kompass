@@ -6,17 +6,17 @@ before/after comparison. A codename either maps to one or more capabilities,
 is dropped on purpose (it has no effect in the API or the SPA), or is unknown:
 the import refuses a database where an unknown codename is granted.
 
-A capability fed by several codenames is a *merge*. A holder of only part of
-one gets the whole capability from the import, which the comparison reports
-as a widening (section 3.1 of the permission redesign).
+A capability fed by several codenames is a *merge*. The import grants it only
+to a holder of every one of them; a holder of only part of one loses the part,
+and the import refuses (section 3.1 of the permission redesign).
 """
 
 from collections import defaultdict
 
 # The mapping from today's codenames to the capabilities of section 2.3 and
 # appendix A. A codename may feed several capabilities, a capability may be fed
-# by several codenames: that is a merge, and the import refuses a holder that
-# has only part of one.
+# by several codenames: that is a merge, granted only where every one of its
+# codenames is held, and the import refuses a holder that has only part of one.
 _CRUD = ("add", "change", "delete")
 _CRUDV = ("add", "change", "delete", "view")
 

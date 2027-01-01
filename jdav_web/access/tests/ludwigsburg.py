@@ -101,6 +101,10 @@ GROUP_MEMBERS = {
 }
 DIRECT = {17: ["ludwigsburgalpin.add_termin", "ludwigsburgalpin.change_termin",
                "ludwigsburgalpin.delete_termin"]}  # fmt: skip
+#: What the operator grants after the dry run on the report's grants: account
+#: 17 holds add, change and delete of the events without view, and the import
+#: grants ``events.manage`` only with all four, so it refuses until then.
+RESOLVED = {17: ["ludwigsburgalpin.view_termin"]}
 ACCOUNTS = sorted(set(EVERYONE) | {1, 17, 42, 43, 44})
 SUPERUSERS = {1, 4, 11, 24}
 #: The made-up account holding account 11's groups without being a superuser.
@@ -136,7 +140,11 @@ def permission(codename):
 
 
 class LudwigsburgFixture:
-    """The report's grants, and a few objects of every kind around them."""
+    """The report's grants, and a few objects of every kind around them.
+    With ``resolved`` (the default), also what the operator grants after the
+    dry run (:data:`RESOLVED`)."""
+
+    resolved = True
 
     @classmethod
     def setUpTestData(cls):
@@ -173,6 +181,9 @@ class LudwigsburgFixture:
                     cls.accounts[ELEVEN].groups.add(group)
         for pk, codenames in DIRECT.items():
             cls.accounts[pk].user_permissions.set([permission(code) for code in codenames])
+        if cls.resolved:
+            for pk, codenames in RESOLVED.items():
+                cls.accounts[pk].user_permissions.add(*(permission(code) for code in codenames))
         for member_id in (178, 244):
             acl = PermissionMember.objects.create(member=cls.members[member_id])
             for field in ("list_groups", "view_groups", "change_groups", "delete_groups"):

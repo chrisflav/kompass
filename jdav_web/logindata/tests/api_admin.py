@@ -19,7 +19,7 @@ rights group) can only be handed out by someone who holds it.
 
 from contrib.api.auth import NO_ACCESS
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions as grant
+from contrib.testing import grant_rights as grant
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.test import TestCase

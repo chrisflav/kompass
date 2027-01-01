@@ -1590,8 +1590,10 @@ the relations in the domain tables where they already are.
    from the old tables, as today's code reads them, and from the planned
    roles. If any account would lose a right or a codename the mapping doesn't
    know is granted, it raises with the comparison and writes nothing, and
-   ``migrate`` fails. A partial set of a merged capability is not skipped but
-   **widened** to the whole capability, and listed (step 6). ``manage.py
+   ``migrate`` fails. A merged capability is granted only where **every**
+   codename behind it is held (step 6); a partial set is not skipped but
+   compared as what it is, a loss of the codenames held, so the import
+   refuses until the operator grants the rest or takes the part away. ``manage.py
    access_import --dry-run`` prints the same comparison without writing; the
    operator runs it before the upgrade (CHANGELOG). Without ``--dry-run`` the
    command re-runs the import, with the same refusal. After the switch, each
@@ -1678,8 +1680,10 @@ at any time.
    gets the capability only if it held **every** codename that has an effect
    in the API (codenames only read by the admin's rules or menu, such as
    ``add_global_memberwaitinglist`` or ``change_global_billon*proxy``, don't
-   count). Partial sets are **skipped and reported** by the migration and
-   **refused** by ``manage.py access_import`` (see above). Phase 0 runs the
+   count). A partial set is a loss of the codenames held, which the
+   migration and ``manage.py access_import`` refuse (see above); the
+   re-import after an edit of the old tables (``access.sync``) grants a
+   partial set nothing either, and logs it. Phase 0 runs the
    report first, so the operator resolves them before the switch (split the
    capability, or change the group). That way nobody silently gains or loses
    access.
@@ -2076,13 +2080,16 @@ later and separately: PQ1–PQ3 as role edits, PQ4 and D9 as small PRs.
      ``ledgers.manage``, ``klettertreff.manage``, ``notelists.manage``,
      ``trainings.edit``, ``waitinglist.manage`` and ``feedback.manage`` are
      only granted whole.
-   * **Partial sets are widened, not skipped** (changes 3.1, step 6). The one
-     partial holder is account 17: ``ludwigsburgalpin.{add,change,delete}_termin``
-     as its own permissions, without ``view_termin``. It gets
-     ``events.manage``, which includes viewing: reading what one may change
-     already. The import lists it as a widening. In general a holder of any
-     part of a merged capability gets all of it, and the comparison lists what
-     that adds; only a loss stops the import (3.1).
+   * **A merged capability is granted only when all its codenames are
+     held** (3.1, step 6). A partial set is compared as a loss of the
+     codenames held, and the import refuses. The one partial holder is
+     account 17: ``ludwigsburgalpin.{add,change,delete}_termin`` as its own
+     permissions, without ``view_termin``, so the import on the report's
+     grants refuses with those three listed under "Lost". The operator
+     resolves it before the upgrade, by granting ``view_termin`` (account 17
+     then holds ``events.manage``, which includes viewing) or by taking the
+     three away. The parity tests do the first
+     (``access/tests/ludwigsburg.py``, ``RESOLVED``).
    * **The codenames the report called unknown or dropped.** Each is checked
      nowhere in the API or the SPA (the SPA names the menu codenames only in
      tests), so none is carried over and nobody loses access by it:

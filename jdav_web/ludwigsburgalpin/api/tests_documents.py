@@ -11,7 +11,7 @@ from functools import partial
 from contrib.testing import ApiTestMixin
 from contrib.testing import assert_discarded
 from contrib.testing import body
-from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from contrib.testing import spy_render_dirs
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -20,7 +20,7 @@ from ludwigsburgalpin.testing import make_termin
 BASE = "/api/ludwigsburgalpin/documents"
 
 
-grant = partial(grant_permissions, app_label="ludwigsburgalpin")
+grant = partial(grant_rights, app_label="ludwigsburgalpin")
 
 
 class LudwigsburgalpinDocumentsApiTestCase(ApiTestMixin, TestCase):

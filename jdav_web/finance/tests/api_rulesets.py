@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 
 from contrib.testing import ApiTestMixin
 from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from contrib.testing import hybridmethod
 from contrib.testing import make_member_user
 from django.test import override_settings
@@ -35,7 +36,7 @@ ROLES = "/api/finance/roles"
 RULESETS = "/api/finance/rulesets"
 
 
-grant = partial(grant_permissions, app_label="finance")
+grant = partial(grant_rights, app_label="finance")
 
 
 class ApiTestCase(ApiTestMixin, TestCase):
@@ -98,8 +99,12 @@ class RoleAssignmentApiTestCase(ApiTestCase):
         self.assertEqual(RoleAssignment.objects.get().role, "kassenwart")
 
     def test_the_role_assignments_are_one_capability(self):
-        # ``finance_roles.manage``: a part of its codenames grants all of it.
-        viewer, _member = self.user_with("viewer", "view_roleassignment")
+        # ``finance_roles.manage``: a part of its codenames grants none of it.
+        user, _member = make_member_user("viewer")
+        viewer = grant_permissions(user, "finance.view_roleassignment")
+        self.assertEqual(self.get(viewer, ROLES).status_code, 403)
+        self.assertEqual(self.get(viewer, f"{ROLES}/member-options").status_code, 403)
+        viewer = grant_rights(user, "finance.view_roleassignment")
         self.assertEqual(self.get(viewer, ROLES).status_code, 200)
         self.assertEqual(self.get(viewer, f"{ROLES}/member-options").status_code, 200)
 

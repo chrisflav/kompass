@@ -20,11 +20,16 @@ work. Numbers in parentheses are pull requests on
   under "Lost" and "Unknown codenames" first (typically a member access list naming single
   members, which no longer exists, see below), then upgrade. Rights gained are listed under
   "Gained" and imported; read them too.
-- **Rights are now granted whole.** Where several permissions became one right (managing
-  events, the website, ledgers, transactions, note lists, …), a permission group holding some of
-  them now grants all of it, and the dry run lists what that adds. On the Ludwigsburg database
-  the only such case is an account holding add, change and delete of the events without view:
-  it may now view them too.
+- **A merged right is granted only when all its permissions are held.** Where several
+  permissions became one right (managing events, the website, ledgers, transactions, note
+  lists, accounts, access lists, …), a permission group or account holding only some of them
+  doesn't get that right, and the dry run lists the permissions it holds under "Lost": grant
+  the rest, or take them away, before upgrading. On the Ludwigsburg database the only such
+  case is an account holding add, change and delete of the events without view. Editing the
+  permission groups after the upgrade follows the same rule.
+- The dry run lists under "Not compared" what the comparison can't see: accounts whose
+  member access lists make them list the trainings of a group's members today, which they no
+  longer do (the training list follows only the training permissions now).
 - **Member access lists can no longer name single members** (`*_members`), only groups: no
   production database used them. The import refuses a database where one does.
 

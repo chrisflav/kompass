@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 from urllib.parse import urlparse
 
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from contrib.testing import make_member_user
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -41,7 +41,7 @@ OAUTH_BASE = "/de/o"
 REDIRECT_URI = "https://kompass.example.org/callback"
 
 
-grant = partial(grant_permissions, app_label="members")
+grant = partial(grant_rights, app_label="members")
 
 
 class MembersApiTestCase(ApiTestMixin, TestCase):

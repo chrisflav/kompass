@@ -39,6 +39,7 @@ REGISTRATION_PASSWORDS = [("logindata", f"{action}_registrationpassword") for ac
 #: capability's codenames or none (a part is refused by the import).
 READERS = {
     "view": [("logindata", "view_logindatum"), ("logindata", "view_authgroup")]
+    + [("members", f"view_{model}") for model in ("permissionmember", "permissiongroup")]
     + REGISTRATION_PASSWORDS,
     "change": [
         ("logindata", f"{action}_{model}")
@@ -210,18 +211,18 @@ class AccountManagementPermissionsTestCase(ApiTestMixin, TestCase):
         self.assertTrue(self.subject.is_active)
         self.assertTrue(self.subject.check_password("secret"))
 
-    def test_part_of_the_account_codenames_is_all_of_them(self):
-        # Managing accounts is one capability: a group holding some of its
-        # codenames grants all of it (the import lists that as a widening).
+    def test_part_of_the_account_codenames_is_none_of_them(self):
+        # Managing accounts is one capability: a group holding only some of
+        # its codenames grants none of it (the import lists that as a loss).
         self.managers.permissions.remove(*permissions([("logindata", "change_logindatum")]))
         payload = {"username": "neu", "password1": PASSWORD, "password2": PASSWORD}
         headers = self.auth(self.manager)
         r = self.request("post", "/api/logindata/users", payload, **headers)
-        self.assertEqual(r.status_code, 201, r.content)
-        self.managers.permissions.remove(*permissions(PROXY_PERMISSIONS))
-        r = self.request("post", "/api/logindata/users", dict(payload, username="neu2"), **headers)
         self.assertEqual(r.status_code, 403, r.content)
-        self.assertFalse(User.objects.filter(username="neu2").exists())
+        self.assertFalse(User.objects.filter(username="neu").exists())
+        self.managers.permissions.add(*permissions([("logindata", "change_logindatum")]))
+        r = self.request("post", "/api/logindata/users", payload, **headers)
+        self.assertEqual(r.status_code, 201, r.content)
 
     def read_routes(self):
         return [

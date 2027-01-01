@@ -11,7 +11,7 @@ from functools import partial
 
 from contrib.permissions import scope_queryset
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from contrib.testing import make_member_user
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -44,7 +44,7 @@ def group_of(*members):
     return group
 
 
-grant = partial(grant_permissions, app_label="members")
+grant = partial(grant_rights, app_label="members")
 
 
 class ExcursionInlineApiTestCase(ApiTestMixin, TestCase):

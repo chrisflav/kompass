@@ -8,7 +8,7 @@ OAuth2 bearer-token auth path and permission gating mirror ``tests.py``.
 from functools import partial
 
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from django.contrib.auth.models import User
 from django.test import TestCase
 from ludwigsburgalpin.testing import make_termin
@@ -16,7 +16,7 @@ from ludwigsburgalpin.testing import make_termin
 BASE = "/api/ludwigsburgalpin"
 
 
-grant = partial(grant_permissions, app_label="ludwigsburgalpin")
+grant = partial(grant_rights, app_label="ludwigsburgalpin")
 
 
 class LudwigsburgalpinParityTestCase(ApiTestMixin, TestCase):
