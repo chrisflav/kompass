@@ -1,10 +1,15 @@
 """A capability that merges several codenames is granted only where all are held."""
 
+from unittest import mock
+
 from contrib.testing import grant_permissions
 from django.contrib.auth.models import Group as AuthGroup
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+from members.models import Group
+from members.models import PermissionGroup
 
 from .. import importer
 from ..mapping import merges
@@ -210,6 +215,43 @@ class CombinedAcrossSourcesTestCase(TestCase):
         self.assertTrue(self.can())
         self.read.delete()
         self.assertFalse(self.can())
+
+    def test_the_sync_follows_a_username_change(self):
+        self.user.groups.add(self.write, self.read)
+        self.assertIn("kasse", self.combined_roles().get().name)
+        self.user.username = "kassenwart"
+        self.user.save()
+        self.assertIn("kassenwart", self.combined_roles().get().name)
+
+    def test_saves_that_keep_the_username_do_not_sync(self):
+        self.user.groups.add(self.write, self.read)
+        with mock.patch.object(importer, "run") as run:
+            self.user.last_login = timezone.now()
+            self.user.save(update_fields=["last_login"])
+            self.user.first_name = "Kasse"
+            self.user.save()
+        run.assert_not_called()
+
+    def test_deleting_the_account_removes_its_combined_role(self):
+        self.user.groups.add(self.write, self.read)
+        self.assertTrue(self.combined_roles().exists())
+        with mock.patch.object(importer, "run", wraps=importer.run) as run:
+            self.user.delete()
+        run.assert_called_once_with(strict=False)
+        self.assertFalse(self.combined_roles().exists())
+
+
+class GroupRenameSyncTestCase(TestCase):
+    def test_the_access_list_role_follows_a_group_rename(self):
+        group = Group.objects.create(name="Gemsen")
+        row = PermissionGroup.objects.create(group=group)
+        row.list_groups.add(group)
+        role = Role.objects.get(origin=f"members.permissiongroup:{row.pk}")
+        self.assertIn("Gemsen", role.name)
+        group.name = "Steinboecke"
+        group.save()
+        role.refresh_from_db()
+        self.assertIn("Steinboecke", role.name)
 
 
 class ImportLockTestCase(TestCase):

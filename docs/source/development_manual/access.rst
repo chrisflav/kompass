@@ -105,7 +105,8 @@ Modules
 ``access/sync.py``
    Re-runs the import, leniently, whenever a permission group, an account's
    groups or own permissions, a member access list or a finance role
-   assignment changes.
+   assignment changes, when an account or a member group is renamed (the
+   roles are named after them), and when an account is deleted.
 
 ``access/role_templates.py``
    The built-in roles shipped as templates (D1): Kompass (the base role),
@@ -194,7 +195,13 @@ level of a member access list only if it holds each capability the level
 grants at a scope covering that group (``Grants.covers``, ``access.scopes.covers``):
 ``all``, or ``groups(…)`` naming it. It is the access lists' form of the
 permission-group editor's rule, which hands out only codenames the caller
-holds. Adding single members (``*_member_ids``) is refused with 422.
+holds. Adding single members (``*_member_ids``) is refused with 422. Adding a
+member to a group hands the member the rights of the group's access list, so
+``members/api/guards.py`` (``check_rights_groups``) asks the same of who adds
+a member to a group, through the same helper: ``roles.manage``, and each
+capability the group's list grants at a scope covering the groups it names.
+That holds for changing a member (oneself included) or a registration,
+creating a member, and inviting or promoting a waiting-list entry (422).
 
 The comparison doesn't model what today's lists derive from the relations and
 the member access lists beyond members and registrations. The dry run lists
