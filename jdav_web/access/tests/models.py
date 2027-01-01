@@ -26,6 +26,8 @@ class RoleTestCase(TestCase):
         )
 
     def test_one_role_assigned_on_signup(self):
+        # The import flags the role made from "Standard".
+        Role.objects.update(assign_on_signup=False)
         first = make_role(assign_on_signup=True)
         first.full_clean()
         second = Role(name="Zweite", assign_on_signup=True)

@@ -78,7 +78,9 @@ MAPPING = {
     "members.manage_approval_excursion": ("excursions.approve",),
     # finance
     "finance.list_global_statement": ("statements.list",),
-    "finance.view_global_statement": ("statements.view",),
+    # Drafts too, as today: the proxy codename for drafts is read by the
+    # admin's rules only (PQ3).
+    "finance.view_global_statement": ("statements.view", "statements.view_drafts"),
     **_each(
         "finance",
         ["view_global"],
@@ -148,6 +150,7 @@ NO_EFFECT = frozenset(
     [
         *_each("members", _CRUDV + ("list",), ["global_invitationtogroup"], ""),
         "members.add_global_memberwaitinglist",
+        "finance.view_global_statementunsubmitted",
         *_each(
             "finance",
             ["view_global", "change_global", "delete_global"],
@@ -238,5 +241,3 @@ def merges():
             for capability in capabilities:
                 sources[capability].add(codename)
     return {cap: sorted(codes) for cap, codes in sorted(sources.items()) if len(codes) > 1}
-
-

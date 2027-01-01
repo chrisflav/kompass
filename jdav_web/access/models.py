@@ -43,6 +43,9 @@ class Role(models.Model):
         default=False,
         help_text=_("Every new account gets this role. At most one role has it."),
     )
+    #: What the import made this role from (``auth.group:3``, ``kompass``, …);
+    #: empty for a role made in Kompass. A re-run replaces its own roles only.
+    origin = models.CharField(verbose_name=_("Origin"), max_length=100, blank=True, default="")
     template = models.CharField(
         verbose_name=_("Template"),
         max_length=50,

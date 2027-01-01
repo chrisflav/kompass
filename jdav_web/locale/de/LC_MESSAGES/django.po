@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-20 02:19+0100\n"
+"POT-Creation-Date: 2027-01-01 15:44+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -258,6 +258,47 @@ msgstr "Rollen verwalten"
 msgid "Read the audit log"
 msgstr "Protokoll lesen"
 
+msgid "Made from the permission group of the same name."
+msgstr "Aus der gleichnamigen Rechtegruppe übernommen."
+
+#, python-brace-format
+msgid "Individual rights of {user}"
+msgstr "Einzelrechte von {user}"
+
+msgid "Made from the permissions given to this account directly."
+msgstr "Aus den Rechten übernommen, die diesem Konto direkt gegeben waren."
+
+#, python-brace-format
+msgid "Access list of the group {group}"
+msgstr "Zugriffsliste der Gruppe {group}"
+
+msgid "Made from the access list of a member group."
+msgstr "Aus der Zugriffsliste einer Gruppe übernommen."
+
+#, python-brace-format
+msgid "Access list of member {member}"
+msgstr "Zugriffsliste von Mitglied {member}"
+
+msgid "Made from the access list of a member."
+msgstr "Aus der Zugriffsliste eines Mitglieds übernommen."
+
+msgid "Kompass"
+msgstr "Kompass"
+
+msgid ""
+"Using Kompass: one's own record, and what one created or leads. Held by "
+"every account with Kompass access."
+msgstr ""
+"Kompass nutzen: der eigene Datensatz und was man angelegt hat oder leitet. "
+"Jedes Konto mit Kompass-Zugang hat diese Rolle."
+
+#, python-brace-format
+msgid "Finance role {key}"
+msgstr "Finanzrolle {key}"
+
+msgid "The finance rules route by the holders of this role."
+msgstr "Die Finanzregeln richten sich nach den Inhaber*innen dieser Rolle."
+
 msgid "Name"
 msgstr "Name"
 
@@ -288,6 +329,9 @@ msgstr ""
 "Jeder neue Zugang erhält diese Rolle. Höchstens eine Rolle hat diese "
 "Einstellung."
 
+msgid "Origin"
+msgstr "Herkunft"
+
 msgid "Template"
 msgstr "Vorlage"
 
@@ -312,9 +356,6 @@ msgstr "Umfang"
 
 msgid "Groups"
 msgstr "Gruppen"
-
-msgid "Members"
-msgstr "Mitglieder"
 
 msgid "Grant"
 msgstr "Recht der Rolle"
@@ -358,9 +399,6 @@ msgstr "Gültig bis"
 msgid "Source"
 msgstr "Quelle"
 
-msgid "Origin"
-msgstr "Herkunft"
-
 msgid "Comment"
 msgstr "Kommentar"
 
@@ -372,9 +410,6 @@ msgstr "Rollenzuweisungen"
 
 msgid "The end must not be before the start."
 msgstr "Das Ende darf nicht vor dem Beginn liegen."
-
-msgid "Kompass"
-msgstr "Kompass"
 
 msgid "Using Kompass: one's own record, and what one created or leads."
 msgstr ""
@@ -446,9 +481,6 @@ msgstr "nur ich selbst"
 
 msgid "selected groups"
 msgstr "bestimmte Gruppen"
-
-msgid "selected members"
-msgstr "bestimmte Mitglieder"
 
 msgid "Created"
 msgstr "Angelegt"
