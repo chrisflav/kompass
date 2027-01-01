@@ -196,8 +196,8 @@ export interface paths {
          *     the remaining fields default per the model and are edited afterwards.
          *     Non-empty ``group_ids`` also need ``members.may_change_member_group``: the
          *     admin's add form shows the groups read-only without it. A group whose
-         *     access list grants rights needs ``members.change_permissiongroup`` as well
-         *     (:func:`guards.check_rights_groups`, 422).
+         *     access list grants rights needs ``roles.manage`` and the rights the list
+         *     grants as well (:func:`guards.check_rights_groups`, 422).
          */
         post: operations["members_api_router_create_member"];
         delete?: never;
@@ -1201,8 +1201,8 @@ export interface paths {
          *     In addition to the object-level ``change_obj_member`` gate, the admin's
          *     per-field permissions are enforced: supplying ``group_ids`` requires
          *     ``members.may_change_member_group``, and joining a group whose access
-         *     list grants rights ``members.change_permissiongroup`` as well (422,
-         *     :func:`guards.check_rights_groups`); ``user_id`` requires
+         *     list grants rights ``roles.manage`` and the rights the list grants as
+         *     well (422, :func:`guards.check_rights_groups`); ``user_id`` requires
          *     ``members.may_set_auth_user``; and the organizational fields
          *     (``good_conduct_certificate_presented_date``, ``has_key``,
          *     ``has_free_ticket_gym``) require ``members.may_change_organizationals``.
@@ -2347,7 +2347,7 @@ export interface paths {
         put?: never;
         /**
          * Create Statement
-         * @description Create a draft statement (requires the global add permission).
+         * @description Create a draft statement (``statements.create``).
          */
         post: operations["finance_api_router_create_statement"];
         delete?: never;
@@ -5784,9 +5784,6 @@ export interface paths {
         /**
          * Create User
          * @description Create a login account via Django's ``UserCreationForm`` (as the admin does).
-         *
-         *     Needs ``change_logindatum`` besides ``add_logindatum``: Django's ``UserAdmin``
-         *     refuses its add view without the change permission.
          */
         post: operations["logindata_api_admin_router_create_user"];
         delete?: never;

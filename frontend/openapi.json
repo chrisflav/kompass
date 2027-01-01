@@ -462,7 +462,7 @@
             }
           }
         },
-        "description": "Create a member (``members.add_global_member``; matches ``MemberAdmin``).\n\nCollects the admin add form's required subset (name, gender, email, groups);\nthe remaining fields default per the model and are edited afterwards.\nNon-empty ``group_ids`` also need ``members.may_change_member_group``: the\nadmin's add form shows the groups read-only without it. A group whose\naccess list grants rights needs ``members.change_permissiongroup`` as well\n(:func:`guards.check_rights_groups`, 422).",
+        "description": "Create a member (``members.add_global_member``; matches ``MemberAdmin``).\n\nCollects the admin add form's required subset (name, gender, email, groups);\nthe remaining fields default per the model and are edited afterwards.\nNon-empty ``group_ids`` also need ``members.may_change_member_group``: the\nadmin's add form shows the groups read-only without it. A group whose\naccess list grants rights needs ``roles.manage`` and the rights the list\ngrants as well (:func:`guards.check_rights_groups`, 422).",
         "tags": [
           "members"
         ],
@@ -2674,7 +2674,7 @@
             }
           }
         },
-        "description": "Update the editable change-view fields of a member, authorized per object.\n\nIn addition to the object-level ``change_obj_member`` gate, the admin's\nper-field permissions are enforced: supplying ``group_ids`` requires\n``members.may_change_member_group``, and joining a group whose access\nlist grants rights ``members.change_permissiongroup`` as well (422,\n:func:`guards.check_rights_groups`); ``user_id`` requires\n``members.may_set_auth_user``; and the organizational fields\n(``good_conduct_certificate_presented_date``, ``has_key``,\n``has_free_ticket_gym``) require ``members.may_change_organizationals``.\nSupplying a gated field without its permission raises 403. Scalars are\nvalidated with ``full_clean`` (→ 422 on error).",
+        "description": "Update the editable change-view fields of a member, authorized per object.\n\nIn addition to the object-level ``change_obj_member`` gate, the admin's\nper-field permissions are enforced: supplying ``group_ids`` requires\n``members.may_change_member_group``, and joining a group whose access\nlist grants rights ``roles.manage`` and the rights the list grants as\nwell (422, :func:`guards.check_rights_groups`); ``user_id`` requires\n``members.may_set_auth_user``; and the organizational fields\n(``good_conduct_certificate_presented_date``, ``has_key``,\n``has_free_ticket_gym``) require ``members.may_change_organizationals``.\nSupplying a gated field without its permission raises 403. Scalars are\nvalidated with ``full_clean`` (→ 422 on error).",
         "tags": [
           "members"
         ],
