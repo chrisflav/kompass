@@ -1601,7 +1601,13 @@ validity dates, source (OIDC assignments read-only).</p></li>
 <code class="docutils literal notranslate"><span class="pre">groups</span></code> scope names it. This replaces the ID lists of
 <code class="docutils literal notranslate"><span class="pre">PermissionGroupOut</span></code>.</p></li>
 <li><p><strong>``/me``</strong> gets a new field <code class="docutils literal notranslate"><span class="pre">grants:</span> <span class="pre">{"members.view":</span> <span class="pre">["led_groups",</span>
-<span class="pre">"self"],</span> <span class="pre">…}</span></code> that replaces the raw codename list <code class="docutils literal notranslate"><span class="pre">permissions</span></code>.
+<span class="pre">"self"],</span> <span class="pre">…}</span></code> that replaces the raw codename list <code class="docutils literal notranslate"><span class="pre">permissions</span></code>. As built,
+each scope is an object, so that <code class="docutils literal notranslate"><span class="pre">groups</span></code> can name its groups
+(<code class="docutils literal notranslate"><span class="pre">{"members.view":</span> <span class="pre">[{"scope":</span> <span class="pre">"led_groups",</span> <span class="pre">"groups":</span> <span class="pre">[]},</span> <span class="pre">{"scope":</span>
+<span class="pre">"groups",</span> <span class="pre">"groups":</span> <span class="pre">[17]}]}</span></code>), a capability without scopes is held at
+<code class="docutils literal notranslate"><span class="pre">all</span></code>, and a sibling <code class="docutils literal notranslate"><span class="pre">leads:</span> <span class="pre">{"groups":</span> <span class="pre">[…],</span> <span class="pre">"excursions":</span> <span class="pre">[…]}</span></code> says what
+<code class="docutils literal notranslate"><span class="pre">led_groups</span></code> and <code class="docutils literal notranslate"><span class="pre">led_excursions</span></code> reach, so the SPA can evaluate a grant
+for an object it shows.
 <code class="docutils literal notranslate"><span class="pre">capabilities</span></code> keeps its current meaning (#484: booleans such as
 <code class="docutils literal notranslate"><span class="pre">create_statement</span></code>, each answered by running an endpoint’s guard) and is
 not renamed or reshaped; it is computed from <code class="docutils literal notranslate"><span class="pre">Grants</span></code> like everything else.
@@ -2303,9 +2309,11 @@ strict import and the parity tests stand in for the shadow release, and the old
 tables stay the editing surface through <code class="docutils literal notranslate"><span class="pre">access.sync</span></code>. Left for the next
 steps, in this order:</p>
 <ol class="arabic simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">/me</span></code>: the <code class="docutils literal notranslate"><span class="pre">grants</span></code> field (2.8), and the SPA’s ~60 <code class="docutils literal notranslate"><span class="pre">can("…")</span></code> checks
-moved to it (phase 4, with the role editor). Until then the SPA reads the
-codenames of <code class="docutils literal notranslate"><span class="pre">permissions</span></code>, which the old tables still hold.</p></li>
+<li><p>Done: <code class="docutils literal notranslate"><span class="pre">/me</span></code> has <code class="docutils literal notranslate"><span class="pre">grants</span></code> and <code class="docutils literal notranslate"><span class="pre">leads</span></code> (2.8), and the SPA’s checks ask
+them by capability through one helper (<code class="docutils literal notranslate"><span class="pre">usePermissions().has</span></code>,
+<code class="docutils literal notranslate"><span class="pre">useGrant</span></code>, <code class="docutils literal notranslate"><span class="pre">frontend/src/api/me.ts</span></code>) instead of the codenames of
+<code class="docutils literal notranslate"><span class="pre">permissions</span></code>; each names the capability its endpoint’s guard asks for.
+Still open of phase 4: the „Rollen“ editor and dropping the ACL inlines.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">statements.view_drafts</span></code> read by the statement list and detail (PQ3); the
 import grants it with every <code class="docutils literal notranslate"><span class="pre">statements.view@all</span></code>, so nothing changes until
 a role holds one without the other.</p></li>

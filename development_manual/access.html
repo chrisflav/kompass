@@ -336,6 +336,36 @@ the one such loss known, the training list following the member access lists
 transaction, so that two edits of the old tables at the same time are imported
 one after the other.</p>
 </section>
+<section id="what-the-spa-reads">
+<h2>What the SPA reads<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#what-the-spa-reads" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#what-the-spa-reads'">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/members/me</span></code> says what the caller holds by its roles:</p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">grants</span></code>: every capability held, with its scopes
+(<code class="docutils literal notranslate"><span class="pre">Grants.held</span></code>; a capability without scopes is held at <code class="docutils literal notranslate"><span class="pre">all</span></code>, a
+<code class="docutils literal notranslate"><span class="pre">list</span></code> includes what <code class="docutils literal notranslate"><span class="pre">view</span></code> grants, a superuser holds everything but
+<code class="docutils literal notranslate"><span class="pre">kompass.use</span></code> at <code class="docutils literal notranslate"><span class="pre">all</span></code>):</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="s2">"grants"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"members.view"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"scope"</span><span class="p">:</span> <span class="s2">"led_groups"</span><span class="p">,</span> <span class="s2">"groups"</span><span class="p">:</span> <span class="p">[]},</span>
+</span><span id="line-2">                            <span class="p">{</span><span class="s2">"scope"</span><span class="p">:</span> <span class="s2">"groups"</span><span class="p">,</span> <span class="s2">"groups"</span><span class="p">:</span> <span class="p">[</span><span class="mi">17</span><span class="p">]}],</span>
+</span><span id="line-3">           <span class="s2">"ledgers.manage"</span><span class="p">:</span> <span class="p">[{</span><span class="s2">"scope"</span><span class="p">:</span> <span class="s2">"all"</span><span class="p">,</span> <span class="s2">"groups"</span><span class="p">:</span> <span class="p">[]}]}</span>
+</span></code></pre></div>
+</div>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">leads</span></code>: the groups and excursions the member leads today, which
+<code class="docutils literal notranslate"><span class="pre">led_groups</span></code> and <code class="docutils literal notranslate"><span class="pre">led_excursions</span></code> reach.</p></li>
+</ul>
+<p>The capability names are the enum <code class="docutils literal notranslate"><span class="pre">CapabilityName</span></code> of the OpenAPI schema, so
+the SPA’s checks are typed by them. The SPA asks them through one helper,
+<code class="docutils literal notranslate"><span class="pre">frontend/src/api/me.ts</span></code>: <code class="docutils literal notranslate"><span class="pre">usePermissions().has(capability,</span> <span class="pre">target?)</span></code>,
+<code class="docutils literal notranslate"><span class="pre">hasAny(...)</span></code> and <code class="docutils literal notranslate"><span class="pre">useGrant(capability,</span> <span class="pre">target?)</span></code>. Without <code class="docutils literal notranslate"><span class="pre">target</span></code> it is
+any scope; <code class="docutils literal notranslate"><span class="pre">"all"</span></code> is scope <code class="docutils literal notranslate"><span class="pre">all</span></code>, which is what <code class="docutils literal notranslate"><span class="pre">authorize</span></code> without an
+object asks (<code class="docutils literal notranslate"><span class="pre">Grants.can_all</span></code>, for a capability that has <code class="docutils literal notranslate"><span class="pre">all</span></code>); an object
+(<code class="docutils literal notranslate"><span class="pre">{groups,</span> <span class="pre">excursion,</span> <span class="pre">creator,</span> <span class="pre">member}</span></code>) is reached by the scopes as
+<code class="docutils literal notranslate"><span class="pre">Grants.can</span></code> would. Each check names the capability the guard of the
+endpoint behind the button or entry asks for, at the scope it asks for it.
+Where the API sends per-object <code class="docutils literal notranslate"><span class="pre">permissions</span></code> flags, those still decide for
+the object. <code class="docutils literal notranslate"><span class="pre">capabilities</span></code> (the guards‘ own answers) and <code class="docutils literal notranslate"><span class="pre">permissions</span></code> (the
+old codenames) are still sent; phase 6 removes <code class="docutils literal notranslate"><span class="pre">permissions</span></code>.</p>
+</section>
 <section id="not-yet-switched">
 <h2>Not yet switched<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#not-yet-switched" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#not-yet-switched'">¶</a></h2>
 <p>These still read codenames or leadership directly. They are not access
@@ -348,8 +378,8 @@ inspections: the holders of <code class="docutils literal notranslate"><span cla
 <li><p>the escalation check of the account and permission-group editors
 (<code class="docutils literal notranslate"><span class="pre">logindata/rights.py</span></code>), which compares the codenames those editors
 hand out;</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/members/me</span></code>’s <code class="docutils literal notranslate"><span class="pre">permissions</span></code>, the raw codenames the SPA still
-reads for its navigation;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/members/me</span></code>’s <code class="docutils literal notranslate"><span class="pre">permissions</span></code>, the raw codenames of the old
+tables, which the SPA no longer reads: it asks <code class="docutils literal notranslate"><span class="pre">grants</span></code> (below);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">statements.view_drafts</span></code>, which the import grants with
 <code class="docutils literal notranslate"><span class="pre">statements.view@all</span></code>; the statement list doesn’t read it yet (PQ3);</p></li>
 <li><p>the django-rules object rules and <code class="docutils literal notranslate"><span class="pre">Member.may_*</span></code>/<code class="docutils literal notranslate"><span class="pre">member_acl_q</span></code>, which
@@ -399,6 +429,7 @@ members only. The parity test compares them on registrations.</p></li>
 <li><a :data-current="activeSection === '#rules-of-the-evaluator'" class="reference internal" href="#rules-of-the-evaluator">Rules of the evaluator</a></li>
 <li><a :data-current="activeSection === '#deviations-from-the-proposal'" class="reference internal" href="#deviations-from-the-proposal">Deviations from the proposal</a></li>
 <li><a :data-current="activeSection === '#roles-the-import-makes'" class="reference internal" href="#roles-the-import-makes">Roles the import makes</a></li>
+<li><a :data-current="activeSection === '#what-the-spa-reads'" class="reference internal" href="#what-the-spa-reads">What the SPA reads</a></li>
 <li><a :data-current="activeSection === '#not-yet-switched'" class="reference internal" href="#not-yet-switched">Not yet switched</a></li>
 <li><a :data-current="activeSection === '#open-points-from-phase-1'" class="reference internal" href="#open-points-from-phase-1">Open points from phase 1</a></li>
 </ul>
