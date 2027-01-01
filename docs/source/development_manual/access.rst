@@ -171,11 +171,30 @@ Roles the import makes
 * **Each finance role** a role with that ``key`` and no grants, with one
   member assignment per ``finance.RoleAssignment`` row, dates included.
 
+* **Each account holding a merged capability only across its sources** a role
+  "Zusammengesetzte Rechte von …" with that capability, assigned to the account
+  (see below).
+
 A merged capability (one that several codenames become, such as
 ``ledgers.manage`` from ``{add,change,delete,view}_ledger``) is granted only
-where every codename behind it is held. A holder of part of one gets nothing
-of it: the comparison lists the codenames held as lost, so the migration and
-``access_import`` refuse, and ``access.sync`` logs it.
+where every codename behind it is held. As in Django, what an account holds is
+the sum of its permission groups and its own permissions: a group with add,
+change and delete of the ledgers and another with view together grant
+``ledgers.manage``. Each group's role holds what is complete inside the group;
+what is complete only across an account's sources goes into that account's role
+"Zusammengesetzte Rechte" (origin ``auth.user:<id>:combined``), listed in the
+dry run under "Combined across permission groups". The sync re-plans on every
+change, so the role goes when the set is no longer complete. An account holding
+part of a merge even across all its sources gets nothing of it: the comparison
+lists the codenames held as lost, so the migration and ``access_import``
+refuse, and ``access.sync`` logs it.
+
+The access-list editors (``members/api/acl.py``) let a caller add a group to a
+level of a member access list only if it holds each capability the level
+grants at a scope covering that group (``Grants.covers``, ``access.scopes.covers``):
+``all``, or ``groups(…)`` naming it. It is the access lists' form of the
+permission-group editor's rule, which hands out only codenames the caller
+holds. Adding single members (``*_member_ids``) is refused with 422.
 
 The comparison doesn't model what today's lists derive from the relations and
 the member access lists beyond members and registrations. The dry run lists
