@@ -191,12 +191,7 @@ def list_users(request):
 
 @router.post("/users", response={201: LoginUserOut})
 def create_user(request, payload: LoginUserCreate):
-    """Create a login account via Django's ``UserCreationForm`` (as the admin does).
-
-    Needs ``change_logindatum`` besides ``add_logindatum``: Django's ``UserAdmin``
-    refuses its add view without the change permission.
-    """
-    authorize(request, "accounts.manage")
+    """Create a login account via Django's ``UserCreationForm`` (as the admin does)."""
     authorize(request, "accounts.manage")
     form = LoginDatumCreationForm(
         {

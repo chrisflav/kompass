@@ -48,7 +48,10 @@ READERS = {
     ]
     + ROLE_EDITORS
     + REGISTRATION_PASSWORDS,
-    "nothing": [("members", "view_group")],
+    # Adding only: no read route opens.
+    "add": [("logindata", f"add_{model}") for model in ("logindatum", "authgroup")]
+    + [("members", f"add_{model}") for model in ("permissionmember", "permissiongroup")]
+    + [("logindata", "add_registrationpassword")],
 }
 AUTH_PERMISSIONS = [
     ("auth", "{}_{}".format(action, model)) for model in ("user", "group") for action in ACTIONS
@@ -249,7 +252,7 @@ class AccountManagementPermissionsTestCase(ApiTestMixin, TestCase):
                     self.assertEqual(r.status_code, 200, r.content)
 
     def test_neither_view_nor_change_opens_no_read_route(self):
-        headers = self.auth(self.reader("nothing"))
+        headers = self.auth(self.reader("add"))
         for path in self.read_routes():
             with self.subTest(path=path):
                 r = self.client.get(path, **headers)

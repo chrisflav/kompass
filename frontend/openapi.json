@@ -14903,7 +14903,7 @@
             }
           }
         },
-        "description": "Create a login account via Django's ``UserCreationForm`` (as the admin does).\n\nNeeds ``change_logindatum`` besides ``add_logindatum``: Django's ``UserAdmin``\nrefuses its add view without the change permission.",
+        "description": "Create a login account via Django's ``UserCreationForm`` (as the admin does).",
         "tags": [
           "logindata"
         ],

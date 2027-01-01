@@ -3,10 +3,11 @@
 ``LudwigsburgReportTestCase`` runs the import on the report's grants as they
 are: it refuses, because one account holds part of a merged capability.
 ``LudwigsburgImportTestCase`` runs it once that is resolved: nobody loses a
-right, and the rights gained are exactly the ones the migration report lists. ``LudwigsburgParityTestCase`` compares the old evaluator
-(:mod:`access.legacy`, today's codenames, rules and lists) with the new one on
-the imported roles, for every account, capability and object of the
-fixture, and accepts only the differences named in :data:`INTENDED`.
+right, and the rights gained are exactly the ones the migration report lists.
+``LudwigsburgParityTestCase`` compares the old evaluator (:mod:`access.legacy`,
+today's codenames, rules and lists) with the new one on the imported roles,
+for every account, capability and object of the fixture, and accepts only the
+differences named in :data:`INTENDED`.
 """
 
 import io
@@ -33,9 +34,10 @@ from .ludwigsburg import LudwigsburgFixture
 from .ludwigsburg import permission
 from .ludwigsburg import RESOLVED
 
-#: What the import adds, by account: members 178 and 244 have access lists on group 17 at every level, and
-#: ``registrations.view`` implies ``registrations.list`` (they lead group 17,
-#: so their list shows the same registrations either way).
+#: What the import adds, by account: members 178 and 244 have access lists on
+#: group 17 at every level, and ``registrations.view`` implies
+#: ``registrations.list`` (they lead group 17, so their list shows the same
+#: registrations either way).
 #: The Finance group holds ``view_global_statement`` without
 #: ``list_global_statement``, and ``statements.view`` implies ``statements.list``
 #: (D8): every statement is listed, as each could be opened already.
