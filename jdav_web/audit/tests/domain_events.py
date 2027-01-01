@@ -8,7 +8,7 @@ from audit.events import EVENTS
 from audit.models import AuditEntry
 from audit.testing import AuditTestMixin
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from contrib.testing import make_member_user
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -249,7 +249,7 @@ class MailEventTestCase(AuditTestMixin, ApiTestMixin, TestCase):
         self.assertNotStored(entry, "weg@example.org", "5.1.1")
 
     def test_suspended_and_reactivated_by_hand(self):
-        user = grant_permissions(
+        user = grant_rights(
             User.objects.create_user("post", password="x", is_staff=True),
             "mailer.change_maildeliverystate",
             "mailer.add_maildeliverystate",
@@ -282,7 +282,7 @@ class StatementEventTestCase(AuditTestMixin, ApiTestMixin, TestCase):
         super().setUpTestData()
         cls.owner_user, cls.owner = make_member_user("sowner")
         cls.manager_user, cls.manager = make_member_user("smanager")
-        cls.manager_user = grant_permissions(
+        cls.manager_user = grant_rights(
             cls.manager_user,
             "list_global_statement",
             "view_global_statement",

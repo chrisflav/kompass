@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 
 from contrib.testing import ApiTestMixin
 from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from contrib.testing import hybridmethod
 from contrib.testing import make_member_user
 from django.test import override_settings
@@ -35,7 +36,7 @@ ROLES = "/api/finance/roles"
 RULESETS = "/api/finance/rulesets"
 
 
-grant = partial(grant_permissions, app_label="finance")
+grant = partial(grant_rights, app_label="finance")
 
 
 class ApiTestCase(ApiTestMixin, TestCase):
@@ -97,10 +98,18 @@ class RoleAssignmentApiTestCase(ApiTestCase):
         self.assertEqual(self.delete(self.plain_user, self.url).status_code, 403)
         self.assertEqual(RoleAssignment.objects.get().role, "kassenwart")
 
-    def test_viewing_does_not_allow_writing(self):
-        viewer, _member = self.user_with("viewer", "view_roleassignment")
-        self.assertEqual(self.get(viewer, ROLES).status_code, 200)
+    def test_the_role_assignments_are_one_capability(self):
+        # ``finance_roles.manage``: a part of its codenames grants none of it.
+        user, _member = make_member_user("viewer")
+        viewer = grant_permissions(user, "finance.view_roleassignment")
+        self.assertEqual(self.get(viewer, ROLES).status_code, 403)
         self.assertEqual(self.get(viewer, f"{ROLES}/member-options").status_code, 403)
+        viewer = grant_rights(user, "finance.view_roleassignment")
+        self.assertEqual(self.get(viewer, ROLES).status_code, 200)
+        self.assertEqual(self.get(viewer, f"{ROLES}/member-options").status_code, 200)
+
+    def test_others_may_not_write(self):
+        viewer, _member = self.user_with("viewer", "view_ruleset")
         response = self.post(viewer, ROLES, {"role": "x", "member_id": self.plain.pk})
         self.assertEqual(response.status_code, 403)
         self.assertEqual(self.patch(viewer, self.url, {"role": "x"}).status_code, 403)
@@ -380,7 +389,7 @@ class DryRunApiTestCase(ApiTestCase):
         stranger, _member = self.user_with("stranger", "view_ruleset")
         response = self.run_dry(stranger)
         self.assertEqual(response.status_code, 403)
-        self.assertEqual(response.json()["detail"], "finance.view_obj_statement")
+        self.assertEqual(response.json()["detail"], "statements.view")
         # Their own statement they may try.
         own = Statement.objects.create(short_description="Eigene", created_by=_member)
         self.assertEqual(self.run_dry(stranger, own.pk).status_code, 200)

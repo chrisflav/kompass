@@ -14,6 +14,7 @@ fields that do, as class attributes::
         resolve_activity_ids = ids("activity")
 """
 
+from access.policy import can_all
 from django.db.models import Manager
 from ninja import Schema
 from pydantic import create_model
@@ -70,14 +71,14 @@ def names(accessor):
 
 
 def may_view_field(context, perm) -> bool:
-    """Whether the requesting user may see a field the admin hid without ``perm``.
+    """Whether the requesting user may see a field the admin hid without the capability ``perm``.
 
     ``context`` is what django-ninja hands a resolver that asks for it: the
     response's validation context, carrying the request. Serialising without
     one (no request, no user) shows nothing.
     """
     request = request_of(context)
-    return request is not None and request.user.has_perm(perm)
+    return request is not None and can_all(request.user, perm)
 
 
 def gated(perm, path):

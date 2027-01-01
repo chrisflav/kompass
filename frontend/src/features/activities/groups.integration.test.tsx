@@ -708,12 +708,15 @@ describe("group detail — Gruppenberechtigungen", () => {
     await user.click(await screen.findByRole("button", { name: "+ Berechtigungen" }));
 
     const panel = within(document.querySelector(".tab-panel:not([hidden])") as HTMLElement);
+    // The lists name groups only: there is no member select.
+    expect(panel.queryByText("Darf folgende Teilnehmer*innen listen")).not.toBeInTheDocument();
+    expect(panel.getAllByRole("button", { name: "+ Auswählen…" })).toHaveLength(4);
     await user.click(panel.getAllByRole("button", { name: "+ Auswählen…" })[0]);
-    await user.click(dropdown().getByRole("button", { name: "Anna Ärmel" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
     await waitFor(() => expect(created).not.toBeNull());
-    expect(created).toMatchObject({ list_member_ids: [42] });
+    expect(created).toMatchObject({ list_group_ids: [7], list_member_ids: [] });
   });
 
   it("edits and removes an existing permission set on save", async () => {
@@ -759,11 +762,12 @@ describe("group detail — Gruppenberechtigungen", () => {
     await user.click(screen.getByRole("tab", { name: "Gruppenberechtigungen" }));
     const panel = within(document.querySelector(".tab-panel:not([hidden])") as HTMLElement);
     await user.click(panel.getAllByRole("button", { name: "+ Auswählen…" })[1]);
-    await user.click(dropdown().getByRole("button", { name: "Mila Nowak" }));
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
     await waitFor(() => expect(patched).not.toBeNull());
-    expect(patched).toMatchObject({ list_member_ids: [42], view_member_ids: [43] });
+    // A member an older version stored is sent back unchanged.
+    expect(patched).toMatchObject({ list_member_ids: [42], view_group_ids: [999, 7] });
 
     await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
     await user.click(screen.getByRole("tab", { name: "Gruppenberechtigungen" }));

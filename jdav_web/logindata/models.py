@@ -5,6 +5,10 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+#: The permission group every account registered through the sign-up joins
+#: (:func:`initial_user_setup`).
+SIGNUP_GROUP = "Standard"
+
 
 class AuthGroup(BaseAuthGroup):
     class Meta:
@@ -296,7 +300,7 @@ class GroupTwoFactorPolicy(models.Model):
 
 def initial_user_setup(user, member):
     try:
-        standard_group = AuthGroup.objects.get(name="Standard")
+        standard_group = AuthGroup.objects.get(name=SIGNUP_GROUP)
     except AuthGroup.DoesNotExist:
         return False
 

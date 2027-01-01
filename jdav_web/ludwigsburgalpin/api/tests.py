@@ -8,7 +8,7 @@ centrally at ``/api/ludwigsburgalpin`` (mirroring ``/api/members``).
 from functools import partial
 
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from django.contrib.auth.models import User
 from django.test import TestCase
 from ludwigsburgalpin.models import Termin
@@ -17,7 +17,7 @@ from ludwigsburgalpin.testing import make_termin
 BASE = "/api/ludwigsburgalpin"
 
 
-grant = partial(grant_permissions, app_label="ludwigsburgalpin")
+grant = partial(grant_rights, app_label="ludwigsburgalpin")
 
 
 class LudwigsburgalpinApiTestCase(ApiTestMixin, TestCase):
@@ -27,9 +27,15 @@ class LudwigsburgalpinApiTestCase(ApiTestMixin, TestCase):
         cls.plain_user = User.objects.create_user(
             username="plain", password="secret", is_staff=True
         )
+        # The events are one capability, ``events.manage``, which includes
+        # viewing them (a view-only grant can't be imported). Like the
+        # account on the Ludwigsburg database, this one holds add, change and
+        # delete without view.
         cls.viewer_user = grant(
             User.objects.create_user(username="viewer", password="secret", is_staff=True),
-            "view_termin",
+            "add_termin",
+            "change_termin",
+            "delete_termin",
         )
         cls.editor_user = grant(
             User.objects.create_user(username="editor", password="secret", is_staff=True),
@@ -89,7 +95,7 @@ class LudwigsburgalpinApiTestCase(ApiTestMixin, TestCase):
                 "email": "erika@example.com",
             },
             content_type="application/json",
-            **self.auth(self.viewer_user),
+            **self.auth(self.plain_user),
         )
         self.assertEqual(r.status_code, 403)
         self.assertFalse(Termin.objects.filter(title="Neuer Termin").exists())
@@ -125,7 +131,7 @@ class LudwigsburgalpinApiTestCase(ApiTestMixin, TestCase):
             "{}/termine/{}".format(BASE, termin.pk),
             data={"title": "Geaendert"},
             content_type="application/json",
-            **self.auth(self.viewer_user),
+            **self.auth(self.plain_user),
         )
         self.assertEqual(r.status_code, 403)
         termin.refresh_from_db()
@@ -165,7 +171,7 @@ class LudwigsburgalpinApiTestCase(ApiTestMixin, TestCase):
     def test_delete_forbidden_without_permission(self):
         termin = make_termin()
         r = self.client.delete(
-            "{}/termine/{}".format(BASE, termin.pk), **self.auth(self.viewer_user)
+            "{}/termine/{}".format(BASE, termin.pk), **self.auth(self.plain_user)
         )
         self.assertEqual(r.status_code, 403)
         self.assertTrue(Termin.objects.filter(pk=termin.pk).exists())

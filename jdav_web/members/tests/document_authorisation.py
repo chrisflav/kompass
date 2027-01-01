@@ -43,6 +43,16 @@ from oauth2_provider.models import get_access_token_model
 
 from .api import grant
 
+
+def group_of(*members):
+    """A group of ``members``, for an access list: they name groups only (the
+    lists naming single members were dropped, decision D4)."""
+    group = Group.objects.create(name="Benannt {}".format(Group.objects.count()))
+    for member in members:
+        member.group.add(group)
+    return group
+
+
 AccessToken = get_access_token_model()
 
 
@@ -104,7 +114,7 @@ class ListAuthorisationParityTestCase(TestCase):
 
         user, member = member_user("names")
         permissions = PermissionMember.objects.create(member=member)
-        permissions.view_members.set([named, unnamed])
+        permissions.view_groups.add(group_of(named, unnamed))
         cls.users["names members"] = user
 
         user, member = member_user("groups")
@@ -114,12 +124,14 @@ class ListAuthorisationParityTestCase(TestCase):
 
         user, member = member_user("lists", groups=[mine])
         permissions = PermissionMember.objects.create(member=member)
-        permissions.list_members.set(cls.members)
+        permissions.list_groups.add(group_of(*cls.members))
         permissions.list_groups.set([mine, theirs])
         permissions.change_groups.set([theirs])
         cls.users["may list and change, not view"] = user
 
-        PermissionGroup.objects.create(group=staff).view_members.set([named, unnamed, elsewhere])
+        PermissionGroup.objects.create(group=staff).view_groups.add(
+            group_of(named, unnamed, elsewhere)
+        )
         cls.users["group names members"], _ = member_user("staff", groups=[staff])
 
         PermissionGroup.objects.create(group=other_staff).view_groups.set([theirs])
@@ -147,6 +159,9 @@ class ListAuthorisationParityTestCase(TestCase):
         for name, user in self.users.items():
             for selection in selections:
                 expected = old_check(user, selection)
+                # An inactive account holds nothing now (it can't sign in
+                # either); the rules used to answer for it all the same.
+                expected = expected and (user.is_active or not selection)
                 with self.subTest(user=name, members=[m.prename for m in selection]):
                     self.assertEqual(new_check(user, selection), expected)
                 granted += expected and len(selection) == 1
@@ -155,7 +170,7 @@ class ListAuthorisationParityTestCase(TestCase):
         self.assertGreater(granted, 2 * len(self.members) + 10)
 
     def test_refused_as_the_permission_it_stands_for(self):
-        with self.assertRaisesMessage(PermissionDenied, "members.view_obj_member"):
+        with self.assertRaisesMessage(PermissionDenied, "members.view"):
             _authorize_view_members(SimpleNamespace(user=self.users["plain"]), [self.members[0].pk])
 
 

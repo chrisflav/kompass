@@ -506,7 +506,12 @@ class LegacyObligationsMigrationTestCase(MigrationTestCase):
     @classmethod
     def setUpOldData(cls, apps):
         executor = MigrationExecutor(connection)
-        others = [node for node in executor.loader.graph.leaf_nodes() if node[0] != cls.app]
+        # Not the access app's: its import depends on the latest finance migration.
+        others = [
+            node
+            for node in executor.loader.graph.leaf_nodes()
+            if node[0] not in (cls.app, "access")
+        ]
         apps = executor.loader.project_state(cls.migrate_from + others).apps
         cls.Statement = apps.get_model(cls.app, "Statement")
         cls.Bill = apps.get_model(cls.app, "Bill")

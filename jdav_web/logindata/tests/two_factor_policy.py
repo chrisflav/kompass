@@ -10,7 +10,7 @@ from contrib.api.auth import NO_ACCESS_CODE
 from contrib.api.auth import SETUP_REQUIRED
 from contrib.api.auth import user_for_token
 from contrib.api.perms import Forbidden
-from contrib.testing import grant_permissions as grant
+from contrib.testing import grant_rights as grant
 from contrib.testing import hybridmethod
 from django.conf import settings
 from django.contrib.auth.models import Permission
@@ -774,12 +774,7 @@ class GroupDeletionTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.manager = User.objects.create_user("verwaltung", password=PASSWORD, is_staff=True)
-        cls.manager.user_permissions.add(
-            *Permission.objects.filter(
-                content_type__app_label="logindata",
-                codename__in=("view_authgroup", "delete_authgroup"),
-            ),
-        )
+        grant(cls.manager, "logindata.view_authgroup", "logindata.delete_authgroup")
         add_totp(cls.manager)
         cls.superuser = User.objects.create_superuser("chef", password=PASSWORD)
         add_totp(cls.superuser)

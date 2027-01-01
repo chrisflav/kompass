@@ -7,7 +7,7 @@ and the excursion create route's ``participant_ids``.
 import datetime
 
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions as grant
+from contrib.testing import grant_rights as grant
 from contrib.testing import hybridmethod
 from contrib.testing import make_member_user
 from django.conf import settings
@@ -109,17 +109,16 @@ class SelectionApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(self.targets(self.plain_user), {})
 
     def test_targets_list_the_entries_the_caller_may_change(self):
-        user = self.leader_with(
-            "members.add_global_freizeit", "members.add_membernotelist", "mailer.add_global_message"
-        )
+        user = self.leader_with("members.add_global_freizeit", "mailer.add_global_message")
         targets = self.targets(user)
         # Only the excursion of the led group, not the foreign one.
         self.assertEqual(
             targets["excursion"],
             [{"id": self.own_excursion.pk, "display": "Hochtour - 01.06.2025"}],
         )
-        # Note lists need the global change permission, which the leader lacks.
-        self.assertEqual(targets["note_list"], [])
+        # Note lists need ``notelists.manage``, which the leader lacks (any of
+        # its codenames would grant it whole, and with it every note list).
+        self.assertNotIn("note_list", targets)
         # Only their own unsent message.
         self.assertEqual(targets["message"], [{"id": self.draft.pk, "display": "Treffpunkt"}])
 
@@ -154,12 +153,9 @@ class SelectionApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(self.on_list(self.own_excursion), set())
 
     def test_add_to_an_entry_the_caller_may_not_change_is_not_found(self):
-        user = self.leader_with(
-            "members.add_global_freizeit", "members.add_membernotelist", "mailer.add_global_message"
-        )
+        user = self.leader_with("members.add_global_freizeit", "mailer.add_global_message")
         for kind, target in [
             ("excursion", self.foreign_excursion),
-            ("note_list", self.note_list),
             ("message", self.foreign_draft),
             ("message", self.sent),
         ]:

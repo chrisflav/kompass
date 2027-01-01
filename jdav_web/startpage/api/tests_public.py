@@ -13,7 +13,7 @@ import tempfile
 from functools import partial
 
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from contrib.testing import jpeg_upload
 from contrib.testing import make_member_user
 from django.conf import settings
@@ -41,7 +41,7 @@ def assert_matches_schema(test, schema_cls, body):
     test.assertEqual(set(body.keys()), set(schema_cls.model_fields.keys()), schema_cls.__name__)
 
 
-grant = partial(grant_permissions, app_label="startpage")
+grant = partial(grant_rights, app_label="startpage")
 
 
 class StartpagePublicReadApiTestCase(TestCase):

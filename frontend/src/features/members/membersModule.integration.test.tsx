@@ -1069,12 +1069,12 @@ describe("member detail — uploads and actions", () => {
     await user.click(screen.getByRole("tab", { name: "Berechtigungen" }));
 
     const panel = within(document.querySelector(".tab-panel:not([hidden])") as HTMLElement);
-    await user.click((await panel.findAllByRole("button", { name: "+ Teilnehmende" }))[0]);
-    await user.click(dropdown().getByRole("button", { name: "Anna Ärmel" }));
+    await user.click((await panel.findAllByRole("button", { name: "+ Gruppe" }))[0]);
+    await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
     await waitFor(() => expect(patched).not.toBeNull());
-    expect(patched).toMatchObject({ list_member_ids: [42] });
+    expect(patched).toMatchObject({ list_group_ids: [5] });
   });
 
   it("links an existing registration form and photo", async () => {
@@ -1493,7 +1493,7 @@ describe("member detail — uploads and actions", () => {
     expect(await screen.findByText("Nachweis hochgeladen.")).toBeInTheDocument();
   });
 
-  it("adds a permission set naming members and groups", async () => {
+  it("adds a permission set naming groups", async () => {
     detailReturns();
     let created: Record<string, unknown> | null = null;
     server.use(
@@ -1509,14 +1509,14 @@ describe("member detail — uploads and actions", () => {
     await user.click(await screen.findByRole("button", { name: "+ Berechtigungssatz" }));
 
     const panel = within(document.querySelector(".tab-panel:not([hidden])") as HTMLElement);
-    await user.click(panel.getAllByRole("button", { name: "+ Teilnehmende" })[0]);
-    await user.click(dropdown().getByRole("button", { name: "Anna Ärmel" }));
+    // The lists name groups only: there is no member select.
+    expect(panel.queryByRole("button", { name: "+ Teilnehmende" })).not.toBeInTheDocument();
     await user.click(panel.getAllByRole("button", { name: "+ Gruppe" })[0]);
     await user.click(dropdown().getByRole("button", { name: "Klettergruppe" }));
     await user.click(screen.getByRole("button", { name: "Speichern" }));
 
     await waitFor(() => expect(created).not.toBeNull());
-    expect(created).toMatchObject({ list_member_ids: [42], list_group_ids: [5] });
+    expect(created).toMatchObject({ list_member_ids: [], list_group_ids: [5] });
   });
 
   it("lists an existing permission set read-only", async () => {
@@ -1549,8 +1549,9 @@ describe("member detail — uploads and actions", () => {
     // An id nobody can resolve still shows as an id rather than vanishing.
     expect(panel.textContent).toContain("Teilnehmende: #999");
     expect(panel.textContent).toContain("Gruppen: #999");
-    // Empty rights read as an em dash.
-    expect(panel.textContent).toContain("Teilnehmende: —");
+    // Empty rights read as an em dash; no members line where none are stored.
+    expect(panel.textContent).toContain("Gruppen: —");
+    expect(panel.textContent).not.toContain("Teilnehmende: —");
   });
 
   it("removes a permission set on save", async () => {

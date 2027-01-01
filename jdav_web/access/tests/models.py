@@ -26,6 +26,8 @@ class RoleTestCase(TestCase):
         )
 
     def test_one_role_assigned_on_signup(self):
+        # The import flags the role made from "Standard".
+        Role.objects.update(assign_on_signup=False)
         first = make_role(assign_on_signup=True)
         first.full_clean()
         second = Role(name="Zweite", assign_on_signup=True)
@@ -85,6 +87,22 @@ class RoleAssignmentTestCase(TestCase):
             with self.subTest(subject):
                 with self.assertRaises(IntegrityError), transaction.atomic():
                     RoleAssignment.objects.create(role=self.role, **subject)
+
+    def test_deleting_a_subject_deletes_its_assignments(self):
+        # On MySQL and MariaDB, CASCADE on a nullable column would first set
+        # it to NULL, which the constraint refuses (cascade_subject).
+        kept = RoleAssignment.objects.create(role=self.role, user=make_user("bleibt"))
+        for subject in (self.user, self.group, self.member):
+            with self.subTest(type(subject).__name__):
+                field, pk = type(subject).__name__.lower(), subject.pk
+                RoleAssignment.objects.create(role=self.role, **{field: subject})
+                RoleAssignment.objects.create(role=make_role(), **{field: subject})
+                subject.delete()
+                self.assertFalse(RoleAssignment.objects.filter(**{field: pk}).exists())
+        self.assertEqual(list(RoleAssignment.objects.all()), [kept])
+        # A queryset delete too.
+        type(kept.user).objects.filter(pk=kept.user.pk).delete()
+        self.assertFalse(RoleAssignment.objects.exists())
 
     def test_end_not_before_start(self):
         assignment = RoleAssignment(

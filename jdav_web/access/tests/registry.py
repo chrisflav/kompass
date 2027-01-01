@@ -71,7 +71,7 @@ class RegistryTestCase(SimpleTestCase):
                     capability = capabilities.get(name)
                     if capability.scoped:
                         self.assertIn(scope, capability.scopes)
-                        self.assertNotIn(scope, {Scope.GROUPS, Scope.MEMBERS})
+                        self.assertNotEqual(scope, Scope.GROUPS)
                     else:
                         self.assertEqual(scope, "")
 
@@ -113,7 +113,7 @@ class ScopeTestCase(SimpleTestCase):
     def test_all_covers_everything(self):
         held = ScopeGrant(Scope.ALL)
         for scope in Scope:
-            self.assertTrue(covers(held, ScopeGrant(scope, frozenset({1}), frozenset({2}))))
+            self.assertTrue(covers(held, ScopeGrant(scope, frozenset({1}))))
 
     def test_scopes_cover_only_themselves(self):
         for held in Scope:
@@ -124,13 +124,11 @@ class ScopeTestCase(SimpleTestCase):
                     self.assertEqual(covers(ScopeGrant(held), ScopeGrant(wanted)), held == wanted)
 
     def test_named_scopes_cover_subsets(self):
-        for scope, field in ((Scope.GROUPS, "group_ids"), (Scope.MEMBERS, "member_ids")):
-            wide = ScopeGrant(scope, **{field: frozenset({1, 2})})
-            narrow = ScopeGrant(scope, **{field: frozenset({1})})
-            self.assertTrue(covers(wide, narrow))
-            self.assertFalse(covers(narrow, wide))
+        wide = ScopeGrant(Scope.GROUPS, group_ids=frozenset({1, 2}))
+        narrow = ScopeGrant(Scope.GROUPS, group_ids=frozenset({1}))
+        self.assertTrue(covers(wide, narrow))
+        self.assertFalse(covers(narrow, wide))
 
     def test_str(self):
         self.assertEqual(str(ScopeGrant(Scope.OWN)), "own")
         self.assertEqual(str(ScopeGrant(Scope.GROUPS, group_ids=frozenset({3, 1}))), "groups(1,3)")
-        self.assertEqual(str(ScopeGrant(Scope.MEMBERS, member_ids=frozenset({2}))), "members(2)")

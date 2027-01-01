@@ -267,7 +267,12 @@ class ForwardingTargetsTestCase(ParityApiTestCase):
         cls.editor.user_permissions.add(
             *Permission.objects.filter(
                 content_type__app_label="mailer",
-                codename__in=("view_emailaddress", "add_emailaddress", "change_emailaddress"),
+                codename__in=(
+                    "view_emailaddress",
+                    "add_emailaddress",
+                    "change_emailaddress",
+                    "delete_emailaddress",
+                ),
             )
         )
         cls.editor = User.objects.get(pk=cls.editor.pk)

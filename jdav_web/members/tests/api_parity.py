@@ -12,7 +12,7 @@ failure, mirroring ``members/tests/api.py``.
 from functools import partial
 
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from contrib.testing import make_member_user
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -32,7 +32,7 @@ from members.models import MemberWaitingList
 from members.models import PermissionGroup
 from members.models import TrainingCategory
 
-grant = partial(grant_permissions, app_label="members")
+grant = partial(grant_rights, app_label="members")
 
 
 class MembersApiParityTestCase(ApiTestMixin, TestCase):

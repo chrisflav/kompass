@@ -16,6 +16,16 @@ from django.utils.translation import gettext_lazy as _
 from . import capabilities
 from .scopes import Scope
 
+#: The ``origin`` of the base role, "Kompass": ``kompass.use``, held by every
+#: account with Kompass access (``is_staff``) without an assignment, as long as
+#: ``is_staff`` is what gives Kompass access (D2 makes it an assignment later).
+BASE_ROLE = "kompass"
+#: The ``origin`` of the role with the rights that come from the relations
+#: (oneself, what one created, what one leads), held by every account without
+#: an assignment: the rules granted them whether the account had Kompass
+#: access or not, and the notifications still ask them for either.
+RELATIONS_ROLE = "relations"
+
 
 class Role(models.Model):
     name = models.CharField(verbose_name=_("Name"), max_length=100, unique=True)
@@ -43,6 +53,9 @@ class Role(models.Model):
         default=False,
         help_text=_("Every new account gets this role. At most one role has it."),
     )
+    #: What the import made this role from (``auth.group:3``, ``kompass``, …);
+    #: empty for a role made in Kompass. A re-run replaces its own roles only.
+    origin = models.CharField(verbose_name=_("Origin"), max_length=100, blank=True, default="")
     template = models.CharField(
         verbose_name=_("Template"),
         max_length=50,
@@ -72,8 +85,7 @@ class Role(models.Model):
 
 class Grant(models.Model):
     """One capability of a role, with its scope (empty for a capability
-    without scopes) and, for ``groups``/``members``, the groups or members it
-    names."""
+    without scopes) and, for ``groups``, the groups it names."""
 
     role = models.ForeignKey(
         Role, verbose_name=_("Role"), on_delete=models.CASCADE, related_name="grants"
@@ -84,9 +96,6 @@ class Grant(models.Model):
     )
     groups = models.ManyToManyField(
         "members.Group", verbose_name=_("Groups"), blank=True, related_name="+"
-    )
-    members = models.ManyToManyField(
-        "members.Member", verbose_name=_("Members"), blank=True, related_name="+"
     )
 
     class Meta:
@@ -123,6 +132,29 @@ class RoleAssignmentQuerySet(models.QuerySet):
         )
 
 
+def cascade_subject(collector, field, sub_objs, using):
+    """``CASCADE`` without setting the subject to NULL first.
+
+    On a backend that can't defer constraint checks (MySQL, MariaDB), Django's
+    ``CASCADE`` on a nullable foreign key first updates the column to NULL and
+    only then deletes the rows, to break reference cycles. The intermediate
+    row has no subject at all, which ``access_assignment_one_subject`` rejects,
+    so deleting an account, a member group or a member that holds an
+    assignment would fail. Collected as not nullable, the assignments are
+    deleted before their subject instead, and the constraint can keep saying
+    "exactly one subject" in the database rather than "at most one" with the
+    rest left to ``clean()`` and every writer. No cycle leads back to an
+    assignment, so there is nothing for the NULL to break.
+    """
+    collector.collect(
+        sub_objs,
+        source=field.remote_field.model,
+        source_attr=field.name,
+        nullable=False,
+        fail_on_restricted=False,
+    )
+
+
 class RoleAssignment(models.Model):
     """A role held by exactly one subject: an account, every member of a
     member group, or a member (through their account; past members may have
@@ -143,7 +175,7 @@ class RoleAssignment(models.Model):
         verbose_name=_("Account"),
         null=True,
         blank=True,
-        on_delete=models.CASCADE,
+        on_delete=cascade_subject,
         related_name="access_assignments",
     )
     group = models.ForeignKey(
@@ -151,7 +183,7 @@ class RoleAssignment(models.Model):
         verbose_name=_("Group"),
         null=True,
         blank=True,
-        on_delete=models.CASCADE,
+        on_delete=cascade_subject,
         related_name="access_assignments",
     )
     member = models.ForeignKey(
@@ -159,7 +191,7 @@ class RoleAssignment(models.Model):
         verbose_name=_("Member"),
         null=True,
         blank=True,
-        on_delete=models.CASCADE,
+        on_delete=cascade_subject,
         related_name="access_assignments",
     )
     valid_from = models.DateField(verbose_name=_("Valid from"), default=timezone.localdate)

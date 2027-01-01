@@ -41,3 +41,4 @@ from .anonymised_suppression import *
 from .linear_programs import *
 from .anonymised_snapshots import *
 from .api_anonymised import *
+from .api_join_rights import *

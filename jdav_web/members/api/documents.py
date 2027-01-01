@@ -22,6 +22,8 @@ the routes declare no ``response`` schema.
 
 from datetime import date
 
+from access.policy import can_all
+from access.policy import q
 from contrib.api.perms import authorize
 from contrib.api.perms import get_authorized
 from contrib.media import ensure_media_dir
@@ -102,26 +104,19 @@ class SjrApplicationIn(Schema):
 def _authorize_view_members(request, member_ids):
     """Raise :class:`PermissionDenied` unless the user may view every member in ``member_ids``.
 
-    ``view_global_member or all(may_view(...))``, which is
-    ``members.view_obj_member`` (``view_global_member | may_view``) for each
-    of them, decided in one query rather than in some twenty per member:
-    :meth:`~members.models.Member.member_acl_q` with ``unconfirmed`` accepts
-    exactly the members :meth:`~members.models.Member.may_view` does, the
-    unconfirmed ones on a list included.
+    ``members.view`` on each of them, the unconfirmed ones on a list
+    included, decided in one query.
     """
     member_ids = set(member_ids)
-    if not member_ids or request.user.has_perm("members.view_global_member"):
+    if not member_ids or can_all(request.user, "members.view"):
         return
-    member = getattr(request.user, "member", None)
-    viewable = set()
-    if member is not None:
-        viewable = set(
-            Member._base_manager.filter(pk__in=member_ids)
-            .filter(member.member_acl_q("view", unconfirmed=True))
-            .values_list("pk", flat=True)
-        )
+    viewable = set(
+        Member._base_manager.filter(pk__in=member_ids)
+        .filter(q(request.user, "members.view", Member))
+        .values_list("pk", flat=True)
+    )
     if member_ids - viewable:
-        raise PermissionDenied("members.view_obj_member")
+        raise PermissionDenied("members.view")
 
 
 def authorize_list_members(request, memberlist):
@@ -136,9 +131,9 @@ def authorize_list_members(request, memberlist):
     documents, even if one may see each of its members (or it has none).
     """
     if isinstance(memberlist, Freizeit):
-        authorize(request, "members.view_obj_freizeit", memberlist)
+        authorize(request, "excursions.view", memberlist)
     else:
-        authorize(request, "members.view_membernotelist")
+        authorize(request, "notelists.view")
     prefetch_related_objects(
         [memberlist],
         Prefetch("membersonlist", queryset=NewMemberOnList.objects.select_related("member")),
@@ -176,7 +171,7 @@ def group_overview(request):
 
     Gated on ``members.view_group``.
     """
-    authorize(request, "members.view_group")
+    authorize(request, "groups.view")
     filename = generate_group_overview(all_groups=Group.objects.all())
     return serve_and_discard(filename, "application/xlsx")
 
@@ -187,7 +182,7 @@ def group_checklist(request):
 
     Gated on ``members.view_group``.
     """
-    authorize(request, "members.view_group")
+    authorize(request, "groups.view")
     groups = Group.objects.filter(show_website=True)
     if not groups.exists():
         # Every page of the checklist is one public group, so without them
@@ -390,7 +385,7 @@ def ad_hoc_crisis_intervention_list(request, payload: AdHocCrisisListIn):
     authorized with ``view_obj_member`` because the list exposes their
     (emergency) data.
     """
-    authorize(request, "members.add_global_freizeit")
+    authorize(request, "excursions.create")
     members = list(Member.objects.filter(pk__in=payload.member_ids))
     if not members:
         raise ValidationError(_("Invalid member selection."))

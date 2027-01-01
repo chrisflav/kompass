@@ -9,6 +9,7 @@ import datetime
 from unittest import mock
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import grant_rights
 from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
@@ -200,8 +201,12 @@ class FeedbackApiTestCase(ApiTestMixin, TestCase):
         r = self.client.delete("/api/feedback/{}".format(feedback.pk), **self.auth(self.reader))
         self.assertEqual(r.status_code, 403)
 
+        # feedback.manage is change and delete together.
         self.reader.user_permissions.add(
-            Permission.objects.get(content_type__app_label="feedback", codename="delete_feedback")
+            *Permission.objects.filter(
+                content_type__app_label="feedback",
+                codename__in=["change_feedback", "delete_feedback"],
+            )
         )
         reader = User.objects.get(pk=self.reader.pk)
         r = self.client.delete("/api/feedback/{}".format(feedback.pk), **self.auth(reader))
@@ -211,8 +216,9 @@ class FeedbackApiTestCase(ApiTestMixin, TestCase):
     # --- resolving --------------------------------------------------------
 
     def resolver(self):
-        """The signed-in sender, granted the view and change permissions."""
-        for codename in ("view_feedback", "change_feedback"):
+        """The signed-in sender, granted the view permission and
+        ``feedback.manage`` (change and delete)."""
+        for codename in ("view_feedback", "change_feedback", "delete_feedback"):
             self.user.user_permissions.add(
                 Permission.objects.get(content_type__app_label="feedback", codename=codename)
             )
@@ -229,19 +235,15 @@ class FeedbackApiTestCase(ApiTestMixin, TestCase):
         self.assertFalse(feedback.is_resolved)
 
     def test_changing_without_viewing_is_refused(self):
-        """The response carries the note itself, so change alone must not read it."""
-        self.user.user_permissions.add(
-            Permission.objects.get(content_type__app_label="feedback", codename="change_feedback")
-        )
+        """The response carries the note itself, so managing alone must not read it."""
+        grant_rights(self.user, "feedback.change_feedback")
         changer = User.objects.get(pk=self.user.pk)
         feedback = Feedback.objects.create(message="Geheim")
         r = self.client.post("/api/feedback/{}/resolve".format(feedback.pk), **self.auth(changer))
         self.assertEqual(r.status_code, 403)
 
     def test_resolving_without_a_member_leaves_resolved_by_empty(self):
-        self.reader.user_permissions.add(
-            Permission.objects.get(content_type__app_label="feedback", codename="change_feedback")
-        )
+        grant_rights(self.reader, "feedback.change_feedback")
         reader = User.objects.get(pk=self.reader.pk)
         feedback = Feedback.objects.create(message="Ohne Mitglied")
         r = self.client.post("/api/feedback/{}/resolve".format(feedback.pk), **self.auth(reader))
@@ -392,9 +394,7 @@ class FeedbackApiTestCase(ApiTestMixin, TestCase):
     def test_a_responder_without_member_signs_with_the_account(self):
         self.reader.first_name, self.reader.last_name = "Rita", "Reader"
         self.reader.save()
-        self.reader.user_permissions.add(
-            Permission.objects.get(content_type__app_label="feedback", codename="change_feedback")
-        )
+        grant_rights(self.reader, "feedback.change_feedback")
         reader = User.objects.get(pk=self.reader.pk)
         feedback = Feedback.objects.create(message="Hallo", submitted_by=self.member)
         r = self.respond(feedback, {"message": "Hallo zurück."}, user=reader)

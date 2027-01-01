@@ -33,7 +33,7 @@ from .validation import youth_leaders
 
 router = Router()
 
-PERMISSION = "members.may_see_qualities"
+PERMISSION = "members.view_qualifications"
 
 SUBJECT_MAX_LENGTH = 200
 
@@ -102,12 +102,10 @@ def _leader_out(member):
 # The global permissions whose admin forms offered the youth leaders as choices
 # for a record's leaders: groups, excursions and Klettertreffs.
 LEADER_CHOICE_PERMISSIONS = (
-    "members.add_group",
-    "members.change_group",
-    "members.add_global_freizeit",
-    "members.change_global_freizeit",
-    "members.add_klettertreff",
-    "members.change_klettertreff",
+    "groups.manage",
+    "excursions.create",
+    "excursions.edit",
+    "klettertreff.manage",
 )
 
 

@@ -1,3 +1,4 @@
+import contextlib
 from unittest import mock
 
 from audit import capture
@@ -16,6 +17,14 @@ from mailer.models import Message
 
 
 class WriteCaptureTestCase(AuditTestMixin, TestCase):
+    @contextlib.contextmanager
+    def recorded(self):
+        """Without the access app's rows: a permission group's changes are
+        imported into roles (``access.sync``), which the trail records too."""
+        with super().recorded() as entries:
+            yield entries
+        entries[:] = [e for e in entries if not e.model.startswith("access.")]
+
     def test_create_update_delete(self):
         with self.recorded() as entries:
             group = Group.objects.create(name="Kasse")

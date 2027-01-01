@@ -40,7 +40,7 @@ def termin_overview(request, payload: LudwigsburgalpinTerminOverviewIn):
 
     Gated on ``ludwigsburgalpin.view_termin``.
     """
-    authorize(request, "ludwigsburgalpin.view_termin")
+    authorize(request, "events.manage")
     queryset = Termin.objects.all().order_by("start_date", "end_date")
     if payload.termin_ids is not None:
         queryset = queryset.filter(pk__in=payload.termin_ids)

@@ -11,7 +11,7 @@ import io
 import uuid
 
 import openpyxl
-from django.contrib.auth.models import Permission
+from contrib.testing import grant_rights
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
@@ -34,11 +34,7 @@ class TerminOverviewFormulaTestCase(TestCase):
             client_secret="test-secret",
         )
         viewer = User.objects.create_user(username="viewer", password="secret", is_staff=True)
-        viewer.user_permissions.add(
-            Permission.objects.get(
-                content_type__app_label="ludwigsburgalpin", codename="view_termin"
-            )
-        )
+        grant_rights(viewer, "ludwigsburgalpin.view_termin")
         cls.token = AccessToken.objects.create(
             user=viewer,
             application=application,

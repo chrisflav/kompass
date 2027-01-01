@@ -716,11 +716,12 @@ class MembersCrudApiTestCase(ApiTestMixin, TestCase):
         self.assertFalse(InvitationToGroup.objects.filter(waiter=waiter.pk).exists())
 
     def test_promote_waiter_refused(self):
-        """Inviting alone is not enough: promoting removes the entry."""
+        """Viewing the waiting list is not enough: promoting changes and removes
+        the entry (``waitinglist.manage``, which any of its codenames grants)."""
         waiter = self._waiter()
         for username, codename in (
-            ("promoinvite", "change_global_memberwaitinglist"),
-            ("promodelete", "delete_global_memberwaitinglist"),
+            ("promoview", "view_global_memberwaitinglist"),
+            ("promolist", "list_global_memberwaitinglist"),
         ):
             user, _ = make_member_user(username)
             r = self.post(
@@ -743,7 +744,11 @@ class MembersCrudApiTestCase(ApiTestMixin, TestCase):
         self.assertIn(str(rights.pk), r.json()["errors"]["group_id"][0])
         self.assertTrue(MemberWaitingList.objects.filter(pk=waiter.pk).exists())
         self.assertFalse(MemberUnconfirmedProxy.objects.exists())
+        # Editing the access lists is not enough: the list grants ``members.list``.
         r = self.promote(waiter, rights, *codenames, "change_permissiongroup")
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("members.list", r.json()["errors"]["group_id"][0])
+        r = self.promote(waiter, rights, *codenames, "change_permissiongroup", "list_global_member")
         self.assertEqual(r.status_code, 201, r.content)
 
     def test_promote_waiter_unknown_group(self):

@@ -21,6 +21,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from members.models import DIVERSE
 from members.models import EmergencyContact
+from members.models import Group
 from members.models import Member
 from members.models import MemberDocument
 from members.models import MemberTraining
@@ -38,6 +39,9 @@ class MemberInlineApiTestCase(ApiTestMixin, TestCase):
         # authorized on their own nested rows but not on another member's.
         cls.owner_user, cls.owner = make_member_user("owner")
         cls.other_user, cls.other = make_member_user("other")
+        cls.group = Group.objects.create(name="Gemsen")
+        cls.other.group.add(cls.group)
+        cls.second = Group.objects.create(name="Steinböcke")
 
     # --- emergency contacts ----------------------------------------------
 
@@ -154,24 +158,31 @@ class MemberInlineApiTestCase(ApiTestMixin, TestCase):
     def acl_admin(self):
         return grant(self.owner_user, *self.ACL_PERMS)
 
+    def viewer_of_everyone(self):
+        """An ACL admin who views every member and registration: may hand
+        out the ``view`` level on any group."""
+        return grant(
+            self.owner_user, *self.ACL_PERMS, "view_global_member", "may_manage_all_registrations"
+        )
+
     def test_create_and_list_permission_member_self(self):
-        user = self.acl_admin()
+        user = self.viewer_of_everyone()
         r = self.client.post(
             "/api/members/{}/permission-members".format(self.owner.pk),
-            data={"view_member_ids": [self.other.pk]},
+            data={"view_group_ids": [self.group.pk]},
             content_type="application/json",
             **self.auth(user),
         )
         self.assertEqual(r.status_code, 201, r.content)
         permission = PermissionMember.objects.get(member=self.owner)
-        self.assertEqual(set(permission.view_members.values_list("pk", flat=True)), {self.other.pk})
+        self.assertEqual(set(permission.view_groups.values_list("pk", flat=True)), {self.group.pk})
 
         r = self.client.get(
             "/api/members/{}/permission-members".format(self.owner.pk),
             **self.auth(user),
         )
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()[0]["view_member_ids"], [self.other.pk])
+        self.assertEqual(r.json()[0]["view_group_ids"], [self.group.pk])
 
     def test_list_permission_member_with_change_only(self):
         # Like the admin, ``change`` admits viewing without ``view``.
@@ -194,7 +205,7 @@ class MemberInlineApiTestCase(ApiTestMixin, TestCase):
 
         r = self.client.post(
             "/api/members/{}/permission-members".format(self.owner.pk),
-            data={"change_member_ids": [self.other.pk]},
+            data={"change_group_ids": [self.group.pk]},
             content_type="application/json",
             **self.auth(self.owner_user),
         )
@@ -204,7 +215,7 @@ class MemberInlineApiTestCase(ApiTestMixin, TestCase):
         permission = PermissionMember.objects.create(member=self.owner)
         r = self.client.patch(
             "/api/members/permission-members/{}".format(permission.pk),
-            data={"change_member_ids": [self.other.pk]},
+            data={"change_group_ids": [self.group.pk]},
             content_type="application/json",
             **self.auth(self.owner_user),
         )
@@ -233,7 +244,7 @@ class MemberInlineApiTestCase(ApiTestMixin, TestCase):
 
         r = self.client.post(
             "/api/members/{}/permission-members".format(self.other.pk),
-            data={"view_member_ids": [self.owner.pk]},
+            data={"view_group_ids": [self.group.pk]},
             content_type="application/json",
             **self.auth(self.owner_user),
         )
@@ -243,7 +254,7 @@ class MemberInlineApiTestCase(ApiTestMixin, TestCase):
         permission = PermissionMember.objects.create(member=self.other)
         r = self.client.patch(
             "/api/members/permission-members/{}".format(permission.pk),
-            data={"view_member_ids": [self.owner.pk]},
+            data={"view_group_ids": [self.group.pk]},
             content_type="application/json",
             **self.auth(self.owner_user),
         )
@@ -269,12 +280,123 @@ class MemberInlineApiTestCase(ApiTestMixin, TestCase):
 
         r = self.client.post(
             "/api/members/{}/permission-members".format(self.other.pk),
-            data={"change_member_ids": [self.owner.pk]},
+            data={"change_group_ids": [self.group.pk]},
             content_type="application/json",
             **self.auth(user),
         )
         self.assertEqual(r.status_code, 403)
         self.assertFalse(PermissionMember.objects.filter(member=self.other).exists())
+
+    def test_acl_refuses_single_members(self):
+        user = self.acl_admin()
+        r = self.client.post(
+            "/api/members/{}/permission-members".format(self.owner.pk),
+            data={"view_member_ids": [self.other.pk]},
+            content_type="application/json",
+            **self.auth(user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("view_member_ids", r.json()["errors"])
+        self.assertFalse(PermissionMember.objects.filter(member=self.owner).exists())
+
+        permission = PermissionMember.objects.create(member=self.owner)
+        r = self.client.patch(
+            "/api/members/permission-members/{}".format(permission.pk),
+            data={"change_member_ids": [self.other.pk], "list_member_ids": []},
+            content_type="application/json",
+            **self.auth(user),
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertEqual(list(r.json()["errors"]), ["change_member_ids"])
+        self.assertEqual(list(permission.change_members.all()), [])
+
+    def test_acl_grants_only_what_the_caller_holds(self):
+        # Managing the access lists and editing oneself is not holding rights
+        # over a group's members: no access list may hand those out.
+        user = self.acl_admin()
+        r = self.client.post(
+            "/api/members/{}/permission-members".format(self.owner.pk),
+            data={"view_group_ids": [self.group.pk]},
+            content_type="application/json",
+            **self.auth(user),
+        )
+        self.assertEqual(r.status_code, 403, r.content)
+        detail = r.json()["detail"]
+        self.assertIn("members.view", detail)
+        self.assertIn("Gemsen", detail)
+        self.assertFalse(PermissionMember.objects.filter(member=self.owner).exists())
+
+        permission = PermissionMember.objects.create(member=self.owner)
+        for level in ("list", "view", "change", "delete"):
+            with self.subTest(level=level):
+                r = self.client.patch(
+                    "/api/members/permission-members/{}".format(permission.pk),
+                    data={f"{level}_group_ids": [self.group.pk]},
+                    content_type="application/json",
+                    **self.auth(user),
+                )
+                self.assertEqual(r.status_code, 403, r.content)
+                self.assertEqual(list(getattr(permission, f"{level}_groups").all()), [])
+
+    def test_acl_grants_another_member_only_what_the_caller_holds(self):
+        # Editing every member lets a caller hand out the change level, whose
+        # registration part it holds too, but not the delete level.
+        user = grant(
+            self.owner_user, *self.ACL_PERMS, "change_global_member", "may_manage_all_registrations"
+        )
+        permission = PermissionMember.objects.create(member=self.other)
+        url = "/api/members/permission-members/{}".format(permission.pk)
+        r = self.client.patch(
+            url,
+            data={"delete_group_ids": [self.group.pk]},
+            content_type="application/json",
+            **self.auth(user),
+        )
+        self.assertEqual(r.status_code, 403, r.content)
+        detail = r.json()["detail"]
+        self.assertIn("members.delete", detail)
+        self.assertIn("Gemsen", detail)
+        self.assertEqual(list(permission.delete_groups.all()), [])
+
+        r = self.client.patch(
+            url,
+            data={"change_group_ids": [self.group.pk]},
+            content_type="application/json",
+            **self.auth(user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(list(permission.change_groups.all()), [self.group])
+
+    def test_acl_grants_what_an_access_list_gives_the_caller(self):
+        # Viewing the members of one group through one's own access list: the
+        # list may name that group again, but no other one.
+        user = self.acl_admin()
+        permission = PermissionMember.objects.create(member=self.owner)
+        permission.view_groups.add(self.group)
+        url = "/api/members/permission-members/{}".format(permission.pk)
+        r = self.client.patch(
+            url,
+            data={"view_group_ids": [self.group.pk, self.second.pk]},
+            content_type="application/json",
+            **self.auth(user),
+        )
+        self.assertEqual(r.status_code, 403, r.content)
+        detail = r.json()["detail"]
+        self.assertIn("members.view", detail)
+        self.assertIn("Steinböcke", detail)
+        self.assertNotIn("Gemsen", detail)
+        self.assertEqual(list(permission.view_groups.all()), [self.group])
+
+        # ``view`` implies ``list``; taking entries away needs nothing.
+        r = self.client.patch(
+            url,
+            data={"list_group_ids": [self.group.pk], "view_group_ids": []},
+            content_type="application/json",
+            **self.auth(user),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(list(permission.list_groups.all()), [self.group])
+        self.assertEqual(list(permission.view_groups.all()), [])
 
     def test_create_permission_member_duplicate_rejected(self):
         PermissionMember.objects.create(member=self.owner)
@@ -489,15 +611,15 @@ class MemberInlineApiTestCase(ApiTestMixin, TestCase):
 
     def test_update_and_delete_permission_member(self):
         permission = PermissionMember.objects.create(member=self.owner)
-        user = self.acl_admin()
+        user = self.viewer_of_everyone()
         r = self.client.patch(
             "/api/members/permission-members/{}".format(permission.pk),
-            data={"view_member_ids": [self.other.pk]},
+            data={"view_group_ids": [self.group.pk]},
             content_type="application/json",
             **self.auth(user),
         )
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(list(permission.view_members.all()), [self.other])
+        self.assertEqual(list(permission.view_groups.all()), [self.group])
 
         r = self.client.delete(
             "/api/members/permission-members/{}".format(permission.pk),
@@ -513,7 +635,7 @@ class MemberInlineApiTestCase(ApiTestMixin, TestCase):
         user = self.acl_admin()
         r = self.client.patch(
             "/api/members/permission-members/{}".format(permission.pk),
-            data={"view_member_ids": [self.owner.pk]},
+            data={"view_group_ids": [self.group.pk]},
             content_type="application/json",
             **self.auth(user),
         )

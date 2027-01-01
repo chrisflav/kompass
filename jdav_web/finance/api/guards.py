@@ -6,6 +6,8 @@ Each ``guard_*`` raises what its endpoint answers before it changes anything
 See :mod:`contrib.api.flags`.
 """
 
+from access.policy import can
+from access.policy import can_all
 from contrib.api.flags import allowed
 from contrib.api.flags import history_flag
 from contrib.api.flags import ObjectPermissions
@@ -60,15 +62,21 @@ class BillPermissions(ObjectPermissions):
 # --- statements -------------------------------------------------------------
 
 
-guard_view_statement = requires_on("finance.view_obj_statement")
+guard_view_statement = requires_on("statements.view")
 
 #: Same check, for a bill: visibility follows its parent statement.
-guard_view_bill = requires_on("finance.view_obj_statement", "statement")
+guard_view_bill = requires_on("statements.view", "statement")
 
 
 def guard_create_statement(request, excursion=None):
-    """Who may create a statement and, with ``excursion``, file it for that trip."""
-    authorize(request, "finance.add_global_statement")
+    """Who may create a statement and, with ``excursion``, file it for that trip.
+
+    ``statements.create`` at its widest (``own`` and ``led_excursions``, what
+    ``add_global_statement`` granted) says someone may create statements at
+    all; which trips they may file one for is the leadership
+    :func:`check_bindable_excursion` asks for.
+    """
+    authorize(request, "statements.create")
     if excursion is not None:
         check_bindable_excursion(request, excursion)
     get_member(request)
@@ -84,7 +92,7 @@ def check_bindable_excursion(request, excursion, statement=None):
     trip and reads its finance overview through it. ``Statement.excursion`` is
     unique, so a trip that already has another statement is refused too.
     """
-    if not request.user.has_perm("finance.add_obj_statementonexcursionproxy", excursion):
+    if not can(request.user, "statements.move_excursion", excursion):
         raise ValidationError(
             {"excursion": _("You can only file statements for excursions you lead.")}
         )
@@ -107,17 +115,40 @@ def guard_statement_draft(statement):
         raise ValidationError(_("Submitted statements can no longer be edited."))
 
 
+def authorize_change(request, statement):
+    """May the caller change ``statement`` in its stage at all.
+
+    A draft with ``statements.edit`` on it (the creator, the excursion's
+    leaders, or at scope ``all``); a submitted statement only with
+    ``statements.edit_submitted``, whatever the scope of ``statements.edit``
+    (decision D10). What the stage then allows is each guard's business.
+    """
+    if statement.submitted:
+        authorize(request, "statements.edit_submitted")
+    else:
+        authorize(request, "statements.edit", statement)
+
+
 def guard_change_statement(request, statement):
-    authorize(request, "finance.change_obj_statement", statement)
+    authorize_change(request, statement)
     guard_statement_draft(statement)
 
 
-#: ``delete_obj_statement``, which only a draft passes.
-guard_delete_statement = requires_on("finance.delete_obj_statement")
+def guard_delete_statement(request, statement):
+    """Deleting a draft, for whoever holds ``statements.delete`` on it.
+
+    A submitted statement is refused, and so is anyone without a member
+    record: as before, when the rule said so, a superuser is exempt from both.
+    """
+    authorize(request, "statements.delete", statement)
+    if request.user.is_superuser:
+        return
+    if statement.submitted or getattr(request.user, "member", None) is None:
+        raise PermissionDenied("statements.delete")
 
 
 def guard_submit_statement(request, statement):
-    authorize(request, "finance.change_obj_statement", statement)
+    authorize_change(request, statement)
     if statement.submitted:
         raise ValidationError(_("Statement is already submitted."))
 
@@ -125,7 +156,7 @@ def guard_submit_statement(request, statement):
 def guard_process_statement(request, statement, refusal=None):
     """Processing a submitted statement: generating and bundling its
     transactions, and rejecting it."""
-    authorize(request, "finance.process_statementsubmitted")
+    authorize(request, "statements.process")
     if not statement.submitted or statement.confirmed:
         raise ValidationError(
             refusal or _("Only submitted, unconfirmed statements can be processed.")
@@ -147,7 +178,7 @@ def guard_transaction_inline(request, statement, perm):
     shown on a submitted statement and a confirmed one cannot be changed.
     """
     authorize(request, perm)
-    authorize(request, "finance.change_obj_statement", statement)
+    authorize_change(request, statement)
     if not statement.submitted or statement.confirmed:
         raise ValidationError(TRANSACTIONS_STAGE)
 
@@ -160,7 +191,7 @@ def guard_edit_transaction(request, statement):
     ``change_obj`` (see :func:`guard_transaction_inline`).
     ``process_statementsubmitted`` alone does not open that view.
     """
-    guard_transaction_inline(request, statement, "finance.change_transaction")
+    guard_transaction_inline(request, statement, "transactions.edit")
 
 
 def guard_confirm_statement(request, statement):
@@ -170,12 +201,24 @@ def guard_confirm_statement(request, statement):
     the answer that tells an administrator without a member record what to
     do, and it holds whoever asks. Only then does signing need a member.
     """
-    authorize(request, "finance.process_statementsubmitted")
+    authorize(request, "statements.process")
     refusal = statement.confirm_refusal()
     if refusal is not None:
         raise ValidationError(refusal)
     if statement.excludes_signer(get_member(request)):
         raise ValidationError(_("The section's rules exclude you from signing this statement."))
+
+
+def guard_approve_statement(request, statement):
+    """Signing ``statement`` off: ``statements.process``, and the section's
+    rules still leaving the caller something to sign. A superuser signs
+    whatever the rules say, as before."""
+    authorize(request, "statements.process")
+    if request.user.is_superuser:
+        return
+    member = getattr(request.user, "member", None)
+    if member is None or not statement.may_be_approved_by(member):
+        raise PermissionDenied("statements.process")
 
 
 def confirm_refusal(request, statement):
@@ -188,8 +231,8 @@ def confirm_refusal(request, statement):
     statements; for anybody else, and when the confirm would go ahead, it is
     ``None``. A missing permission is the ``confirm`` flag's business.
     """
-    if not allowed(guard_view_statement, request, statement) or not request.user.has_perm(
-        "finance.process_statementsubmitted"
+    if not allowed(guard_view_statement, request, statement) or not can_all(
+        request.user, "statements.process"
     ):
         return None
     try:
@@ -204,7 +247,7 @@ def confirm_refusal(request, statement):
 
 def guard_confirmed_statement(request, statement, refusal=None):
     """Reverting a confirmed statement, and its summary PDF."""
-    authorize(request, "finance.may_manage_confirmed_statements")
+    authorize(request, "statements.manage_paid")
     if not statement.confirmed:
         raise ValidationError(refusal or _("Statement is not confirmed."))
 
@@ -222,10 +265,10 @@ def statement_permissions(request, statement):
         "add_bill": change,
         "process": allowed(guard_process_statement, request, statement),
         "add_transactions": allowed(
-            guard_transaction_inline, request, statement, "finance.add_transaction"
+            guard_transaction_inline, request, statement, "transactions.edit"
         ),
         "delete_transactions": allowed(
-            guard_transaction_inline, request, statement, "finance.delete_transaction"
+            guard_transaction_inline, request, statement, "transactions.edit"
         ),
         "edit_transactions": allowed(guard_edit_transaction, request, statement),
         "confirm": allowed(guard_confirm_statement, request, statement),
@@ -242,7 +285,7 @@ def statement_row_permissions(request, statement):
     }
 
 
-guard_view_transactions = requires("finance.view_transaction")
+guard_view_transactions = requires("transactions.view")
 
 
 # --- bills ------------------------------------------------------------------
@@ -264,19 +307,20 @@ def guard_change_bill(request, bill):
     (``StatementAdmin.has_change_permission``).
     """
     statement = bill.statement
-    authorize(request, "finance.change_obj_statement", statement)
+    authorize_change(request, statement)
     if statement.submitted:
-        authorize(request, "finance.process_statementsubmitted")
+        authorize(request, "statements.process")
     if statement.confirmed:
         raise ValidationError(_("Bills of a confirmed statement can no longer be edited."))
 
 
 def guard_upload_proof(request, bill):
-    authorize(request, "finance.change_obj_statement", bill.statement)
+    authorize_change(request, bill.statement)
     guard_statement_draft(bill.statement)
 
 
-guard_delete_bill = requires_on("finance.delete_obj_statement", "statement")
+def guard_delete_bill(request, bill):
+    guard_delete_statement(request, bill.statement)
 
 
 def bill_permissions(request, bill):

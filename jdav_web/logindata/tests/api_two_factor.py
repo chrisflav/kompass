@@ -5,9 +5,9 @@ import uuid
 
 import pyotp
 from audit.testing import AuditTestMixin
+from contrib.testing import grant_rights
 from contrib.testing import hybridmethod
 from django.conf import settings
-from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.exceptions import ValidationError
@@ -587,11 +587,7 @@ class ResetTwoFactorTestCase(ApiTestCase):
         add_key(cls.user)
         two_factor.generate_recovery_codes(cls.user)
         cls.admin = User.objects.create_user("verwalter", password=PASSWORD, is_staff=True)
-        cls.admin.user_permissions.add(
-            Permission.objects.get(
-                content_type__app_label="logindata", codename="change_logindatum"
-            )
-        )
+        grant_rights(cls.admin, "logindata.change_logindatum")
 
     def reset(self, target, user):
         return self.client.post(

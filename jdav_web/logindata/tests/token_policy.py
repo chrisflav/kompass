@@ -10,12 +10,12 @@ from datetime import timedelta
 from importlib import import_module
 
 from contrib.api.auth import is_api_token
+from contrib.testing import grant_rights
 from contrib.testing import hybridmethod
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Group
-from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.contrib.sessions.backends.db import SessionStore
 from django.contrib.sessions.models import Session
@@ -258,11 +258,7 @@ class PasswordRevokesTokensTestCase(TokensMixin, TestCase):
         self.assertRevoked(personal=True)
 
     def admin_token(self, admin):
-        admin.user_permissions.add(
-            Permission.objects.get(
-                content_type__app_label="logindata", codename="change_logindatum"
-            )
-        )
+        grant_rights(admin, "logindata.change_logindatum")
         return self.token(self.frontend, "profile email", user=admin)
 
     def set_password(self, by, user):
@@ -393,11 +389,7 @@ class SecondFactorRevokesTokensTestCase(TokensMixin, TestCase):
         self.assertFalse(AccessToken.objects.filter(user=self.user).exists())
 
     def reset_two_factor(self, by, user):
-        by.user.user_permissions.add(
-            Permission.objects.get(
-                content_type__app_label="logindata", codename="change_logindatum"
-            )
-        )
+        grant_rights(by.user, "logindata.change_logindatum")
         with self.assertLogs("logindata.api.admin_router", "WARNING"):
             return self.client.post(
                 "/api/logindata/users/{}/reset-two-factor".format(user.pk),
@@ -422,11 +414,7 @@ class SecondFactorRevokesTokensTestCase(TokensMixin, TestCase):
     def test_ones_own_cannot_be_reset_here(self):
         # One's own factors are removed in the two-factor settings, which ask to
         # confirm it is you; a token alone must not take them off its account.
-        self.user.user_permissions.add(
-            Permission.objects.get(
-                content_type__app_label="logindata", codename="change_logindatum"
-            )
-        )
+        grant_rights(self.user, "logindata.change_logindatum")
         for by in (self.token(self.frontend, "profile email"), self.personal()):
             r = self.client.post(
                 "/api/logindata/users/{}/reset-two-factor".format(self.user.pk),

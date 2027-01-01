@@ -11,7 +11,7 @@ from functools import partial
 from unittest import mock
 
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from contrib.testing import make_member_user
 from django.conf import settings
 from django.contrib.auth.models import Permission
@@ -51,7 +51,7 @@ def internal_email(local_part):
     return "{}@{}".format(local_part, domain)
 
 
-grant = partial(grant_permissions, app_label="mailer")
+grant = partial(grant_rights, app_label="mailer")
 
 
 class MailerApiTestCase(ApiTestMixin, TestCase):
@@ -294,9 +294,11 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(body["external_email"], "kontakt@example.com")
 
     def test_email_address_external_change_needs_change_permission(self):
+        # The delivery states and the addresses are one capability each: a
+        # part of their codenames grants none of it.
         address = EmailAddress.objects.create(name="kontakt")
         address.to_members.add(self.owner)
-        viewer = grant(self.other_user, "view_emailaddress", "add_emailaddress")
+        viewer = self.other_user
         r = self.client.put(
             "/api/mailer/email-addresses/{}".format(address.pk),
             data={"name": "kontakt", "external_email": "kontakt@example.com"},
@@ -308,7 +310,9 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(address.external_email, "")
 
     def test_email_address_external_create_needs_add_permission(self):
-        viewer = grant(self.other_user, "view_emailaddress", "change_emailaddress")
+        # The delivery states and the addresses are one capability each: a
+        # part of their codenames grants none of it.
+        viewer = self.other_user
         r = self.client.post(
             "/api/mailer/email-addresses",
             data={"name": "kontakt", "external_email": "kontakt@example.com"},
@@ -374,9 +378,11 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(body["to_external"], ["b@example.net"])
 
     def test_email_address_external_targets_need_change_permission(self):
+        # The delivery states and the addresses are one capability each: a
+        # part of their codenames grants none of it.
         address = EmailAddress.objects.create(name="anmeldung")
         address.to_members.add(self.owner)
-        viewer = grant(self.other_user, "view_emailaddress", "add_emailaddress")
+        viewer = self.other_user
         r = self.client.put(
             "/api/mailer/email-addresses/{}".format(address.pk),
             data={
@@ -1228,11 +1234,10 @@ class MailerApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(self.recipient_group_ids(self.owner_user), [self.group.pk])
 
     def test_create_message_to_group_named_in_other_member_rights_refused(self):
-        # Viewing or changing the members of a group does not list them
-        # (``member_acl_q`` reads ``list_*`` only), and neither do the list
-        # rights of a group the caller is not in.
+        # Changing the members of a group does not list them, and neither do
+        # the list rights of a group the caller is not in. (Viewing them does:
+        # ``members.view`` implies ``members.list``.)
         permissions, _created = PermissionMember.objects.get_or_create(member=self.owner)
-        permissions.view_groups.add(self.group)
         permissions.change_groups.add(self.group)
         permissions.list_members.add(self.other)
         foreign = Group.objects.create(name="Fremde")
@@ -1510,8 +1515,10 @@ class DeliveryApiTestCase(ApiTestMixin, TestCase):
         self.assertTrue(self.suspended.suspended)
 
     def test_reactivate_refused_with_view_only(self):
+        # The delivery states and the addresses are one capability each: a
+        # part of their codenames grants none of it.
         # Looking at the list is not enough to write to it.
-        user = grant(self.other_user, "view_maildeliverystate")
+        user = self.other_user
         r = self.reactivate(user, [self.suspended.pk])
         self.assertEqual(r.status_code, 403)
         self.suspended.refresh_from_db()
@@ -1536,7 +1543,9 @@ class DeliveryApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(MailDeliveryState.objects.count(), 2)
 
     def test_suspend_a_new_address_needs_add(self):
-        changer = grant(self.other_user, "change_maildeliverystate")
+        # The delivery states and the addresses are one capability each: a
+        # part of their codenames grants none of it.
+        changer = self.other_user
         r = self.suspend(changer, "new@foo.com")
         self.assertEqual(r.status_code, 403)
         self.assertFalse(MailDeliveryState.objects.filter(email="new@foo.com").exists())
@@ -1555,15 +1564,19 @@ class DeliveryApiTestCase(ApiTestMixin, TestCase):
         self.assertIn("email", r.json()["errors"])
 
     def test_suspend_refused_without_permission(self):
-        viewer = grant(self.other_user, "view_maildeliverystate")
+        # The delivery states and the addresses are one capability each: a
+        # part of their codenames grants none of it.
+        viewer = self.other_user
         r = self.suspend(viewer, "ok@foo.com")
         self.assertEqual(r.status_code, 403)
         self.healthy.refresh_from_db()
         self.assertFalse(self.healthy.suspended)
 
     def test_delete_delivery_state(self):
+        # The delivery states and the addresses are one capability each: a
+        # part of their codenames grants none of it.
         url = "/api/mailer/delivery-states/{}".format(self.suspended.pk)
-        viewer = grant(self.other_user, "view_maildeliverystate", "change_maildeliverystate")
+        viewer = self.other_user
         r = self.client.delete(url, **self.auth(viewer))
         self.assertEqual(r.status_code, 403)
         self.assertTrue(MailDeliveryState.objects.filter(pk=self.suspended.pk).exists())
@@ -1903,9 +1916,9 @@ class TemplateApiTestCase(ApiTestMixin, TestCase):
         data = {"group_id": self.group.pk}
         r = self.render(self.writer_user, self.group_template(), data)
         self.assertEqual(r.status_code, 403, r.content)
-        # Seeing the members of a group, or changing them, does not list them.
+        # Changing the members of a group does not list them. (Viewing them
+        # does: ``members.view`` implies ``members.list``.)
         permissions = PermissionMember.objects.create(member=self.writer)
-        permissions.view_groups.add(self.group)
         permissions.change_groups.add(self.group)
         r = self.render(self.writer_user, self.group_template(), data)
         self.assertEqual(r.status_code, 403, r.content)

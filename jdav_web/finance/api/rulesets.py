@@ -109,7 +109,7 @@ def _assignable_member(member_id):
 @router.get("/roles", response=list[RoleAssignmentOut])
 def list_role_assignments(request):
     """Who holds which section role, with dates (``view`` or ``change``)."""
-    authorize_any(request, "finance.view_roleassignment", "finance.change_roleassignment")
+    authorize(request, "finance_roles.manage")
     return _assignments()
 
 
@@ -119,14 +119,14 @@ def role_member_options(request):
 
     For whoever may add or change an assignment, which is who saw that select.
     """
-    authorize_any(request, "finance.add_roleassignment", "finance.change_roleassignment")
+    authorize(request, "finance_roles.manage")
     return Member.objects.order_by("lastname", "prename")
 
 
 @router.post("/roles", response=RoleAssignmentOut)
 def create_role_assignment(request, payload: RoleAssignmentCreate):
     """Assign a role (``add_roleassignment``)."""
-    authorize(request, "finance.add_roleassignment")
+    authorize(request, "finance_roles.manage")
     data = payload.dict()
     assignment = RoleAssignment(
         role=data["role"],
@@ -144,14 +144,14 @@ def create_role_assignment(request, payload: RoleAssignmentCreate):
 @router.get("/roles/{assignment_id}", response=RoleAssignmentOut)
 def retrieve_role_assignment(request, assignment_id: int):
     """One assignment (``view`` or ``change``)."""
-    authorize_any(request, "finance.view_roleassignment", "finance.change_roleassignment")
+    authorize(request, "finance_roles.manage")
     return get_object_or_404(_assignments(), pk=assignment_id)
 
 
 @router.patch("/roles/{assignment_id}", response=RoleAssignmentOut)
 def update_role_assignment(request, assignment_id: int, payload: RoleAssignmentUpdate):
     """Change an assignment (``change_roleassignment``)."""
-    authorize(request, "finance.change_roleassignment")
+    authorize(request, "finance_roles.manage")
     assignment = get_object_or_404(_assignments(), pk=assignment_id)
     data = payload.dict(exclude_unset=True)
     changed = []
@@ -173,7 +173,7 @@ def update_role_assignment(request, assignment_id: int, payload: RoleAssignmentU
 @router.delete("/roles/{assignment_id}", response={204: None})
 def delete_role_assignment(request, assignment_id: int):
     """Remove an assignment (``delete_roleassignment``)."""
-    authorize(request, "finance.delete_roleassignment")
+    authorize(request, "finance_roles.manage")
     get_object_or_404(RoleAssignment, pk=assignment_id).delete()
     return 204, None
 
@@ -183,7 +183,7 @@ def delete_role_assignment(request, assignment_id: int):
 
 def _authorize_rulesets(request):
     """The admin's changelist gate: ``view_ruleset`` or ``change_ruleset``."""
-    authorize_any(request, "finance.view_ruleset", "finance.change_ruleset")
+    authorize_any(request, "rulesets.view", "rulesets.manage")
 
 
 class RuleSetListOut(Schema):
@@ -273,7 +273,7 @@ def import_ruleset(request):
     importing it again changes nothing. It stores and activates a version, so
     reading the list is not enough: it takes ``change_ruleset``.
     """
-    authorize(request, "finance.change_ruleset")
+    authorize(request, "rulesets.manage")
     directory = configured_directory()
     if not directory.is_dir():
         raise ValidationError(_("There is no ruleset at %(path)s.") % {"path": str(directory)})
@@ -328,9 +328,9 @@ def dry_run(request, ruleset_id: int, statement_id: int):
     The statement keeps its own version and its own payout; this is how a
     rule change is tried against a real trip before anybody activates it.
     """
-    authorize(request, "finance.view_ruleset")
+    authorize(request, "rulesets.view")
     row = get_object_or_404(RuleSet, pk=ruleset_id)
-    statement = get_authorized(request, Statement, statement_id, "finance.view_obj_statement")
+    statement = get_authorized(request, Statement, statement_id, "statements.view")
     try:
         loaded = ruleset_from_sources(row.sources)
     except (RulesetInvalid, RulesetRejected) as refused:

@@ -16,7 +16,7 @@ from django.utils.translation import gettext_lazy as _
 from .. import triggers
 
 #: ``notifications.manage`` of the permission redesign, until it is switched on.
-MANAGE_RULES = "notify.manage_notificationrule"
+MANAGE_RULES = "notifications.manage"
 
 
 def guard_manage_rules(request):

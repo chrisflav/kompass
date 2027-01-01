@@ -8,6 +8,7 @@ resolves must be loaded in bulk, not once per row.
 import datetime
 
 from contrib.testing import ApiTestMixin
+from contrib.testing import grant_rights
 from contrib.testing import hybridmethod
 from contrib.testing import make_member_user
 from django.conf import settings
@@ -404,14 +405,17 @@ class ScopedMembersApiQueryCountTestCase(QueryCountMixin, TestCase):
     """The member-scoped lists of a youth leader without global permissions.
 
     The leader's own group may list and view the members of the youth groups,
-    and the leader may list a few members individually. Each row adds such a
-    group; the number of queries must not depend on how many there are.
+    and the leader may list the members of a few more groups. Each row adds
+    such groups; the number of queries must not depend on how many there are.
+    The leader may list every training (the trainings list doesn't follow
+    the member lists), with the certificates of the members they may view.
     """
 
     @classmethod
     def setUpTestData(cls):
         super().setUpTestData()
         cls.leader_user, cls.leader = make_member_user("leader")
+        cls.leader_user = grant_rights(cls.leader_user, "members.list_global_membertraining")
         leaders_group = cls.make_group()
         cls.leader.group.set([leaders_group])
         cls.group_permissions = PermissionGroup.objects.create(group=leaders_group)
@@ -434,7 +438,9 @@ class ScopedMembersApiQueryCountTestCase(QueryCountMixin, TestCase):
                 )
                 MemberTraining.objects.create(member=member, title="Kurs", category=category)
             listed = self.make_member("listed")
-            self.own_permissions.list_members.add(listed)
+            listed_group = self.make_group()
+            listed.group.set([listed_group])
+            self.own_permissions.list_groups.add(listed_group)
             self.listable |= {m.pk for m in members} | {listed.pk}
 
     def test_list_members(self):

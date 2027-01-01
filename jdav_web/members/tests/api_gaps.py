@@ -381,7 +381,14 @@ class ApiGapsTestCase(ApiTestMixin, TestCase):
         self.assertEqual(r.status_code, 422, r.content)
         self.assertIn(str(rights.pk), r.json()["errors"]["group_id"][0])
         self.assertFalse(InvitationToGroup.objects.filter(waiter=waiter).exists())
+        # Editing the access lists is not enough: the list grants ``members.list``.
         editor = grant(manager, "change_permissiongroup")
+        r = self.client.post(
+            path, data=payload, content_type="application/json", **self.auth(editor)
+        )
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("members.list", r.json()["errors"]["group_id"][0])
+        editor = grant(editor, "list_global_member")
         r = self.client.post(
             path, data=payload, content_type="application/json", **self.auth(editor)
         )

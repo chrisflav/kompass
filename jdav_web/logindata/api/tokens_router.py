@@ -153,7 +153,7 @@ def token_options(request):
 @router.post("/tokens", response={201: PersonalTokenCreated})
 def create_token(request, payload: PersonalTokenIn):
     """Create a token for the requesting user; the answer is the only time it is shown."""
-    authorize(request, "logindata.create_personalaccesstoken")
+    authorize(request, "accounts.tokens")
     require_session(request)
     name = payload.name.strip()
     if not name:

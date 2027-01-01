@@ -97,6 +97,8 @@ module = [
     "members.*",
     "finance.models",
     "finance.store",
+    "access",
+    "access.*",
     "contrib.*",
     "audit",
     "audit.*",

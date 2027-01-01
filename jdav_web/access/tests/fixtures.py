@@ -23,7 +23,9 @@ from members.models import MemberTraining
 from members.models import MemberWaitingList
 from members.models import TrainingCategory
 
+from ..models import BASE_ROLE
 from ..models import Grant
+from ..models import RELATIONS_ROLE
 from ..models import Role
 from ..models import RoleAssignment
 
@@ -57,17 +59,16 @@ def make_excursion(name, leaders=(), groups=()):
 
 
 def make_role(*grants, name=None, **kwargs):
-    """A role with ``grants``: ``"cap"``, ``"cap@scope"``, or ``("cap@scope", groups,
-    members)`` for the scopes that name them."""
+    """A role with ``grants``: ``"cap"``, ``"cap@scope"``, or ``("cap@groups", groups)``
+    for the scope that names them."""
     role = Role.objects.create(name=name or "Rolle {}".format(Role.objects.count()), **kwargs)
     for grant in grants:
-        groups, members = (), ()
+        groups = ()
         if isinstance(grant, tuple):
-            grant, groups, members = grant
+            grant, groups = grant
         capability, _, scope = grant.partition("@")
         row = Grant.objects.create(role=role, capability=capability, scope=scope)
         row.groups.set(groups)
-        row.members.set(members)
     return role
 
 
@@ -169,6 +170,10 @@ class AccessFixture:
         cls.intervention = Intervention.objects.create(
             ljp_proposal=cls.ljp, date_start=timezone.now(), duration=2, activity="x"
         )
+        # The accounts start without roles: not even the base role, which
+        # every account with Kompass access holds.
+        RoleAssignment.objects.all().delete()
+        Role.objects.filter(origin__in=[BASE_ROLE, RELATIONS_ROLE]).delete()
 
     def holder(self, *grants, user=None):
         """``user`` (the group leader's account by default), holding ``grants``

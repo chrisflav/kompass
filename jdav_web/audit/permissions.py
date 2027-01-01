@@ -8,19 +8,20 @@ permission model can map it onto a role of its own.
   and not from which address: that is the auditors' business.
 """
 
+from access.policy import can_all
 from contrib.api.flags import allowed
 from contrib.api.perms import authorize
 from contrib.api.perms import Forbidden
 from django.apps import apps
 from django.utils.translation import gettext_lazy as _
 
-AUDIT_PERMISSION = "audit.view_auditentry"
+AUDIT_PERMISSION = "audit.view"
 
 NOT_AN_AUDITOR = _("Only auditors may read the audit log.")
 
 
 def may_view_audit(user):
-    return user.has_perm(AUDIT_PERMISSION)
+    return can_all(user, AUDIT_PERMISSION)
 
 
 def guard_view_audit(request):
@@ -31,7 +32,7 @@ def guard_view_audit(request):
 def _change_message(request, message):
     # Not ``guard_change_message``: a sent message is no longer edited, but its
     # history is still its editors' to see.
-    authorize(request, "mailer.change_obj_message", message)
+    authorize(request, "messages.edit", message)
 
 
 def history_guards():

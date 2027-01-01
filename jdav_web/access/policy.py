@@ -10,10 +10,13 @@
    grants.scopes("members.view")           # {Scope.LED_GROUPS, Scope.SELF}
 
 An account holds the grants of every role assigned, on the day asked about,
-to the account, to its member, or to a member group its member is in.
+to the account, to its member, or to a member group its member is in, and
+those of the role of the relations (:data:`access.models.RELATIONS_ROLE`), and
+of the base role (:data:`access.models.BASE_ROLE`) if it has Kompass access
+(``is_staff``).
 Loading them is one query (and one for the account's member, unless it is
-loaded already), plus one each for the groups and the members named by
-``groups(…)``/``members(…)`` grants, where there are any. The groups and
+loaded already), plus one for the groups named by ``groups(…)`` grants,
+where there are any. The groups and
 excursions the member leads are one query each, made the first time a check
 needs them. Everything after that is set logic on the object's loaded fields
 (:mod:`access.adapters`), and ``q`` builds filters from literal id lists.
@@ -34,6 +37,7 @@ from django.db.models import Q
 
 from . import adapters
 from . import capabilities
+from .scopes import covers
 from .scopes import PARAMETRISED
 from .scopes import Scope
 from .scopes import ScopeGrant
@@ -74,26 +78,27 @@ class Grants:
     @classmethod
     def for_request(cls, request):
         """The grants of the request's user, computed once per request."""
-        grants = getattr(request, "_access_grants", None)
-        if grants is None or grants.user is not request.user:
-            grants = request._access_grants = cls(request.user)
-        return grants
+        return grants_of(request.user)
 
     def _load(self):
+        from .models import BASE_ROLE
         from .models import Grant
+        from .models import RELATIONS_ROLE
         from .models import RoleAssignment
 
         subjects = Q(user=self.user)
         if self.member is not None:
             subjects |= Q(member=self.member) | Q(group__in=self.member.group.all())
         roles = RoleAssignment.objects.valid_at(self.day).filter(subjects).values("role_id")
-        rows = list(Grant.objects.filter(role__in=roles).values_list("pk", "capability", "scope"))
+        held = Q(role__in=roles) | Q(role__origin=RELATIONS_ROLE)
+        if self.user.is_staff:
+            held |= Q(role__origin=BASE_ROLE)
+        rows = list(Grant.objects.filter(held).values_list("pk", "capability", "scope"))
         named = [pk for pk, _capability, scope in rows if scope in PARAMETRISED]
         group_ids = _links(Grant.groups.through, "group_id", named)
-        member_ids = _links(Grant.members.through, "member_id", named)
         held = {}
         for pk, name, scope in rows:
-            grant = _scope_grant(name, scope, group_ids.get(pk, ()), member_ids.get(pk, ()))
+            grant = _scope_grant(name, scope, group_ids.get(pk, ()))
             if grant is not None:
                 held.setdefault(name, set()).add(grant)
         return held
@@ -133,8 +138,6 @@ class Grants:
             return grant.group_ids
         if scope == Scope.LED_EXCURSIONS:
             return self.led_excursion_ids
-        if scope == Scope.MEMBERS:
-            return grant.member_ids
         # own, self
         return frozenset() if self.member is None else frozenset({self.member.pk})
 
@@ -142,6 +145,12 @@ class Grants:
         """The scopes ``name`` is held with (``{Scope.ALL}`` for a held
         capability without scopes)."""
         return {grant.scope for grant in self._grants(name)[1]}
+
+    def named_groups(self, name):
+        """The groups ``groups(…)`` grants of ``name`` name, all of them."""
+        return frozenset().union(
+            *(grant.group_ids for grant in self._grants(name)[1] if grant.scope == Scope.GROUPS)
+        )
 
     def can(self, name, obj=None):
         """Whether the account may ``name``: on ``obj``, or without one, at
@@ -170,6 +179,25 @@ class Grants:
         """:meth:`can`, or ``PermissionDenied`` naming the capability."""
         if not self.can(name, obj):
             raise PermissionDenied(name)
+
+    def covers(self, name, wanted):
+        """Whether the account holds ``name`` at a scope reaching everything
+        the scope ``wanted`` does (:func:`access.scopes.covers`): whether it
+        may hand ``name`` at ``wanted`` out."""
+        capability, held = self._grants(name)
+        if not capability.scoped:
+            return bool(held)
+        return any(covers(grant, wanted) for grant in held)
+
+    def can_all(self, name):
+        """Whether the account holds ``name`` at its widest: at scope ``all``,
+        or at every scope of a capability that has no ``all``
+        (``statements.create``). What a global codename granted."""
+        capability, held = self._grants(name)
+        if not capability.scoped or EVERYTHING in held:
+            return bool(held)
+        scopes = {grant.scope for grant in held}
+        return Scope.ALL not in capability.scopes and set(capability.scopes) <= scopes
 
     def q(self, name, model=None):
         """A ``Q`` on ``model`` (the capability's own by default) matching
@@ -200,7 +228,7 @@ def _links(through, column, grant_ids):
     return links
 
 
-def _scope_grant(name, scope, group_ids, member_ids):
+def _scope_grant(name, scope, group_ids):
     """The grant a row stands for, or ``None`` for a row that doesn't fit the
     registry (an unknown capability, a scope it doesn't take): those grant
     nothing."""
@@ -211,7 +239,7 @@ def _scope_grant(name, scope, group_ids, member_ids):
         return None if scope else EVERYTHING
     if scope not in capability.scopes:
         return None
-    return ScopeGrant(Scope(scope), frozenset(group_ids), frozenset(member_ids))
+    return ScopeGrant(Scope(scope), frozenset(group_ids))
 
 
 def _adapter(capability, model):
@@ -223,13 +251,29 @@ def _adapter(capability, model):
     return adapters.for_model(model)
 
 
+def grants_of(user):
+    """The grants of ``user``, computed once per user object: a request's user
+    is one object for the whole request. A fresh object sees changes made
+    since, as with Django's permission cache."""
+    grants = getattr(user, "_access_grants", None)
+    if grants is None:
+        grants = Grants(user)
+        if user is not None:
+            user._access_grants = grants
+    return grants
+
+
 def can(user, name, obj=None):
-    return Grants.for_user(user).can(name, obj)
+    return grants_of(user).can(name, obj)
+
+
+def can_all(user, name):
+    return grants_of(user).can_all(name)
 
 
 def check(user, name, obj=None):
-    Grants.for_user(user).check(name, obj)
+    grants_of(user).check(name, obj)
 
 
 def q(user, name, model=None):
-    return Grants.for_user(user).q(name, model)
+    return grants_of(user).q(name, model)

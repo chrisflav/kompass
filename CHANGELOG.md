@@ -5,6 +5,95 @@ All notable changes to Kompass. Versions are tagged `vX.Y.Z`; see
 work. Numbers in parentheses are pull requests on
 [chrisflav/kompass](https://github.com/chrisflav/kompass/pulls?q=is%3Apr+is%3Amerged).
 
+## Unreleased
+
+### Upgrade notes
+
+- **Check the access import before upgrading.** Access is now decided by roles (the `access`
+  app), and the upgrade's migration `access/0003` turns every permission group, every
+  account's own permissions, the member access lists, Kompass access and the finance role
+  assignments into roles. It first compares every account's rights before and after. **If any
+  account would lose a right, or a permission the import doesn't know is granted, the
+  migration stops, prints the comparison and writes no roles.** The master container runs
+  `migrate` with `set -o errexit` (`docker/production/entrypoint-master.sh`), so a refused
+  migration stops it, and Docker restarts it into the same refusal: Kompass is down until the
+  previous image is started again. 3.1.1 doesn't read the `access` app's tables, so it works on
+  the partly migrated database; fix what the comparison lists there, then upgrade again.
+
+  3.1.1 has no `access_import` command. Run the new image's command against the current
+  database, without migrating: pull the new image (change the tag first if you pinned a
+  release), but don't run `docker compose up` yet, and run
+
+  ```
+  docker compose pull master
+  docker compose run --rm --entrypoint "" master python jdav_web/manage.py access_import --dry-run --names
+  ```
+
+  `--entrypoint ""` skips the entrypoint script, so nothing is migrated: the command only
+  reads the old tables and prints the comparison (it exits with an error while the import
+  would refuse). Alternatively, 3.1.1's `docker compose exec master python
+  jdav_web/manage.py access_report --names` lists under "Co-granted codenames" every
+  permission group and account holding only part of a merged right (`PARTIAL`); an account
+  whose permission groups and own permissions together hold all of it is fine (see below).
+
+  What to do about each part of the dry run:
+
+  - **"Lost"**: rights an account has today and wouldn't have after. Almost always the
+    permissions of a merged right that the account holds only in part (next item): grant the
+    rest, or take the part away. Then run the dry run again.
+  - **"Unknown codenames in use"**: permissions the import doesn't know, named with the
+    permission group or account holding them. Take them away (they are left over from an older
+    version or a local change), or report them if Kompass should know them.
+  - **A member access list naming single members** shows as a lost `…@members(<id>)` right.
+    Lists can only name member groups now: replace the member with a group, or remove the
+    entry.
+  - **"Combined across permission groups"**: accounts that hold a merged right only by adding
+    up several permission groups, or a group and their own permissions. Nothing to do: each gets
+    a role "Combined rights of …" with that right, which is kept in step when the groups or the
+    account's permissions change.
+  - **"Gained"**: rights an account gets that it doesn't have today, imported. Read them; take
+    the permission away before upgrading if a widening is not wanted.
+- **A merged right is granted only when all its permissions are held.** Where several
+  permissions became one right (managing events, the website, ledgers, transactions, note
+  lists, accounts, access lists, …), an account that doesn't hold all of them doesn't get that
+  right, and the dry run lists the permissions it holds under "Lost". As in Django, what
+  counts is what the account holds across all its permission groups and its own permissions
+  together: a "read" group and a "write" group together hold the whole right. On the
+  Ludwigsburg database the only account holding part of one holds add, change and delete of
+  the events without view. Editing the permission groups after the upgrade follows the same
+  rule.
+- The dry run lists under "Not compared" what the comparison can't see: accounts whose
+  member access lists make them list the trainings of a group's members today, which they no
+  longer do (the training list follows only the training permissions now).
+- **Member access lists can no longer name single members** (`*_members`), only groups: no
+  production database used them. The import refuses a database where one does.
+
+### Changes
+
+- **Every access check goes through the `access` app**: the API's guards, lists, per-object
+  flags, field gates, protected media, generated documents and the notifications ask an
+  account's roles by capability (`members.edit`, `statements.process`, …) instead of Django's
+  permission codenames and the member access lists. A refusal's `detail` names the capability.
+  The permission groups, an account's groups, the member access lists and Kompass access are
+  still edited where they were: each change updates the roles made from them.
+- **Joining a member group whose access list grants rights needs those rights.** Adding a
+  member to such a group (as a member, through a registration, an invitation or a promotion from
+  the waiting list) gives them what the list grants, so it takes `roles.manage` and every
+  capability the list grants on the groups it names. Editing an access list takes the same:
+  `roles.manage` and every capability the new list grants on the groups it names.
+- **The sign-up permission group is guarded.** Every account registered through the sign-up
+  joins the permission group named "Standard". Renaming a group to or from that name, or
+  deleting it (after which every registration fails), is refused unless the caller holds every
+  permission of the group concerned.
+- Intended differences: the training list no longer lists trainings whose detail was refused
+  (it followed the member list's access lists); a group leader's statement list also shows the
+  statements of their groups' excursions, which they could already open; holders of
+  `view_global_statement` without `list_global_statement` see every statement in the list,
+  which each of them could already open.
+- `manage.py access_import` re-runs the import (`--dry-run`: only compare). The parity tests
+  (`access/tests/parity.py`) rebuild the grants of the Ludwigsburg report and compare the old and
+  the new decisions for every account, capability and object.
+
 ## 3.1.1 (2026-12-31)
 
 ### Changes

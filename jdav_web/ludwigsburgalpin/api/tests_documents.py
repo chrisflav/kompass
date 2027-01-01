@@ -11,7 +11,7 @@ from functools import partial
 from contrib.testing import ApiTestMixin
 from contrib.testing import assert_discarded
 from contrib.testing import body
-from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from contrib.testing import spy_render_dirs
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -20,7 +20,7 @@ from ludwigsburgalpin.testing import make_termin
 BASE = "/api/ludwigsburgalpin/documents"
 
 
-grant = partial(grant_permissions, app_label="ludwigsburgalpin")
+grant = partial(grant_rights, app_label="ludwigsburgalpin")
 
 
 class LudwigsburgalpinDocumentsApiTestCase(ApiTestMixin, TestCase):
@@ -30,9 +30,15 @@ class LudwigsburgalpinDocumentsApiTestCase(ApiTestMixin, TestCase):
         cls.plain_user = User.objects.create_user(
             username="plain", password="secret", is_staff=True
         )
+        # The events are one capability, ``events.manage``, which includes
+        # viewing them (a view-only grant can't be imported). Like the
+        # account on the Ludwigsburg database, this one holds add, change and
+        # delete without view.
         cls.viewer_user = grant(
             User.objects.create_user(username="viewer", password="secret", is_staff=True),
-            "view_termin",
+            "add_termin",
+            "change_termin",
+            "delete_termin",
         )
 
     def post_overview(self, user, payload=None):

@@ -2529,7 +2529,12 @@ function PermissionMembersInline({
   const canDelete = can("members.delete_permissionmember");
 
   const optionsEnabled = editing || (query.data?.length ?? 0) > 0;
-  const membersQuery = useMembers({ enabled: optionsEnabled });
+  // Only to name the members a row of an older version lists: the lists can no
+  // longer name single members (the API refuses them).
+  const namesMembers = (query.data ?? []).some((r) =>
+    PERM_ROWS.some((p) => (r[p.mk] ?? []).length > 0),
+  );
+  const membersQuery = useMembers({ enabled: namesMembers });
   const groupsQuery = useGroups({ enabled: optionsEnabled });
   const memberOpts = membersQuery.data ?? [];
   const groupOpts = groupsQuery.data ?? [];
@@ -2589,14 +2594,6 @@ function PermissionMembersInline({
     registerFlush,
   });
 
-  const memberSelect = (values: number[], onChange: (v: number[]) => void) => (
-    <MultiSelect
-      options={memberOpts.map((m) => ({ value: m.id, label: m.name }))}
-      selected={values}
-      onChange={onChange}
-      placeholder="Teilnehmende"
-    />
-  );
   const groupSelect = (values: number[], onChange: (v: number[]) => void) => (
     <MultiSelect
       options={groupOpts.map((g) => ({ value: g.id, label: g.name }))}
@@ -2621,19 +2618,15 @@ function PermissionMembersInline({
         cell: (row: DraftRow<PermData>) =>
           editing && (row.id === null ? canAdd : canChange) ? (
             <div className="stack">
-              {memberSelect(row.data[p.mk], (v) =>
-                setRow(row, { ...row.data, [p.mk]: v } as PermData),
-              )}
               {groupSelect(row.data[p.gk], (v) =>
                 setRow(row, { ...row.data, [p.gk]: v } as PermData),
               )}
             </div>
           ) : (
             <div className="small">
-              <div>
-                Teilnehmende:{" "}
-                {row.data[p.mk].length ? row.data[p.mk].map(memberName).join(", ") : "—"}
-              </div>
+              {row.data[p.mk].length > 0 && (
+                <div>Teilnehmende: {row.data[p.mk].map(memberName).join(", ")}</div>
+              )}
               <div>
                 Gruppen: {row.data[p.gk].length ? row.data[p.gk].map(groupName).join(", ") : "—"}
               </div>

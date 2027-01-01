@@ -29,6 +29,7 @@ from ..models import Grant
 from ..models import RoleAssignment
 from ..policy import Grants
 from ..scopes import Scope
+from ..scopes import ScopeGrant
 from .fixtures import AccessFixture
 from .fixtures import assign
 from .fixtures import make_member
@@ -50,6 +51,22 @@ class GrantsTestCase(AccessFixture, TestCase):
         filtered = model._base_manager.filter(grants.q(capability, model))
         self.assertEqual(set(filtered), set(allowed), capability)
         self.assertEqual(filtered.count(), len(set(allowed)), "no duplicate rows")
+
+    def test_covers_asks_for_a_scope_reaching_the_wanted_one(self):
+        named = ("members.view@groups", [self.group_a])
+        assign(make_role(named, "members.edit@led_groups", "members.create"), user=self.user)
+        grants = Grants.for_user(self.user)
+        only_a = ScopeGrant(Scope.GROUPS, frozenset({self.group_a.pk}))
+        both = ScopeGrant(Scope.GROUPS, frozenset({self.group_a.pk, self.group_b.pk}))
+        self.assertTrue(grants.covers("members.view", only_a))
+        self.assertTrue(grants.covers("members.list", only_a))  # view implies list
+        self.assertFalse(grants.covers("members.view", both))
+        # Leading a group is not naming it: leadership changes.
+        self.assertFalse(grants.covers("members.edit", only_a))
+        self.assertFalse(grants.covers("members.delete", only_a))
+        # A capability without scopes is held or not.
+        self.assertTrue(grants.covers("members.create", only_a))
+        self.assertFalse(grants.covers("members.edit_groups", only_a))
 
     def test_nothing_without_roles(self):
         grants = Grants.for_user(self.user)
@@ -95,10 +112,10 @@ class GrantsTestCase(AccessFixture, TestCase):
         # The member, and the grants.
         with self.assertNumQueries(2):
             Grants.for_user(user)
-        # And two more when grants name groups or members.
-        named = ("members.edit@groups", [self.group_b], [self.member_a])
+        # The member is loaded now; the grants, and one more when grants name groups.
+        named = ("members.edit@groups", [self.group_b])
         assign(make_role(named, "members.edit@led_groups"), user=self.user)
-        with self.assertNumQueries(3):
+        with self.assertNumQueries(2):
             grants = Grants.for_user(user)
         loaded = Member.objects.prefetch_related("group").filter(
             pk__in=[self.member_a.pk, self.leader.pk]
@@ -195,22 +212,25 @@ class GrantsTestCase(AccessFixture, TestCase):
         self.assertAllowed(grants, "statements.move_excursion", led, Freizeit)
         self.assertAllowed(grants, "statements.view", [self.statement_led], Statement)
 
-    def test_named_groups_and_members(self):
-        grants = self.grants(("members.delete@groups", [self.group_b], [self.member_a]))
+    def test_named_groups(self):
+        grants = self.grants(("members.delete@groups", [self.group_b]))
         self.assertEqual(grants.scopes("members.delete"), {Scope.GROUPS})
         self.assertAllowed(
             grants, "members.delete", [self.member_b, self.member_ab, self.registration_b], Member
         )
-        grants = self.grants(
-            ("registrations.manage@members", [self.group_b], [self.member_a, self.registration_a])
-        )
-        self.assertAllowed(grants, "registrations.manage", [self.registration_a], Member)
+        grants = self.grants(("registrations.manage@groups", [self.group_b]))
+        self.assertAllowed(grants, "registrations.manage", [self.registration_b], Member)
 
     def test_scopes_add_up(self):
         grants = self.grants(
-            "members.view@self", ("members.view@members", [], [self.member_b]), "members.view@own"
+            "members.view@self", ("members.view@groups", [self.group_b]), "members.view@own"
         )
-        self.assertAllowed(grants, "members.view", [self.leader, self.member_b], Member)
+        self.assertAllowed(
+            grants,
+            "members.view",
+            [self.leader, self.member_b, self.member_ab, self.registration_b],
+            Member,
+        )
 
     def test_relation_scopes_need_a_member(self):
         user = make_user("ohne")

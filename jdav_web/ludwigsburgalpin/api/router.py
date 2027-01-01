@@ -28,21 +28,21 @@ def termin_enums(request):
     Declared before the ``/termine/{termin_id}`` route so ninja's greedy string
     converter cannot shadow this static path.
     """
-    authorize(request, "ludwigsburgalpin.view_termin")
+    authorize(request, "events.manage")
     return termin_choice_options()
 
 
 @router.get("/termine", response=list[TerminBrief])
 def list_termine(request):
     """Termine the user may view (plain ``ludwigsburgalpin.view_termin`` perm)."""
-    authorize(request, "ludwigsburgalpin.view_termin")
+    authorize(request, "events.manage")
     return Termin.objects.all().order_by("start_date", "end_date")
 
 
 @router.get("/termine/{termin_id}", response=TerminOut)
 def retrieve_termin(request, termin_id: int):
     """Full Termin detail, gated on ``ludwigsburgalpin.view_termin``."""
-    authorize(request, "ludwigsburgalpin.view_termin")
+    authorize(request, "events.manage")
     return get_object_or_404(Termin, pk=termin_id)
 
 
@@ -54,7 +54,7 @@ def create_termin(request, payload: TerminIn):
     admin. The raised Django ``ValidationError`` is mapped to a 422 response by
     the root API's exception handler.
     """
-    authorize(request, "ludwigsburgalpin.add_termin")
+    authorize(request, "events.manage")
     termin = Termin(**payload.dict())
     termin.full_clean()
     termin.save()
@@ -68,7 +68,7 @@ def update_termin(request, termin_id: int, payload: TerminUpdate):
     ``full_clean`` validates the mutated instance so invalid choices / values are
     rejected with 422, matching the admin.
     """
-    authorize(request, "ludwigsburgalpin.change_termin")
+    authorize(request, "events.manage")
     termin = get_object_or_404(Termin, pk=termin_id)
     data = payload.dict(exclude_unset=True)
     set_scalar_fields(termin, data, list(data.keys()))
@@ -80,7 +80,7 @@ def update_termin(request, termin_id: int, payload: TerminUpdate):
 @router.delete("/termine/{termin_id}", response={204: None})
 def delete_termin(request, termin_id: int):
     """Delete a Termin, gated on ``ludwigsburgalpin.delete_termin``."""
-    authorize(request, "ludwigsburgalpin.delete_termin")
+    authorize(request, "events.manage")
     termin = get_object_or_404(Termin, pk=termin_id)
     termin.delete()
     return 204, None

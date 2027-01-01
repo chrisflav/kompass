@@ -21,8 +21,8 @@ from django.utils.translation import gettext_lazy as _
 from .scopes import Scope
 
 ALL = (Scope.ALL,)
-MEMBER_SCOPES = (Scope.ALL, Scope.LED_GROUPS, Scope.GROUPS, Scope.MEMBERS, Scope.SELF)
-REGISTRATION_SCOPES = (Scope.ALL, Scope.LED_GROUPS, Scope.GROUPS, Scope.MEMBERS)
+MEMBER_SCOPES = (Scope.ALL, Scope.LED_GROUPS, Scope.GROUPS, Scope.SELF)
+REGISTRATION_SCOPES = (Scope.ALL, Scope.LED_GROUPS, Scope.GROUPS)
 LED_GROUPS = (Scope.ALL, Scope.LED_GROUPS)
 LED_EXCURSIONS = (Scope.ALL, Scope.LED_EXCURSIONS)
 SELF = (Scope.ALL, Scope.SELF)

@@ -16,25 +16,15 @@ class CommonModel(models.Model, RulesModelMixin, metaclass=RulesModelBase):
             "view",
         )
 
-    @classmethod
-    def filter_queryset_by_change_permissions_member(cls, member, queryset):
-        """
-        Keep objects in queryset that the given `Member` may change. This
-        is an internal method used to implement `filter_queryset_by_change_permissions`.
-        The default implementation is a no-op.
-        """
-        return queryset
+    #: The capability that lets a user change an object of the model; read by
+    #: :meth:`filter_queryset_by_change_permissions`.
+    change_capability = None
 
     @classmethod
     def filter_queryset_by_change_permissions(cls, user, queryset=None):
-        """
-        Keep objects in queryset that the given `User` may change.
-        """
+        """Keep the objects of ``queryset`` the given ``User`` may change."""
+        from access.policy import q
+
         if queryset is None:
             queryset = cls.objects.all()
-        permission = f"{cls._meta.app_label}.change_global_{cls._meta.model_name}"
-        if user.has_perm(permission):
-            return queryset
-        if not hasattr(user, "member"):
-            return cls.objects.none()
-        return cls.filter_queryset_by_change_permissions_member(user.member, queryset)
+        return queryset.filter(q(user, cls.change_capability, cls))

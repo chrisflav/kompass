@@ -14,6 +14,7 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 import django
+from access.policy import grants_of
 from audit.models import AuditEntry
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
@@ -70,6 +71,16 @@ from jdav_web.views import media_access
 from jdav_web.views import MEDIA_CONTENT_SECURITY_POLICY
 from jdav_web.views import media_protected
 from jdav_web.views import media_unprotected
+
+
+def group_of(*members):
+    """A group of ``members``, for an access list: they name groups only (the
+    lists naming single members were dropped, decision D4)."""
+    group = Group.objects.create(name="Benannt {}".format(Group.objects.count()))
+    for member in members:
+        member.group.add(group)
+    return group
+
 
 Application = get_application_model()
 Grant = get_grant_model()
@@ -1147,7 +1158,7 @@ class MediaAccessTestCase(TestCase):
     def test_member_with_view_permission_on_owner_is_served(self):
         self._owned_files()
         permissions = PermissionMember.objects.create(member=self.other_user.member)
-        permissions.view_members.add(self.owner)
+        permissions.view_groups.add(group_of(self.owner))
         self.assertServed("registration_forms/olga.pdf", self.other_user)
         self.assertServed("member_documents/olga.pdf", self.other_user)
         self.assertServed("training_forms/olga.pdf", self.other_user)
@@ -1218,6 +1229,9 @@ class MediaAccessTestCase(TestCase):
         names = ("Anmeldeformular.pdf", "anmeldeformulär.pdf")
         for name in names:
             self._member("Sven", registration_form="registration_forms/" + name)
+        # Their grants are loaded first: loading them reads their members.
+        for user in (self.owner_user, self.admin):
+            grants_of(user)
         with self._case_insensitive_lookups():
             self.assertServed("registration_forms/anmeldeformular.pdf", self.owner_user)
             for name in names:

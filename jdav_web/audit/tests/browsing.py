@@ -7,7 +7,7 @@ from audit.models import AuditEntry
 from audit.testing import AdminLogTableMixin
 from audit.testing import AuditTestMixin
 from contrib.testing import ApiTestMixin
-from contrib.testing import grant_permissions
+from contrib.testing import grant_rights
 from contrib.testing import make_member_user
 from django.apps import apps
 from django.contrib.auth.models import User
@@ -32,12 +32,12 @@ class AuditApiTestCase(ApiTestMixin, TestCase):
     @classmethod
     def setUpTestData(cls):
         super().setUpTestData()
-        cls.auditor = grant_permissions(
+        cls.auditor = grant_rights(
             User.objects.create_user("pruefer", password="x", is_staff=True),
             "audit.view_auditentry",
         )
         cls.editor, cls.editor_member = make_member_user("editor")
-        cls.editor = grant_permissions(cls.editor, "members.change_global_member")
+        cls.editor = grant_rights(cls.editor, "members.change_global_member")
         cls.nobody = User.objects.create_user("niemand", password="x", is_staff=True)
         cls.member = Member.objects.create(
             prename="Hans",
@@ -115,8 +115,8 @@ class AuditApiTestCase(ApiTestMixin, TestCase):
                 )
                 # A change of hidden fields only is not shown at all.
                 self.assertNotIn(alone.pk, items)
-                allowed = grant_permissions(make_member_user(f"darf-{field[:10]}")[0], perm)
-                allowed = grant_permissions(allowed, "members.change_global_member")
+                allowed = grant_rights(make_member_user(f"darf-{field[:10]}")[0], perm)
+                allowed = grant_rights(allowed, "members.change_global_member")
                 items = {i["id"]: i for i in self.get(url, allowed).json()["items"]}
                 self.assertEqual(items[mixed.pk]["data"]["fields"], ["email", field])
                 self.assertIn(alone.pk, items)
@@ -161,7 +161,7 @@ class AuditApiTestCase(ApiTestMixin, TestCase):
         )
         self.assertEqual(hidden_fields(self.editor, "finance.transaction"), {"code", "iban"})
         self.assertEqual(hidden_fields(self.auditor, "auth.group"), set())
-        approver = grant_permissions(
+        approver = grant_rights(
             User.objects.create_user("genehmiger", password="x"),
             "members.view_approval_excursion",
             "finance.process_statementsubmitted",

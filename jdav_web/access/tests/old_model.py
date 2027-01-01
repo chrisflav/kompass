@@ -121,6 +121,14 @@ class LegacyTestCase(AccessFixture, TestCase):
         user = self.granted("members.list_global_member")
         self.assertTrue(legacy.check(user, "members.list", self.member_b))
 
+    def test_lists_of_an_account_without_a_member(self):
+        user = make_user("ohne")
+        statements = Statement.objects.all()
+        self.assertFalse(legacy.queryset(user, "statements.list", statements).exists())
+        user = grant_permissions(user, "finance.list_global_statement")
+        listed = legacy.queryset(user, "statements.list", statements)
+        self.assertEqual({s._viewable for s in listed}, {False})
+
     def test_queryset_of_object_rules(self):
         self.assertEqual(
             list(legacy.queryset(self.user, "members.view", Member.objects.all())), [self.leader]

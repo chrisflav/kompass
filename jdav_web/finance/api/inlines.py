@@ -66,7 +66,7 @@ def list_statement_transactions(request, statement_id: int):
     the statement, not the always-read-only standalone transaction perm.
     """
     statement = get_object_or_404(Statement, pk=statement_id)
-    authorize(request, "finance.view_obj_statement", statement)
+    authorize(request, "statements.view", statement)
     return transactions().filter(statement=statement).order_by("id")
 
 
@@ -83,7 +83,7 @@ class TransactionCreate(Schema):
 def create_statement_transaction(request, statement_id: int, payload: TransactionCreate):
     """Add a transaction to a submitted, unconfirmed statement."""
     statement = get_object_or_404(Statement, pk=statement_id)
-    guard_transaction_inline(request, statement, "finance.add_transaction")
+    guard_transaction_inline(request, statement, "transactions.edit")
     new = Transaction(
         statement=statement,
         amount=payload.amount,
@@ -106,6 +106,6 @@ def delete_statement_transactions(request, statement_id: int):
     generated again.
     """
     statement = get_object_or_404(Statement, pk=statement_id)
-    guard_transaction_inline(request, statement, "finance.delete_transaction")
+    guard_transaction_inline(request, statement, "transactions.edit")
     statement.transaction_set.all().delete()
     return 204, None

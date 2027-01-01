@@ -5,6 +5,7 @@ The endpoint calls it, and :func:`message_permissions` asks it through
 :func:`contrib.api.flags.allowed`. See :mod:`contrib.api.flags`.
 """
 
+from access.policy import can_all
 from contrib.api.flags import allowed
 from contrib.api.flags import history_flag
 from contrib.api.flags import ObjectPermissions
@@ -23,7 +24,7 @@ class MessagePermissions(ObjectPermissions):
 
 
 def guard_create_message(request):
-    authorize(request, "mailer.add_global_message")
+    authorize(request, "messages.create")
     get_member(request)
 
 
@@ -32,7 +33,7 @@ BEING_SENT = _("This message is being sent.")
 
 
 def guard_change_message(request, message):
-    authorize(request, "mailer.change_obj_message", message)
+    authorize(request, "messages.edit", message)
     if message.sent:
         raise Forbidden(_("A sent message can no longer be edited."))
     if message.busy:
@@ -41,13 +42,13 @@ def guard_change_message(request, message):
 
 def guard_change_attachments(request, message):
     """Who may remove a message's attachments: not while it is being sent."""
-    authorize(request, "mailer.change_obj_message", message)
+    authorize(request, "messages.edit", message)
     if message.busy:
         raise Forbidden(BEING_SENT)
 
 
 def guard_delete_message(request, message):
-    authorize(request, "mailer.delete_obj_message", message)
+    authorize(request, "messages.delete", message)
     if message.busy:
         raise Forbidden(BEING_SENT)
 
@@ -64,7 +65,7 @@ def guard_sender(request):
 
 def guard_send_message(request, message):
     """Who may send ``message``; returns the sender. Not while it is being sent."""
-    authorize(request, "mailer.change_obj_message", message)
+    authorize(request, "messages.edit", message)
     sender = guard_sender(request)
     if message.busy:
         raise Forbidden(BEING_SENT)
@@ -72,7 +73,7 @@ def guard_send_message(request, message):
 
 
 #: ``mail_templates.manage`` of the permission redesign (D-T1), until it is switched on.
-MANAGE_TEMPLATES = "mailer.manage_mailtemplate"
+MANAGE_TEMPLATES = "mail_templates.manage"
 
 
 def guard_use_templates(request):
@@ -109,7 +110,7 @@ def may_see_template_name(request, template):
     A shared template is named to everybody. A personal one only to its
     creator and to whoever manages templates, as only they see it in the list.
     """
-    if template.shared or request.user.has_perm(MANAGE_TEMPLATES):
+    if template.shared or can_all(request.user, MANAGE_TEMPLATES):
         return True
     member = getattr(request.user, "member", None)
     return member is not None and template.created_by_id == member.pk

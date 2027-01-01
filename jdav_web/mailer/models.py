@@ -625,9 +625,7 @@ class Message(CommonModel):
         self.to_members.add(*queryset)
         self.save()
 
-    @classmethod
-    def filter_queryset_by_change_permissions_member(cls, member, queryset):
-        return member.filter_messages_by_permissions(queryset)
+    change_capability = "messages.edit"
 
     @classmethod
     def filter_queryset_by_change_permissions(cls, user, queryset=None):
