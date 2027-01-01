@@ -109,7 +109,7 @@ def _assignable_member(member_id):
 @router.get("/roles", response=list[RoleAssignmentOut])
 def list_role_assignments(request):
     """Who holds which section role, with dates (``view`` or ``change``)."""
-    authorize_any(request, "finance_roles.manage", "finance_roles.manage")
+    authorize(request, "finance_roles.manage")
     return _assignments()
 
 
@@ -119,7 +119,7 @@ def role_member_options(request):
 
     For whoever may add or change an assignment, which is who saw that select.
     """
-    authorize_any(request, "finance_roles.manage", "finance_roles.manage")
+    authorize(request, "finance_roles.manage")
     return Member.objects.order_by("lastname", "prename")
 
 
@@ -144,7 +144,7 @@ def create_role_assignment(request, payload: RoleAssignmentCreate):
 @router.get("/roles/{assignment_id}", response=RoleAssignmentOut)
 def retrieve_role_assignment(request, assignment_id: int):
     """One assignment (``view`` or ``change``)."""
-    authorize_any(request, "finance_roles.manage", "finance_roles.manage")
+    authorize(request, "finance_roles.manage")
     return get_object_or_404(_assignments(), pk=assignment_id)
 
 

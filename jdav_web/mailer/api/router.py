@@ -26,8 +26,9 @@ admin, where attachments are edited inline in the message change view), so the
 same ``change_obj_message`` predicate guards them.
 
 ``MailDeliveryState`` and ``DeliveryAttempt`` are plain models with the default
-Django permissions. Their admin change lists opened with ``view`` or ``change``,
-so do the lists here (:func:`authorize_any`). The admin's ``reactivate`` action
+Django permissions. Their admin change lists opened with ``view`` or ``change``;
+every one of their codenames is now the one capability ``mail.delivery.manage``,
+which the lists here ask for. The admin's ``reactivate`` action
 declared no ``allowed_permissions``, so it ran for anyone who could open the
 list; it writes, so both now take ``change_maildeliverystate``. Deleting a delivery state needs
 ``delete_maildeliverystate``, as the admin's bulk delete did. Suspending an
@@ -43,7 +44,6 @@ from access.policy import can
 from access.policy import can_all
 from contrib.api.flags import allowed
 from contrib.api.perms import authorize
-from contrib.api.perms import authorize_any
 from contrib.api.perms import Forbidden
 from contrib.api.perms import get_authorized
 from contrib.api.perms import get_member
@@ -493,7 +493,7 @@ def delete_attachment(request, attachment_id: int):
 @router.get("/delivery-states", response=list[MailDeliveryStateOut])
 def list_delivery_states(request):
     """Forwarding targets with a delivery record, suspended ones first."""
-    authorize_any(request, "mail.delivery.manage", "mail.delivery.manage")
+    authorize(request, "mail.delivery.manage")
     return MailDeliveryState.objects.order_by("-suspended", "email")
 
 
@@ -555,7 +555,7 @@ def list_delivery_attempts(
     every forwarded mail, so it is paged like the admin's change list rather
     than served whole.
     """
-    authorize_any(request, "mail.delivery.manage", "mail.delivery.manage")
+    authorize(request, "mail.delivery.manage")
     queryset = DeliveryAttempt.objects.order_by("-created_at", "-id")
     if address:
         queryset = queryset.filter(address=address)

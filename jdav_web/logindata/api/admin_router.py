@@ -425,7 +425,7 @@ def list_permissions(request):
 @router.get("/registration-passwords", response=list[RegistrationPasswordOut])
 def list_registration_passwords(request):
     """The shared secrets that gate the "set your password" invite flow."""
-    authorize_any(request, "accounts.registration_passwords", "accounts.registration_passwords")
+    authorize(request, "accounts.registration_passwords")
     return RegistrationPassword.objects.all().order_by("pk")
 
 
