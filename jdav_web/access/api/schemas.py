@@ -33,8 +33,8 @@ GrantsOut = dict[CapabilityName, list[ScopeOut]]
 
 GRANTS_DESCRIPTION = (
     "Every capability the caller holds (``access/capabilities.py``), with the "
-    "scopes it holds it at, e.g. ``{\"members.view\": [{\"scope\": \"led_groups\", "
-    "\"groups\": []}, {\"scope\": \"groups\", \"groups\": [17]}]}``. A capability "
+    'scopes it holds it at, e.g. ``{"members.view": [{"scope": "led_groups", '
+    '"groups": []}, {"scope": "groups", "groups": [17]}]}``. A capability '
     "without scopes is held at ``all``; ``list`` includes what ``view`` grants. "
     "A superuser holds every capability at ``all`` except ``kompass.use``."
 )

@@ -73,4 +73,6 @@ class MeGrantsTestCase(AccessFixture, ApiTestMixin, TestCase):
         assign(make_role("kompass.use"), user=user)
         grants = self.me(user)["grants"]
         self.assertEqual(set(grants), set(capabilities.REGISTRY))
-        self.assertTrue(all(scopes == [{"scope": "all", "groups": []}] for scopes in grants.values()))
+        self.assertTrue(
+            all(scopes == [{"scope": "all", "groups": []}] for scopes in grants.values())
+        )
