@@ -876,7 +876,11 @@ const emptyPermGroup: PermGroupData = {
   delete_group_ids: [],
 };
 
-/** The 8 ACL relations of a `PermissionGroup`, keyed by the API field name. */
+/**
+ * The 8 ACL relations of a `PermissionGroup`, keyed by the API field name. The
+ * lists can no longer name single members (the API refuses them): the member
+ * fields are only shown, for a row an older version stored.
+ */
 const PERM_MEMBER_FIELDS: { field: keyof PermGroupData; label: string }[] = [
   { field: "list_member_ids", label: "Darf folgende Teilnehmer*innen listen" },
   { field: "view_member_ids", label: "Darf folgende Teilnehmer*innen anzeigen" },
@@ -920,13 +924,13 @@ function PermissionGroupsInline({
       }),
     ),
   );
-  // Members/groups back the editable selects and resolve the read-only summary
-  // names, so they are only fetched while editing or when a stored row actually
-  // names a member (resp. a group) — an empty inline needs neither list.
+  // The groups back the editable selects and resolve the read-only summary
+  // names, so they are only fetched while editing or when a stored row names a
+  // group. The members only name those of a row an older version stored.
   const stored = listQuery.data ?? [];
   const namesMembers = stored.some((r) => PERM_MEMBER_FIELDS.some((f) => r[f.field]?.length));
   const namesGroups = stored.some((r) => PERM_GROUP_FIELDS.some((f) => r[f.field]?.length));
-  const membersQuery = useMembers({ enabled: editing || namesMembers });
+  const membersQuery = useMembers({ enabled: namesMembers });
   const groupsQuery = useGroups({ enabled: editing || namesGroups });
   const memberOptions: Option[] = useMemo(
     () => (membersQuery.data ?? []).map((m) => ({ value: m.id, label: m.name })),
@@ -1050,7 +1054,6 @@ function PermissionGroupsInline({
           cell: (row) =>
             editing && (row.id === null ? canAdd : canChange) ? (
               <div className="stack">
-                {PERM_MEMBER_FIELDS.map((f) => editSelect(row, f.field, f.label, memberOptions))}
                 {PERM_GROUP_FIELDS.map((f) => editSelect(row, f.field, f.label, groupOptions))}
               </div>
             ) : (
