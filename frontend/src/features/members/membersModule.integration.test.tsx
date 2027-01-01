@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  ALL_ALLOWED,
   api,
   DEFAULT_ME,
   djangoValidation,
@@ -1588,6 +1589,22 @@ describe("member detail — uploads and actions", () => {
     const { user } = renderRoute("/kompass/members/42");
     await user.click(await screen.findByRole("tab", { name: "Berechtigungen" }));
     expect(await screen.findByText("Keine Berechtigungen.")).toBeInTheDocument();
+  });
+
+  it("asks for the access list only of a member the caller may change", async () => {
+    useMe({ grants: grant("kompass.use", "members.view", "roles.view") });
+    detailReturns({ permissions: { ...ALL_ALLOWED, change: false } });
+    let asked = false;
+    server.use(
+      http.get(api("/api/members/42/permission-members"), () => {
+        asked = true;
+        return HttpResponse.json([]);
+      }),
+    );
+    renderRoute("/kompass/members/42");
+    await screen.findByRole("tab", { name: "Ausbildungen" });
+    expect(screen.queryByRole("tab", { name: "Berechtigungen" })).not.toBeInTheDocument();
+    expect(asked).toBe(false);
   });
 
   it("adds and removes an emergency contact through the inline", async () => {
