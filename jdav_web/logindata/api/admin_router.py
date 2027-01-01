@@ -386,6 +386,12 @@ def update_permission_group(request, group_id: int, payload: AuthGroupIn):
     refusal = group_requirement_change_refusal(request.user, group, payload.two_factor_requirement)
     if refusal:
         raise Forbidden(refusal)
+    # Read before the save, so this is about the group's permissions as they are
+    # now, not as ``permission_ids`` (applied below, after the rename is settled)
+    # will leave them: a rename across the sign-up group's boundary takes holding
+    # every one of them. That leaves what this request adds unguarded here, which
+    # is safe only because the exclusion above already refused any of those the
+    # caller does not hold.
     was_signup = is_signup_group(group)
     rename_refusal = signup_group_rename_refusal(request.user, group)
     with transaction.atomic():

@@ -212,6 +212,11 @@ class Snapshot:
             for pk, username, staff in User._base_manager.values_list("pk", "username", "is_staff")
         }
         self.group_names = dict(AuthGroup._base_manager.values_list("pk", "name"))
+        # The database's own comparison, not Python's: on MariaDB it ignores case and
+        # trailing spaces, as the sign-up lookup (``initial_user_setup``) does.
+        self.signup_group_ids = set(
+            AuthGroup._base_manager.filter(name=SIGNUP_GROUP).values_list("pk", flat=True)
+        )
         self.group_perms = {pk: set() for pk in self.group_names}
         for group_id, app, name in AuthGroup.permissions.through.objects.values_list(
             "group_id", "permission__content_type__app_label", "permission__codename"
@@ -304,7 +309,7 @@ def _plan(snapshot, result):
                 f"auth.group:{group_id}",
                 name,
                 grants,
-                assign_on_signup=name == SIGNUP_GROUP,
+                assign_on_signup=group_id in snapshot.signup_group_ids,
                 description=_("Made from the permission group of the same name."),
             )
         )
