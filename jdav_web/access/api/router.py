@@ -250,10 +250,8 @@ def assign_role(request, role_id: int, payload: schemas.AssignmentIn):
     }
     given = {kind: pk for kind, (pk, _q) in subjects.items() if pk is not None}
     if len(given) != 1:
-        raise ValidationError(
-            {"subject": [_("Name exactly one account, member or member group.")]}
-        )
-    (kind, pk), = given.items()
+        raise ValidationError({"subject": [_("Name exactly one account, member or member group.")]})
+    ((kind, pk),) = given.items()
     if not subjects[kind][1].filter(pk=pk).exists():
         raise ValidationError({f"{kind}_id": [_("Unknown account, member or member group.")]})
     valid_from = payload.valid_from or timezone.localdate()
@@ -278,9 +276,7 @@ def _assignment_of(request, role_id, assignment_id):
 
 
 @router.patch("/roles/{role_id}/assignments/{assignment_id}", response=schemas.RoleOut)
-def update_assignment(
-    request, role_id: int, assignment_id: int, payload: schemas.AssignmentPatch
-):
+def update_assignment(request, role_id: int, assignment_id: int, payload: schemas.AssignmentPatch):
     """Change the validity or the comment of an assignment made by hand;
     ending one sets ``valid_to``."""
     assignment = _assignment_of(request, role_id, assignment_id)

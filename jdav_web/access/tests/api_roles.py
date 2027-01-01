@@ -43,7 +43,9 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
         return user
 
     def call(self, user, method, path, payload=None):
-        kwargs = {"content_type": "application/json", "data": payload} if payload is not None else {}
+        kwargs = (
+            {"content_type": "application/json", "data": payload} if payload is not None else {}
+        )
         return getattr(self.client, method)(f"/api/access{path}", **kwargs, **self.auth(user))
 
     def ok(self, response, status=200):
@@ -63,7 +65,10 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
         self.assertTrue(all(c["section"] in sections for c in body["capabilities"]))
         view = next(c for c in body["capabilities"] if c["name"] == "members.view")
         self.assertEqual(view["scopes"], ["all", "led_groups", "groups", "self"])
-        self.assertEqual({s["scope"] for s in body["scopes"]}, {"all", "led_groups", "led_excursions", "own", "self", "groups"})
+        self.assertEqual(
+            {s["scope"] for s in body["scopes"]},
+            {"all", "led_groups", "led_excursions", "own", "self", "groups"},
+        )
         # Templates offer no Kompass access: that is not a role's to give.
         grants = [g for t in body["templates"] for g in t["grants"]]
         self.assertTrue(grants)
@@ -149,7 +154,11 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
                     "grants": [
                         {"capability": "ledgers.manage"},
                         {"capability": "members.view", "scope": "led_groups"},
-                        {"capability": "members.edit", "scope": "groups", "groups": [self.group_a.pk]},
+                        {
+                            "capability": "members.edit",
+                            "scope": "groups",
+                            "groups": [self.group_a.pk],
+                        },
                     ],
                 },
             ),
@@ -175,7 +184,10 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
         for grant in cases:
             response = self.call(self.editor, "post", "/roles", {"name": "X", "grants": [grant]})
             self.assertEqual(response.status_code, 403, grant)
-            self.assertIn("Du kannst keine Rechte vergeben, die du selbst nicht hast", response.json()["detail"])
+            self.assertIn(
+                "Du kannst keine Rechte vergeben, die du selbst nicht hast",
+                response.json()["detail"],
+            )
         self.assertIn("(bestimmte Gruppen: C)", response.json()["detail"])
         self.assertFalse(Role.objects.filter(name="X").exists())
 
@@ -184,7 +196,10 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
             ({"capability": "nope.nothing"}, "Unbekanntes Recht."),
             ({"capability": "kompass.use"}, "Der Kompass-Zugang wird am Konto vergeben"),
             ({"capability": "ledgers.manage", "scope": "all"}, "hat keinen Umfang"),
-            ({"capability": "members.view", "scope": "own"}, "kann nicht mit diesem Umfang vergeben werden"),
+            (
+                {"capability": "members.view", "scope": "own"},
+                "kann nicht mit diesem Umfang vergeben werden",
+            ),
             ({"capability": "members.view"}, "kann nicht mit diesem Umfang vergeben werden"),
             ({"capability": "members.view", "scope": "groups"}, "Nenne die Gruppen"),
             (
@@ -231,7 +246,11 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
                 self.editor,
                 "patch",
                 f"/roles/{role.pk}",
-                {"name": "Kasse neu", "description": "neu", "grants": [{"capability": "members.view", "scope": "led_groups"}]},
+                {
+                    "name": "Kasse neu",
+                    "description": "neu",
+                    "grants": [{"capability": "members.view", "scope": "led_groups"}],
+                },
             )
         )
         self.assertEqual(body["name"], "Kasse neu")
@@ -271,7 +290,12 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
             self.assertEqual(response.status_code, 422)
             self.assertIn("übernommen wurde", str(response.json()))
         # But they may be assigned by hand.
-        self.ok(self.call(self.editor, "post", f"/roles/{role.pk}/assignments", {"user_id": self.nobody.pk}), 201)
+        self.ok(
+            self.call(
+                self.editor, "post", f"/roles/{role.pk}/assignments", {"user_id": self.nobody.pk}
+            ),
+            201,
+        )
 
     def test_delete_a_role(self):
         role = self.role("ledgers.manage")
@@ -284,8 +308,14 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
         root = User.objects.create_superuser("root", password="secret")
         assign(self.kompass, user=root)
         role = self.role("events.manage", "audit.view")
-        self.ok(self.call(root, "patch", f"/roles/{role.pk}", {"grants": [{"capability": "feedback.manage"}]}))
-        response = self.call(root, "post", "/roles", {"name": "X", "grants": [{"capability": "kompass.use"}]})
+        self.ok(
+            self.call(
+                root, "patch", f"/roles/{role.pk}", {"grants": [{"capability": "feedback.manage"}]}
+            )
+        )
+        response = self.call(
+            root, "post", "/roles", {"name": "X", "grants": [{"capability": "kompass.use"}]}
+        )
         self.assertEqual(response.status_code, 422)
 
     # --- assignments -------------------------------------------------------------
@@ -297,19 +327,31 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
         for subject in (
             {"user_id": self.nobody.pk},
             {"member_id": self.registration_a.pk},
-            {"group_id": self.group_a.pk, "valid_from": str(start), "valid_to": str(end), "comment": "Saison"},
+            {
+                "group_id": self.group_a.pk,
+                "valid_from": str(start),
+                "valid_to": str(end),
+                "comment": "Saison",
+            },
         ):
             self.ok(self.call(self.editor, "post", f"/roles/{role.pk}/assignments", subject), 201)
         rows = RoleAssignment.objects.filter(role=role)
         self.assertEqual(rows.count(), 3)
         self.assertTrue(all(r.source == RoleAssignment.MANUAL for r in rows))
         seasonal = rows.get(group=self.group_a)
-        self.assertEqual((seasonal.valid_from, seasonal.valid_to, seasonal.comment), (start, end, "Saison"))
+        self.assertEqual(
+            (seasonal.valid_from, seasonal.valid_to, seasonal.comment), (start, end, "Saison")
+        )
         self.assertEqual(rows.get(user=self.nobody).valid_from, TODAY)
         body = self.ok(self.call(self.editor, "get", f"/roles/{role.pk}"))
-        self.assertFalse(next(a for a in body["assignments"] if a["subject"]["kind"] == "group")["active"])
+        self.assertFalse(
+            next(a for a in body["assignments"] if a["subject"]["kind"] == "group")["active"]
+        )
         # The account holds the role's grants now.
-        self.assertIn("ledgers.manage", self.client.get("/api/members/me", **self.auth(self.nobody)).json()["grants"])
+        self.assertIn(
+            "ledgers.manage",
+            self.client.get("/api/members/me", **self.auth(self.nobody)).json()["grants"],
+        )
 
     def test_an_assignment_names_exactly_one_known_subject(self):
         role = self.role("ledgers.manage")
@@ -325,14 +367,19 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
             self.assertEqual(response.status_code, 422, payload)
             self.assertIn(field, str(response.json()))
         response = self.call(
-            self.editor, "post", path, {"user_id": self.nobody.pk, "valid_from": "2027-02-01", "valid_to": "2027-01-01"}
+            self.editor,
+            "post",
+            path,
+            {"user_id": self.nobody.pk, "valid_from": "2027-02-01", "valid_to": "2027-01-01"},
         )
         self.assertEqual(response.status_code, 422)
         self.assertIn("valid_to", str(response.json()))
 
     def test_the_implicit_roles_are_not_assigned(self):
         base = Role.objects.create(name="Kompass", origin=BASE_ROLE)
-        response = self.call(self.editor, "post", f"/roles/{base.pk}/assignments", {"user_id": self.nobody.pk})
+        response = self.call(
+            self.editor, "post", f"/roles/{base.pk}/assignments", {"user_id": self.nobody.pk}
+        )
         self.assertEqual(response.status_code, 422)
         self.assertIn("ohne Zuweisung", str(response.json()))
 
@@ -340,14 +387,18 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
         role = self.role("ledgers.manage")
         assignment = assign(role, user=self.nobody, valid_from=TODAY - datetime.timedelta(days=10))
         path = f"/roles/{role.pk}/assignments/{assignment.pk}"
-        body = self.ok(self.call(self.editor, "patch", path, {"valid_to": str(TODAY), "comment": "Ende"}))
+        body = self.ok(
+            self.call(self.editor, "patch", path, {"valid_to": str(TODAY), "comment": "Ende"})
+        )
         row = next(a for a in body["assignments"] if a["id"] == assignment.pk)
         self.assertEqual((row["valid_to"], row["comment"]), (str(TODAY), "Ende"))
         # Reopened, from today.
         self.ok(self.call(self.editor, "patch", path, {"valid_to": None, "valid_from": None}))
         assignment.refresh_from_db()
         self.assertEqual((assignment.valid_from, assignment.valid_to), (TODAY, None))
-        response = self.call(self.editor, "patch", path, {"valid_to": str(TODAY - datetime.timedelta(days=1))})
+        response = self.call(
+            self.editor, "patch", path, {"valid_to": str(TODAY - datetime.timedelta(days=1))}
+        )
         self.assertEqual(response.status_code, 422)
         body = self.ok(self.call(self.editor, "delete", path))
         self.assertEqual(body["assignments"], [])
