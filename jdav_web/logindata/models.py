@@ -5,7 +5,6 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-
 #: The permission group every account registered through the sign-up joins
 #: (:func:`initial_user_setup`).
 SIGNUP_GROUP = "Standard"

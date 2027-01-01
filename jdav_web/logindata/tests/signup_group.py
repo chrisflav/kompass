@@ -30,9 +30,9 @@ def permissions(codenames):
 
 class SignupGroupTestCase(ApiTestMixin, TestCase):
     def setUp(self):
-        # Made by a migration, with the permissions of a fresh deployment.
+        # Made by a migration; given only a right the manager lacks.
         self.signup, _ = AuthGroup.objects.get_or_create(name=SIGNUP_GROUP)
-        self.signup.permissions.add(*permissions(LEDGERS))
+        self.signup.permissions.set(permissions(LEDGERS))
         self.other = AuthGroup.objects.create(name="Kasse")
         self.other.permissions.add(*permissions(LEDGERS))
         manager = User.objects.create_user("verwaltung", password="secret", is_staff=True)
@@ -49,9 +49,7 @@ class SignupGroupTestCase(ApiTestMixin, TestCase):
         )
 
     def delete(self, user, group):
-        return self.client.delete(
-            f"/api/logindata/permission-groups/{group.pk}", **self.auth(user)
-        )
+        return self.client.delete(f"/api/logindata/permission-groups/{group.pk}", **self.auth(user))
 
     def names(self):
         return set(AuthGroup.objects.values_list("name", flat=True))
