@@ -1075,13 +1075,6 @@ class WaiterUpdate(Schema):
 
 # --- object permission rows (PermissionMember, PermissionGroup) -----------
 
-#: The payload keys of an ACL row's grantee sets, with their M2M accessors.
-ACL_M2M = {
-    f"{verb}_{kind}_ids": f"{verb}_{kind}s"
-    for kind in ("member", "group")
-    for verb in ("list", "view", "change", "delete")
-}
-
 
 class AclGrantsOut(Schema):
     """Resolves the ids of an ACL row's grantees; subclasses declare the fields."""

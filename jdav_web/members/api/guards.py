@@ -27,6 +27,9 @@ from members.models import Group
 from members.models import PermissionGroup
 from ninja import Schema
 
+from .acl import granted_targets
+from .acl import missing_rights
+from .acl import not_held
 from .documents import authorize_list_members
 from .documents import guard_ljp_documents
 from .documents import guard_ljp_proofs
@@ -185,21 +188,29 @@ def check_rights_groups(request, field, requested, current=()):
     The members of a group get the rights of its access list
     (:class:`members.models.PermissionGroup`), so adding a member to a group
     whose list names any member or group is reserved to who may edit the
-    access lists (``members.change_permissiongroup``), as for editing the list
-    itself. Groups in ``current``, those the member already belongs to, stay
-    valid, and leaving a group needs nothing more.
+    access lists (``roles.manage``), as for editing the list itself, and, as
+    there, only if the caller holds every right the list grants
+    (:func:`members.api.acl.missing_rights`). Groups in ``current``, those the
+    member already belongs to, stay valid, and leaving a group needs nothing
+    more.
     """
     requested = set(requested) - set(current)
-    if not requested or can_all(request.user, "roles.manage"):
+    if not requested:
         return
-    grants = reduce(
+    grants = grants_of(request.user)
+    if grants.can_all("roles.manage"):
+        missing = missing_rights(grants, granted_targets(requested))
+        if missing:
+            raise ValidationError({field: [not_held(missing)]})
+        return
+    granting = reduce(
         or_,
         (
             Q(**{"permissions__{}__isnull".format(f.name): False})
             for f in PermissionGroup._meta.many_to_many
         ),
     )
-    refused = Group.objects.filter(grants, pk__in=requested).values_list("pk", flat=True)
+    refused = Group.objects.filter(granting, pk__in=requested).values_list("pk", flat=True)
     if refused:
         raise ValidationError(
             {

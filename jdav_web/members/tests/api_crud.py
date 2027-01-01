@@ -744,7 +744,11 @@ class MembersCrudApiTestCase(ApiTestMixin, TestCase):
         self.assertIn(str(rights.pk), r.json()["errors"]["group_id"][0])
         self.assertTrue(MemberWaitingList.objects.filter(pk=waiter.pk).exists())
         self.assertFalse(MemberUnconfirmedProxy.objects.exists())
+        # Editing the access lists is not enough: the list grants ``members.list``.
         r = self.promote(waiter, rights, *codenames, "change_permissiongroup")
+        self.assertEqual(r.status_code, 422, r.content)
+        self.assertIn("members.list", r.json()["errors"]["group_id"][0])
+        r = self.promote(waiter, rights, *codenames, "change_permissiongroup", "list_global_member")
         self.assertEqual(r.status_code, 201, r.content)
 
     def test_promote_waiter_unknown_group(self):
