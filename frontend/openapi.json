@@ -19360,7 +19360,8 @@
           "user_id",
           "username",
           "name",
-          "capabilities"
+          "capabilities",
+          "grants"
         ],
         "title": "MeOut",
         "type": "object"

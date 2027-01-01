@@ -88,7 +88,7 @@ class MeOut(Schema):
     # What the caller may do beyond single objects, each answered by the
     # endpoint's own guard (navigation entries and "new" buttons).
     capabilities: Capabilities
-    grants: GrantsOut = Field(default_factory=dict, description=GRANTS_DESCRIPTION)
+    grants: GrantsOut = Field(description=GRANTS_DESCRIPTION)
     hidden_fields: HiddenFields = HiddenFields()
 
 
