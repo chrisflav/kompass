@@ -81,7 +81,7 @@ export function UsersList() {
       <PageHeader
         breadcrumbs={[{ label: "Benutzer*innen" }]}
         subtitle={`${view.rows.length} / ${view.total}`}
-        actions={has("accounts.manage") && has("accounts.manage") && <Button onClick={() => setCreating(true)}>Neue*r Benutzer*in</Button>}
+        actions={has("accounts.manage") && <Button onClick={() => setCreating(true)}>Neue*r Benutzer*in</Button>}
       />
       {creating && (
         <Modal title="Neue*r Benutzer*in" onClose={() => setCreating(false)}>
