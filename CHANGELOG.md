@@ -9,24 +9,59 @@ work. Numbers in parentheses are pull requests on
 
 ### Upgrade notes
 
-- **Run `manage.py access_import --dry-run` before upgrading** (docker:
-  `docker compose exec -T master python jdav_web/manage.py access_import --dry-run`). Access is
-  now decided by roles (the `access` app), and the upgrade's migration `access/0003` turns every
-  permission group, every account's own permissions, the member access lists, Kompass access and
-  the finance role assignments into roles. It first compares every account's rights before and
-  after. **If any account would lose a right, or a permission the import doesn't know is granted,
-  the migration stops, prints the comparison and changes nothing** — and the upgrade stops with
-  it. The dry run prints the same comparison on the running version: resolve what it lists
-  under "Lost" and "Unknown codenames" first (typically a member access list naming single
-  members, which no longer exists, see below), then upgrade. Rights gained are listed under
-  "Gained" and imported; read them too.
+- **Check the access import before upgrading.** Access is now decided by roles (the `access`
+  app), and the upgrade's migration `access/0003` turns every permission group, every
+  account's own permissions, the member access lists, Kompass access and the finance role
+  assignments into roles. It first compares every account's rights before and after. **If any
+  account would lose a right, or a permission the import doesn't know is granted, the
+  migration stops, prints the comparison and writes no roles.** The master container runs
+  `migrate` with `set -o errexit` (`docker/production/entrypoint-master.sh`), so a refused
+  migration stops it, and Docker restarts it into the same refusal: Kompass is down until the
+  previous image is started again. 3.1.1 doesn't read the `access` app's tables, so it works on
+  the partly migrated database; fix what the comparison lists there, then upgrade again.
+
+  3.1.1 has no `access_import` command. Run the new image's command against the current
+  database, without migrating: pull the new image (change the tag first if you pinned a
+  release), but don't run `docker compose up` yet, and run
+
+  ```
+  docker compose pull master
+  docker compose run --rm --entrypoint "" master python jdav_web/manage.py access_import --dry-run --names
+  ```
+
+  `--entrypoint ""` skips the entrypoint script, so nothing is migrated: the command only
+  reads the old tables and prints the comparison (it exits with an error while the import
+  would refuse). Alternatively, 3.1.1's `docker compose exec master python
+  jdav_web/manage.py access_report --names` lists under "Co-granted codenames" every
+  permission group and account holding only part of a merged right (`PARTIAL`); an account
+  whose permission groups and own permissions together hold all of it is fine (see below).
+
+  What to do about each part of the dry run:
+
+  - **"Lost"**: rights an account has today and wouldn't have after. Almost always the
+    permissions of a merged right that the account holds only in part (next item): grant the
+    rest, or take the part away. Then run the dry run again.
+  - **"Unknown codenames in use"**: permissions the import doesn't know, named with the
+    permission group or account holding them. Take them away (they are left over from an older
+    version or a local change), or report them if Kompass should know them.
+  - **A member access list naming single members** shows as a lost `…@members(<id>)` right.
+    Lists can only name member groups now: replace the member with a group, or remove the
+    entry.
+  - **"Combined across permission groups"**: accounts that hold a merged right only by adding
+    up several permission groups, or a group and their own permissions. Nothing to do: each gets
+    a role "Combined rights of …" with that right, which is kept in step when the groups or the
+    account's permissions change.
+  - **"Gained"**: rights an account gets that it doesn't have today, imported. Read them; take
+    the permission away before upgrading if a widening is not wanted.
 - **A merged right is granted only when all its permissions are held.** Where several
   permissions became one right (managing events, the website, ledgers, transactions, note
-  lists, accounts, access lists, …), a permission group or account holding only some of them
-  doesn't get that right, and the dry run lists the permissions it holds under "Lost": grant
-  the rest, or take them away, before upgrading. On the Ludwigsburg database the only such
-  case is an account holding add, change and delete of the events without view. Editing the
-  permission groups after the upgrade follows the same rule.
+  lists, accounts, access lists, …), an account that doesn't hold all of them doesn't get that
+  right, and the dry run lists the permissions it holds under "Lost". As in Django, what
+  counts is what the account holds across all its permission groups and its own permissions
+  together: a "read" group and a "write" group together hold the whole right. On the
+  Ludwigsburg database the only account holding part of one holds add, change and delete of
+  the events without view. Editing the permission groups after the upgrade follows the same
+  rule.
 - The dry run lists under "Not compared" what the comparison can't see: accounts whose
   member access lists make them list the trainings of a group's members today, which they no
   longer do (the training list follows only the training permissions now).
