@@ -5,6 +5,46 @@ All notable changes to Kompass. Versions are tagged `vX.Y.Z`; see
 work. Numbers in parentheses are pull requests on
 [chrisflav/kompass](https://github.com/chrisflav/kompass/pulls?q=is%3Apr+is%3Amerged).
 
+## Unreleased
+
+### Upgrade notes
+
+- **Run `manage.py access_import --dry-run` before upgrading** (docker:
+  `docker compose exec -T master python jdav_web/manage.py access_import --dry-run`). Access is
+  now decided by roles (the `access` app), and the upgrade's migration `access/0003` turns every
+  permission group, every account's own permissions, the member access lists, Kompass access and
+  the finance role assignments into roles. It first compares every account's rights before and
+  after. **If any account would lose a right, or a permission the import doesn't know is granted,
+  the migration stops, prints the comparison and changes nothing** — and the upgrade stops with
+  it. The dry run prints the same comparison on the running version: resolve what it lists
+  under "Lost" and "Unknown codenames" first (typically a member access list naming single
+  members, which no longer exists, see below), then upgrade. Rights gained are listed under
+  "Gained" and imported; read them too.
+- **Rights are now granted whole.** Where several permissions became one right (managing
+  events, the website, ledgers, transactions, note lists, …), a permission group holding some of
+  them now grants all of it, and the dry run lists what that adds. On the Ludwigsburg database
+  the only such case is an account holding add, change and delete of the events without view:
+  it may now view them too.
+- **Member access lists can no longer name single members** (`*_members`), only groups: no
+  production database used them. The import refuses a database where one does.
+
+### Changes
+
+- **Every access check goes through the `access` app**: the API's guards, lists, per-object
+  flags, field gates, protected media, generated documents and the notifications ask an
+  account's roles by capability (`members.edit`, `statements.process`, …) instead of Django's
+  permission codenames and the member access lists. A refusal's `detail` names the capability.
+  The permission groups, an account's groups, the member access lists and Kompass access are
+  still edited where they were: each change updates the roles made from them.
+- Intended differences: the training list no longer lists trainings whose detail was refused
+  (it followed the member list's access lists); a group leader's statement list also shows the
+  statements of their groups' excursions, which they could already open; holders of
+  `view_global_statement` without `list_global_statement` see every statement in the list,
+  which each of them could already open.
+- `manage.py access_import` re-runs the import (`--dry-run`: only compare). The parity tests
+  (`access/tests/parity.py`) rebuild the grants of the Ludwigsburg report and compare the old and
+  the new decisions for every account, capability and object.
+
 ## 3.1.1 (2026-12-31)
 
 ### Changes

@@ -6,15 +6,19 @@ Permission model redesign (proposal)
 
 .. note::
 
-   This is a **design proposal**, not a description of how Kompass works today.
-   **Status (3.0):** phase 0 (``manage.py access_report``) and phase 1 (the
-   ``access`` app, see :ref:`development_manual/access`) are implemented; nothing
-   reads the new tables yet, and every access decision is still made by the model
-   section 1 describes. The Django admin it mentions was removed in 3.0. For what
-   is current, see the permissions section of
-   :ref:`development_manual/architecture`. It was written for the maintainer to decide on
-   before anyone implements it. The decisions it needs are collected in
-   :ref:`permissions_redesign/decisions`.
+   This was written as a **design proposal**; section 1 describes the model
+   before the redesign. **Status (after 3.1.1):** phase 0 (``manage.py
+   access_report``), phase 1 (the ``access`` app, see
+   :ref:`development_manual/access`) and phase 2 (the import with its
+   before/after comparison, the parity tests) are implemented, and so is the
+   core of phase 3: every access decision of the API, the protected media, the
+   generated documents and the notifications is made by ``access.policy`` from
+   roles. The old tables stay where rights are edited until the role editor
+   (phase 4); each change is imported into roles at once (``access.sync``).
+   What remains of phase 3 and the later phases is listed in
+   :ref:`permissions_redesign/phases`. The decisions are collected in
+   :ref:`permissions_redesign/decisions`; D4, D6 and D7 were settled on the
+   phase-0 report of the Ludwigsburg database (2027-01-01), see there.
 
    File and line references are to ``main`` at ``20d9ae74`` (2026-12-09).
    Second revision (2026-12-10), after an independent review: transaction and
@@ -1578,28 +1582,35 @@ the relations in the domain tables where they already are.
 3.1 Data migration
 ==================
 
-The import is a function, ``access.importer.import_legacy()``, run in two
+.. note::
+
+   **As implemented** (``access/importer.py``, migration ``access/0003``),
+   which changes this section where the owner's brief for phase 2 did: the
+   migration is **strict**. Before writing, it computes every account's rights
+   from the old tables, as today's code reads them, and from the planned
+   roles. If any account would lose a right or a codename the mapping doesn't
+   know is granted, it raises with the comparison and writes nothing, and
+   ``migrate`` fails. A partial set of a merged capability is not skipped but
+   **widened** to the whole capability, and listed (step 6). ``manage.py
+   access_import --dry-run`` prints the same comparison without writing; the
+   operator runs it before the upgrade (CHANGELOG). Without ``--dry-run`` the
+   command re-runs the import, with the same refusal. After the switch, each
+   change of the old tables re-runs it leniently (``access.sync``): what
+   can't be imported is logged on ``kompass.access``. The base role is split in
+   two roles that need no assignment: "Kompass" (``kompass.use``) for every
+   account with ``is_staff``, and "Own and led records" (the relation grants of
+   step 5) for every account, as the rules gave them whether or not an account
+   had Kompass access.
+
+The import is a function, ``access.importer.run()``, run in two
 ways:
 
 * once by a ``RunPython`` migration in the new ``access`` app (phase 2), so
-  every database has roles after ``migrate``. This run is **lenient**: it
-  imports what maps losslessly, **skips** partial sets (step 6) and writes
-  them to the report (logger ``kompass.access``, and as an ``access.migrated``
-  audit event per skipped set). It never fails ``migrate``: nothing reads the
-  new tables before phase 3, and a migration that fails on data would block
-  every deployment of that release, including fresh databases;
+  every database has roles after ``migrate``;
 * again, as often as needed, by the management command ``manage.py
   access_import`` (``--dry-run`` prints the report only). A Django migration
   that has been applied is not run again, so re-running "the migration"
-  is not an option; the command is the re-runnable path, for the parity runs
-  and for the switch in phase 3 (3.4). The command is **strict**: it refuses
-  partial sets (step 6) and imports nothing while any remain.
-
-The import that counts is the one by the command at the switch (phase 3),
-which replaces everything with ``source=migration`` anyway. The
-migration-time run is in effect a dry run with a report, which gives every
-installation roles to look at in the SPA (phase 4) and the operator the list
-of what to resolve before the switch.
+  is not an option; the command is the re-runnable path.
 
 Each run reads the old tables and replaces every assignment and role with
 ``source=migration`` (identified by the origin it records: ``auth.Group`` id,
@@ -2018,6 +2029,53 @@ later and separately: PQ1–PQ3 as role edits, PQ4 and D9 as small PRs.
      refuses them (3.1).
    * D5 gets its migration step (3.1, step 9), and role assignments can have
      a member as subject (2.1).
+
+   **Settled on the phase-0 report of the Ludwigsburg database (Kompass 3.1.1,
+   2027-01-01), with the owner's "go with recommended":**
+
+   * **D4: dropped.** No ``*_members`` field of either access list has a row
+     (``explicit-member scope (*_members) used (D4): no``). The ``*_groups``
+     fields are used: two ``PermissionMember`` rows (the members of accounts 23
+     and 30, both leaders of group 17 "Kletterkobolde") name group 17 at all
+     four levels; they become roles assigned to the two members, with
+     ``members.{list,view,edit,delete}`` and
+     ``registrations.{view,manage,delete}`` at ``groups(17)``. The scope
+     ``members(…)`` and ``Grant.members`` are gone; an import meeting a
+     ``*_members`` row reports it as a lost right and refuses.
+   * **D6: merged.** Neither ``members.may_invite_as_user`` nor
+     ``members.may_set_auth_user`` is granted anywhere; both are
+     ``members.manage_logins``.
+   * **D7: one capability each.** ``website.manage``,
+     ``mail.delivery.manage`` and ``activity_categories.manage`` are not
+     granted at all; ``transactions.edit``, ``training_categories.manage``,
+     ``ledgers.manage``, ``klettertreff.manage``, ``notelists.manage``,
+     ``trainings.edit``, ``waitinglist.manage`` and ``feedback.manage`` are
+     only granted whole.
+   * **Partial sets are widened, not skipped** (changes 3.1, step 6). The one
+     partial holder is account 17: ``ludwigsburgalpin.{add,change,delete}_termin``
+     as its own permissions, without ``view_termin``. It gets
+     ``events.manage``, which includes viewing: reading what one may change
+     already. The import lists it as a widening. In general a holder of any
+     part of a merged capability gets all of it, and the comparison lists what
+     that adds; only a loss stops the import (3.1).
+   * **The codenames the report called unknown or dropped.** Each is checked
+     nowhere in the API or the SPA (the SPA names the menu codenames only in
+     tests), so none is carried over and nobody loses access by it:
+     ``feedback.add_feedback`` (feedback arrives through the public form),
+     ``feedback.*_feedbackresponse`` (answers are written under
+     ``change_feedback``), ``members.*_klettertreffattendee`` (attendees are
+     edited with the meeting, under ``*_klettertreff``); the proxies'
+     ``finance.*_statementunsubmitted``/``*_statementsubmitted`` and
+     ``members.*_memberunconfirmedproxy``/``*_newmemberonlist`` codenames
+     (admin changelists and inlines; the API gates registrations on
+     ``may_manage_all_registrations`` and the object rules, participants on the
+     excursion); the menu codenames ``finance.view_bill``,
+     ``finance.view_statement``, ``mailer.view_message``,
+     ``members.view_member``, ``view_freizeit``, ``view_memberwaitinglist``;
+     and ``material.*`` (the old material app, superseded by ``equipment``).
+     ``finance.view_global_statementunsubmitted`` is read only by a proxy's
+     admin rule; ``view_global_statement`` now also grants
+     ``statements.view_drafts``, as it showed drafts (PQ3).
 
 D1
    Roles with scopes (A) over per-object ACLs (B), Zanzibar-lite (C), built-in
