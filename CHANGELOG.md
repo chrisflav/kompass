@@ -91,8 +91,7 @@ work. Numbers in parentheses are pull requests on
   `view_global_statement` without `list_global_statement` see every statement in the list,
   which each of them could already open.
 - **`GET /api/members/me` says what the caller holds by its roles**: `grants` (every
-  capability with the scopes it is held at) and `leads` (the groups and excursions the
-  `led_*` scopes reach). The member list's rows say whether the caller may change the member
+  capability with the scopes it is held at). The member list's rows say whether the caller may change the member
   (`permissions.change`). `capabilities` and the codenames of `permissions` are still sent.
 - **Kompass shows what the roles allow.** Every menu entry, button, tab and field that
   depended on a Django permission now asks for the capability the API checks for it, so they

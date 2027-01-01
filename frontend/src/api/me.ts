@@ -32,8 +32,6 @@ export interface Me {
   permissions: string[];
   /** What the user holds by their roles: capability → scopes. See `useGrant`. */
   grants: HeldGrants;
-  /** The groups and excursions the scopes `led_groups` / `led_excursions` reach. */
-  leads: { groups: number[]; excursions: number[] };
   /**
    * Each answered by the check of the endpoint it stands for, e.g.
    * `create_statement` by `POST /finance/statements`'s.
@@ -88,7 +86,6 @@ async function fetchMe(): Promise<Me> {
     is_superuser: me.is_superuser ?? false,
     permissions: me.permissions ?? [],
     grants: me.grants ?? {},
-    leads: me.leads ?? { groups: [], excursions: [] },
     capabilities: me.capabilities ?? {},
     hidden_fields: me.hidden_fields ?? {},
   };

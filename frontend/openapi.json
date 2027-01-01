@@ -645,7 +645,7 @@
             }
           }
         },
-        "description": "The authenticated user's own identity (name + linked member, if any).\n\nAny authenticated user may read their own identity — no object permission is\ninvolved. Declared before the greedy single-segment ``/{member_id}`` route so\nit is matched first. ``member_id`` is null when the account has no linked\n``Member`` (e.g. a pure administrator login).\n\n``grants`` is what the caller holds by its roles, capability by capability\nwith the scopes (``access.policy.Grants.held``), and ``leads`` the groups\nand excursions the ``led_*`` scopes reach, so the client can tell what it\nmay do without a codename. ``permissions`` (the codenames of the old\ntables) is kept until the client no longer reads it.",
+        "description": "The authenticated user's own identity (name + linked member, if any).\n\nAny authenticated user may read their own identity — no object permission is\ninvolved. Declared before the greedy single-segment ``/{member_id}`` route so\nit is matched first. ``member_id`` is null when the account has no linked\n``Member`` (e.g. a pure administrator login).\n\n``grants`` is what the caller holds by its roles, capability by capability\nwith the scopes (``access.policy.Grants.held``), so the client can tell\nwhat it may do without a codename. ``permissions`` (the codenames of the old\ntables) is kept until the client no longer reads it.",
         "tags": [
           "members"
         ],
@@ -19282,29 +19282,6 @@
         "title": "HiddenFields",
         "type": "object"
       },
-      "LeadsOut": {
-        "description": "The groups and excursions the caller's member leads today: what the\nscopes ``led_groups`` and ``led_excursions`` reach. Empty without a member.",
-        "properties": {
-          "groups": {
-            "default": [],
-            "items": {
-              "type": "integer"
-            },
-            "title": "Groups",
-            "type": "array"
-          },
-          "excursions": {
-            "default": [],
-            "items": {
-              "type": "integer"
-            },
-            "title": "Excursions",
-            "type": "array"
-          }
-        },
-        "title": "LeadsOut",
-        "type": "object"
-      },
       "MeOut": {
         "description": "The authenticated user's own identity.\n\nDrives the SPA's top bar (name → profile link) and the personal (\"Meine …\")\nviews. ``member_id`` is null for accounts without a linked ``Member``; the\nfrontend then falls back to the username for display and hides the personal\nsection.",
         "properties": {
@@ -19365,14 +19342,6 @@
             },
             "title": "Grants",
             "type": "object"
-          },
-          "leads": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/LeadsOut"
-              }
-            ],
-            "description": "The groups and excursions the scopes `led_groups` and `led_excursions` of `grants` reach: those the caller's member leads today."
           },
           "hidden_fields": {
             "allOf": [

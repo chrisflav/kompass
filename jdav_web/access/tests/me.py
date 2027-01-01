@@ -1,4 +1,4 @@
-"""``GET /members/me`` says what the caller holds: ``grants`` and ``leads``."""
+"""``GET /members/me`` says what the caller holds: ``grants``."""
 
 from contrib.testing import ApiTestMixin
 from django.contrib.auth.models import User
@@ -44,14 +44,8 @@ class MeGrantsTestCase(AccessFixture, ApiTestMixin, TestCase):
                 "statements.edit": [{"scope": "own", "groups": []}],
             },
         )
-        # The leader leads group A, the excursion of group A and one directly.
-        self.assertEqual(
-            body["leads"],
-            {
-                "groups": [self.group_a.pk],
-                "excursions": sorted([self.excursion_led.pk, self.excursion_group.pk]),
-            },
-        )
+        # Who leads what stays with the server: the scopes are answered there.
+        self.assertNotIn("leads", body)
         # Kept until the client no longer reads them.
         self.assertIn("capabilities", body)
         self.assertIn("permissions", body)
@@ -61,12 +55,11 @@ class MeGrantsTestCase(AccessFixture, ApiTestMixin, TestCase):
         assign(make_role("events.manage"), group=self.group_c)
         self.assertIn("events.manage", self.me(self.user)["grants"])
 
-    def test_an_account_without_a_member_leads_nothing(self):
+    def test_an_account_without_a_member_holds_its_own_grants(self):
         user = make_user("admin")
         assign(make_role("kompass.use", "accounts.view"), user=user)
         body = self.me(user)
         self.assertEqual(set(body["grants"]), {"kompass.use", "accounts.view"})
-        self.assertEqual(body["leads"], {"groups": [], "excursions": []})
 
     def test_a_superuser_holds_everything_but_kompass_use_at_all(self):
         user = User.objects.create_superuser("root", password="secret")

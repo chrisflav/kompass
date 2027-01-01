@@ -226,20 +226,20 @@ What the SPA reads
                                  {"scope": "groups", "groups": [17]}],
                 "ledgers.manage": [{"scope": "all", "groups": []}]}
 
-* ``leads``: the groups and excursions the member leads today, which
-  ``led_groups`` and ``led_excursions`` reach.
+Who leads which group or excursion is not sent: the ``led_*`` scopes are
+answered by the server.
 
 The capability names are the enum ``CapabilityName`` of the OpenAPI schema, so
 the SPA's checks are typed by them. The SPA asks them through one helper,
 ``frontend/src/api/me.ts``: ``usePermissions().has(capability, target?)``,
 ``hasAny(...)`` and ``useGrant(capability, target?)``. Without ``target`` it is
 any scope; ``"all"`` is scope ``all``, which is what ``authorize`` without an
-object asks (``Grants.can_all``, for a capability that has ``all``); an object
-(``{groups, excursion, creator, member}``) is reached by the scopes as
-``Grants.can`` would. Each check names the capability the guard of the
-endpoint behind the button or entry asks for, at the scope it asks for it.
-Where the API sends per-object ``permissions`` flags, those still decide for
-the object. ``capabilities`` (the guards' own answers) and ``permissions`` (the
+object asks (``Grants.can_all``, for a capability that has ``all``). It does
+not answer for an object: ``Grants.can`` also refuses objects the capability
+does not apply to and skips scopes that do not apply to the object's model, so
+the object's own ``permissions`` flags (``allows``) decide. Each check names
+the capability the guard of the endpoint behind the button or entry asks for,
+at the scope it asks for it. ``capabilities`` (the guards' own answers) and ``permissions`` (the
 old codenames) are still sent; phase 6 removes ``permissions``.
 
 The role editor

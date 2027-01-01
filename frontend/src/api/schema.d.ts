@@ -289,9 +289,8 @@ export interface paths {
          *     ``Member`` (e.g. a pure administrator login).
          *
          *     ``grants`` is what the caller holds by its roles, capability by capability
-         *     with the scopes (``access.policy.Grants.held``), and ``leads`` the groups
-         *     and excursions the ``led_*`` scopes reach, so the client can tell what it
-         *     may do without a codename. ``permissions`` (the codenames of the old
+         *     with the scopes (``access.policy.Grants.held``), so the client can tell
+         *     what it may do without a codename. ``permissions`` (the codenames of the old
          *     tables) is kept until the client no longer reads it.
          */
         get: operations["members_api_router_retrieve_me"];
@@ -7626,23 +7625,6 @@ export interface components {
             group: string[];
         };
         /**
-         * LeadsOut
-         * @description The groups and excursions the caller's member leads today: what the
-         *     scopes ``led_groups`` and ``led_excursions`` reach. Empty without a member.
-         */
-        LeadsOut: {
-            /**
-             * Groups
-             * @default []
-             */
-            groups: number[];
-            /**
-             * Excursions
-             * @default []
-             */
-            excursions: number[];
-        };
-        /**
          * MeOut
          * @description The authenticated user's own identity.
          *
@@ -7683,8 +7665,6 @@ export interface components {
             grants?: {
                 [key: string]: components["schemas"]["ScopeOut"][];
             };
-            /** @description The groups and excursions the scopes `led_groups` and `led_excursions` of `grants` reach: those the caller's member leads today. */
-            leads?: components["schemas"]["LeadsOut"];
             /**
              * @default {
              *       "member": [],

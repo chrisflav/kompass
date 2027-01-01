@@ -102,7 +102,6 @@ describe("useMe fallbacks", () => {
       is_superuser: false,
       permissions: [],
       grants: {},
-      leads: { groups: [], excursions: [] },
       hidden_fields: {},
     });
   });

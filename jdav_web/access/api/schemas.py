@@ -20,14 +20,6 @@ class ScopeOut(Schema):
     groups: list[int] = []
 
 
-class LeadsOut(Schema):
-    """The groups and excursions the caller's member leads today: what the
-    scopes ``led_groups`` and ``led_excursions`` reach. Empty without a member."""
-
-    groups: list[int] = []
-    excursions: list[int] = []
-
-
 #: Every capability the caller holds, with its scopes. A capability without
 #: scopes is held at ``all``; one the caller does not hold is absent.
 GrantsOut = dict[CapabilityName, list[ScopeOut]]
@@ -49,13 +41,6 @@ def grants_out(grants):
             for grant in sorted(held, key=lambda g: (g.scope.value, sorted(g.group_ids)))
         ]
         for name, held in grants.held().items()
-    }
-
-
-def leads_out(grants):
-    return {
-        "groups": sorted(grants.led_group_ids),
-        "excursions": sorted(grants.led_excursion_ids),
     }
 
 

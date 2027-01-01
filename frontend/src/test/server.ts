@@ -98,7 +98,6 @@ export const DEFAULT_ME = {
     "accounts.view",
     "accounts.manage",
   ),
-  leads: { groups: [] as number[], excursions: [] as number[] },
   // Every capability: tests of a hidden entry or button narrow these.
   capabilities: {
     has_member: true,
