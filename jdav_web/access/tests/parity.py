@@ -472,7 +472,8 @@ class SignupGroupCaseTestCase(TestCase):
         group = AuthGroup.objects.get(name=SIGNUP_GROUP)
         group.name = SIGNUP_GROUP.lower()
         group.save()
-        if not AuthGroup.objects.filter(pk=group.pk, name=SIGNUP_GROUP).exists():  # pragma: no cover
+        same = AuthGroup.objects.filter(pk=group.pk, name=SIGNUP_GROUP).exists()
+        if not same:  # pragma: no cover - only where names compare by case
             self.skipTest("this database compares names by case")
         importer.run()
         role = Role.objects.get(origin=f"auth.group:{group.pk}")
