@@ -114,11 +114,10 @@ def _subject(assignment):
     return {"kind": "member", "id": assignment.member_id, "name": assignment.member.name}
 
 
-def _assignment(request, assignment, today):
-    flags = {
-        "change": allowed(guards.guard_change_assignment, request, assignment),
-    }
-    flags["delete"] = flags["change"]
+def _assignment(assignment, may_assign, today):
+    """``may_assign``: whether the caller may assign the role, which changing
+    or deleting a manual assignment of it takes (``guard_change_assignment``)."""
+    may = may_assign and assignment.source == RoleAssignment.MANUAL
     return {
         "id": assignment.pk,
         "subject": _subject(assignment),
@@ -128,7 +127,7 @@ def _assignment(request, assignment, today):
         and (assignment.valid_to is None or assignment.valid_to >= today),
         "source": assignment.source,
         "comment": assignment.comment,
-        "permissions": flags,
+        "permissions": {"change": may, "delete": may},
     }
 
 
@@ -137,10 +136,12 @@ def _detail(request, pk):
     grants = role.grants.prefetch_related("groups").order_by("capability", "scope")
     assignments = (
         RoleAssignment.objects.filter(role=role)
-        .select_related("role", "user", "group", "member")
+        .select_related("user", "group", "member")
         .order_by("-valid_from", "pk")
     )
     today = timezone.localdate()
+    may_change = allowed(guards.guard_change_role, request, role)
+    may_assign = allowed(guards.guard_assign_role, request, role)
     return {
         **_brief(role),
         "grants": [
@@ -151,11 +152,11 @@ def _detail(request, pk):
             }
             for grant in grants
         ],
-        "assignments": [_assignment(request, a, today) for a in assignments],
+        "assignments": [_assignment(a, may_assign, today) for a in assignments],
         "permissions": {
-            "change": allowed(guards.guard_change_role, request, role),
-            "delete": allowed(guards.guard_change_role, request, role),
-            "assign": allowed(guards.guard_assign_role, request, role),
+            "change": may_change,
+            "delete": may_change,
+            "assign": may_assign,
         },
     }
 
