@@ -5123,7 +5123,8 @@ export interface paths {
         put?: never;
         /**
          * Create Role
-         * @description A new role with ``grants``, each of which the caller must cover.
+         * @description A new role with ``grants``, each of which the caller must cover;
+         *     ``template``, the key of the built-in role it starts from, is recorded.
          */
         post: operations["access_api_router_create_role"];
         delete?: never;
@@ -5169,7 +5170,9 @@ export interface paths {
         put?: never;
         /**
          * Assign Role
-         * @description Give the role to an account, a member or a member group.
+         * @description Give the role to an account, a (confirmed) member or a member group,
+         *     from today or later, and no longer than the caller covers its grants
+         *     (:func:`guards.check_validity`).
          */
         post: operations["access_api_router_assign_role"];
         delete?: never;
@@ -5198,7 +5201,8 @@ export interface paths {
         /**
          * Update Assignment
          * @description Change the validity or the comment of an assignment made by hand;
-         *     ending one sets ``valid_to``.
+         *     ending one sets ``valid_to``. Moving the start or the end out is checked
+         *     as a new assignment is (:func:`guards.check_validity`).
          */
         patch: operations["access_api_router_update_assignment"];
         trace?: never;
@@ -5213,7 +5217,8 @@ export interface paths {
         /**
          * Search Subjects
          * @description Accounts, members and member groups whose name contains every word of
-         *     ``q``, for picking whom to assign a role to.
+         *     ``q``, for picking whom to assign a role to: the accounts and members
+         *     the caller may name (the module docstring).
          */
         get: operations["access_api_router_search_subjects"];
         put?: never;
@@ -13276,7 +13281,7 @@ export interface components {
             /** Id */
             id: number;
             /** Name */
-            name: string;
+            name?: string | null;
         };
         /** RoleIn */
         RoleIn: {
@@ -13292,6 +13297,11 @@ export interface components {
              * @default []
              */
             grants: components["schemas"]["GrantIn"][];
+            /**
+             * Template
+             * @default
+             */
+            template: string;
         };
         /** RolePatch */
         RolePatch: {
@@ -13305,7 +13315,8 @@ export interface components {
         /**
          * AssignmentIn
          * @description Exactly one of ``user_id``, ``member_id`` and ``group_id``. From today
-         *     and without an end unless given.
+         *     and without an end unless given; not from a past day, and not beyond the
+         *     caller's own cover of the role's grants.
          */
         AssignmentIn: {
             /** User Id */

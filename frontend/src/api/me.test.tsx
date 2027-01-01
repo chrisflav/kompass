@@ -1,12 +1,33 @@
 import { act, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { holds, useGrant, useHiddenFields, usePermissions, useMe } from "./me";
+import { covers, holds, useGrant, useHiddenFields, usePermissions, useMe } from "./me";
 import type { HeldGrants, HeldScope } from "./me";
 import { renderHookWithApp } from "../test/utils";
 import { api, DEFAULT_ME, http, HttpResponse, server, useMe as mockMe } from "../test/server";
 
 const AT = (scope: HeldScope["scope"], groups: number[] = []): HeldScope => ({ scope, groups });
+
+describe("covers", () => {
+  const me = {
+    grants: {
+      "ledgers.manage": [{ scope: "all", groups: [] }],
+      "members.view": [{ scope: "groups", groups: [3, 4] }],
+      "members.edit": [{ scope: "all", groups: [] }],
+    } as HeldGrants,
+  };
+
+  it("answers as the role editor's check does", () => {
+    expect(covers(me, "ledgers.manage", null)).toBe(true);
+    expect(covers(me, "events.manage", null)).toBe(false);
+    expect(covers(undefined, "ledgers.manage", null)).toBe(false);
+    expect(covers(me, "members.edit", "led_groups")).toBe(true);
+    expect(covers(me, "members.view", "groups", [3])).toBe(true);
+    expect(covers(me, "members.view", "groups", [3, 5])).toBe(false);
+    expect(covers(me, "members.view", "groups")).toBe(true);
+    expect(covers(me, "members.view", "led_groups")).toBe(false);
+  });
+});
 
 describe("holds", () => {
   const me = {

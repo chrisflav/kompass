@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { ApiError, client, unwrap } from "../../api/http";
-import { usePermissions } from "../../api/me";
+import { covers, useMe, usePermissions, type CapabilityName } from "../../api/me";
 import { useApiMutation, useApiQuery } from "../../api/hooks";
 import { queryKeys } from "../../api/queries";
 import type { components } from "../../api/schema";
@@ -30,6 +30,7 @@ type RoleOut = components["schemas"]["RoleOut"];
 type GrantIn = components["schemas"]["GrantIn"];
 type AssignmentOut = components["schemas"]["AssignmentOut"];
 type Scope = components["schemas"]["Scope"];
+type SubjectOut = components["schemas"]["SubjectOut"];
 
 const ROLES = ["access", "roles"];
 const REGISTRY = ["access", "capabilities"];
@@ -45,6 +46,11 @@ const HELD_BY: Record<string, string> = {
 const SUBJECT_KINDS = { user: "Konto", member: "Mitglied", group: "Gruppe" } as const;
 type SubjectKind = keyof typeof SUBJECT_KINDS;
 const SOURCES: Record<string, string> = { manual: "von Hand", oidc: "OIDC", migration: "übernommen" };
+
+/** The name of an account or member the caller may see; the API sends none for the others. */
+function subjectName(subject: SubjectOut) {
+  return subject.name ?? `nicht sichtbar (#${subject.id})`;
+}
 
 function useRegistry() {
   return useApiQuery(REGISTRY, () => unwrap(client.GET("/api/access/capabilities")));
@@ -138,7 +144,12 @@ function RoleCreateForm({ onDone }: { onDone: () => void }) {
       const chosen = registry.data?.templates.find((t) => t.key === template);
       return unwrap(
         client.POST("/api/access/roles", {
-          body: { name, description: description || chosen?.description || "", grants: chosen?.grants ?? [] },
+          body: {
+            name,
+            description: description || chosen?.description || "",
+            grants: chosen?.grants ?? [],
+            template: chosen?.key ?? "",
+          },
         }),
       );
     },
@@ -293,7 +304,7 @@ function RoleDetailBody({ role, registry }: { role: RoleOut; registry: Registry 
           {
             label: "Herkunft",
             value:
-              "Übernommen aus den Rechtegruppen, Zugriffslisten und Finanzrollen. Ihre Rechte änderst du dort; vergeben kannst du sie auch hier.",
+              "Übernommen aus den Rechtegruppen, Zugriffslisten und Finanzrollen. Ihre Rechte und wer sie hat änderst du dort.",
           },
         ]
       : []),
@@ -422,7 +433,8 @@ function GrantsView({ registry, role }: { registry: Registry; role: RoleOut }) {
 /**
  * One row per capability, by section: a checkbox for one without scopes, one
  * per scope for a scoped one (a role may hold several), and the groups for
- * "bestimmte Gruppen". Labels come from the registry.
+ * "bestimmte Gruppen". Labels come from the registry. What the caller does not
+ * hold itself is marked: the API refuses to hand it out.
  */
 export function GrantsEditor({
   registry,
@@ -445,6 +457,14 @@ export function GrantsEditor({
   const setGroups = (name: string, ids: number[]) =>
     onChange(grants.map((g) => (g.capability === name && g.scope === "groups" ? { ...g, groups: ids } : g)));
   const groupOptions = registry.groups.map((g) => ({ value: g.id, label: g.name }));
+  const me = useMe().data;
+  const missing = (name: string, scope: Scope | null) =>
+    !covers(me, name as CapabilityName, scope, scope === "groups" ? find(name, scope)?.groups : []) && (
+      <span className="muted grant-missing" title="Du kannst nur vergeben, was du selbst hast.">
+        {" "}
+        (hast du nicht)
+      </span>
+    );
 
   return (
     <>
@@ -463,6 +483,7 @@ export function GrantsEditor({
                       onChange={(e) => toggle(c.name, null, e.target.checked)}
                     />{" "}
                     {c.label}
+                    {missing(c.name, null)}
                   </label>
                 ) : (
                   <>
@@ -476,6 +497,7 @@ export function GrantsEditor({
                           onChange={(e) => toggle(c.name, scope, e.target.checked)}
                         />{" "}
                         {scopeLabel[scope]}
+                        {missing(c.name, scope)}
                       </label>
                     ))}
                     {find(c.name, "groups") && (
@@ -544,7 +566,7 @@ function Holders({ role }: { role: RoleOut }) {
         rowKey={(a) => a.id}
         empty="Niemand hat diese Rolle durch eine Zuweisung."
         columns={[
-          { header: "Wer", cell: (a) => `${SUBJECT_KINDS[a.subject.kind as SubjectKind]}: ${a.subject.name}` },
+          { header: "Wer", cell: (a) => `${SUBJECT_KINDS[a.subject.kind as SubjectKind]}: ${subjectName(a.subject)}` },
           { header: "Von", cell: (a) => formatDate(a.valid_from) },
           { header: "Bis", cell: (a) => (a.valid_to ? formatDate(a.valid_to) : "—") },
           {
@@ -573,7 +595,7 @@ function Holders({ role }: { role: RoleOut }) {
                     onClick={async () => {
                       if (
                         await confirm({
-                          message: `Die Zuweisung an ${a.subject.name} löschen? Beenden behält sie im Verlauf.`,
+                          message: `Die Zuweisung an ${subjectName(a.subject)} löschen? Beenden behält sie im Verlauf.`,
                           danger: true,
                           confirmLabel: "Löschen",
                         })
@@ -617,10 +639,14 @@ function Dates({
 }) {
   return (
     <>
-      <Field label="Gültig ab" hint="Leer: ab heute.">
+      <Field label="Gültig ab" hint="Leer: ab heute. Nicht in der Vergangenheit.">
         <input type="date" value={from} onChange={(e) => onFrom(e.target.value)} />
+        {errors.valid_from && <div className="field-error">{errors.valid_from.join(" ")}</div>}
       </Field>
-      <Field label="Gültig bis" hint="Leer: ohne Ende. Der Tag zählt noch mit.">
+      <Field
+        label="Gültig bis"
+        hint="Leer: ohne Ende. Der Tag zählt noch mit. Höchstens so lange, wie du die Rechte der Rolle selbst hast."
+      >
         <input type="date" value={to} onChange={(e) => onTo(e.target.value)} />
         {errors.valid_to && <div className="field-error">{errors.valid_to.join(" ")}</div>}
       </Field>
@@ -710,8 +736,8 @@ function AssignForm({ role, onDone }: { role: RoleOut; onDone: () => void }) {
             {matches.length === 0 && <li className="muted">Keine Treffer.</li>}
             {matches.map((m) => (
               <li key={m.id}>
-                <Button type="button" variant="ghost" onClick={() => setSubject({ id: m.id, name: m.name })}>
-                  {m.name}
+                <Button type="button" variant="ghost" onClick={() => setSubject({ id: m.id, name: subjectName(m) })}>
+                  {subjectName(m)}
                 </Button>
               </li>
             ))}
@@ -781,7 +807,7 @@ function AssignmentForm({
       }}
     >
       <p>
-        {SUBJECT_KINDS[assignment.subject.kind as SubjectKind]}: <strong>{assignment.subject.name}</strong>
+        {SUBJECT_KINDS[assignment.subject.kind as SubjectKind]}: <strong>{subjectName(assignment.subject)}</strong>
       </p>
       <Refusal error={refusal} />
       <Dates from={from} to={to} onFrom={setFrom} onTo={setTo} errors={errors} />

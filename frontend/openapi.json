@@ -13428,7 +13428,7 @@
             }
           }
         },
-        "description": "A new role with ``grants``, each of which the caller must cover.",
+        "description": "A new role with ``grants``, each of which the caller must cover;\n``template``, the key of the built-in role it starts from, is recorded.",
         "tags": [
           "access"
         ],
@@ -13588,7 +13588,7 @@
             }
           }
         },
-        "description": "Give the role to an account, a member or a member group.",
+        "description": "Give the role to an account, a (confirmed) member or a member group,\nfrom today or later, and no longer than the caller covers its grants\n(:func:`guards.check_validity`).",
         "tags": [
           "access"
         ],
@@ -13645,7 +13645,7 @@
             }
           }
         },
-        "description": "Change the validity or the comment of an assignment made by hand;\nending one sets ``valid_to``.",
+        "description": "Change the validity or the comment of an assignment made by hand;\nending one sets ``valid_to``. Moving the start or the end out is checked\nas a new assignment is (:func:`guards.check_validity`).",
         "tags": [
           "access"
         ],
@@ -13739,7 +13739,7 @@
             }
           }
         },
-        "description": "Accounts, members and member groups whose name contains every word of\n``q``, for picking whom to assign a role to.",
+        "description": "Accounts, members and member groups whose name contains every word of\n``q``, for picking whom to assign a role to: the accounts and members\nthe caller may name (the module docstring).",
         "tags": [
           "access"
         ],
@@ -32849,14 +32849,20 @@
             "type": "integer"
           },
           "name": {
-            "title": "Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           }
         },
         "required": [
           "kind",
-          "id",
-          "name"
+          "id"
         ],
         "title": "SubjectOut",
         "type": "object"
@@ -32879,6 +32885,11 @@
             },
             "title": "Grants",
             "type": "array"
+          },
+          "template": {
+            "default": "",
+            "title": "Template",
+            "type": "string"
           }
         },
         "required": [
@@ -32930,7 +32941,7 @@
         "type": "object"
       },
       "AssignmentIn": {
-        "description": "Exactly one of ``user_id``, ``member_id`` and ``group_id``. From today\nand without an end unless given.",
+        "description": "Exactly one of ``user_id``, ``member_id`` and ``group_id``. From today\nand without an end unless given; not from a past day, and not beyond the\ncaller's own cover of the role's grants.",
         "properties": {
           "user_id": {
             "anyOf": [

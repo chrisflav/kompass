@@ -169,6 +169,7 @@ describe("Rollen — list", () => {
       name: "Leitung",
       description: "Leitet Gruppen.",
       grants: [{ capability: "members.view", scope: "led_groups", groups: [] }],
+      template: "jugendleiter",
     });
     expect(await screen.findByText("Rolle angelegt.")).toBeInTheDocument();
     expect(await screen.findAllByText("Leitung")).not.toHaveLength(0);
@@ -256,6 +257,23 @@ describe("Rollen — a role's rights", () => {
     expect(await screen.findByText("Gespeichert.")).toBeInTheDocument();
   });
 
+  it("marks what the caller does not hold itself", async () => {
+    useMe({ grants: { ...grant("roles.manage", "ledgers.manage", "members.view@led_groups"), "members.view": [{ scope: "groups", groups: [3] }, { scope: "led_groups", groups: [] }] } });
+    roleReturns();
+    const { user } = renderRoute("/kompass/roles/1");
+    await user.click(await screen.findByRole("button", { name: "Bearbeiten" }));
+    const row = (label: string) => screen.getByLabelText(label, { exact: false }).closest("label") as HTMLElement;
+    expect(row("Kassen verwalten")).not.toHaveTextContent("hast du nicht");
+    expect(row("Termine verwalten")).toHaveTextContent("hast du nicht");
+    expect(row("Mitglieder ansehen: meine Gruppen")).not.toHaveTextContent("hast du nicht");
+    expect(row("Mitglieder ansehen: alle")).toHaveTextContent("hast du nicht");
+    // Kletterkobolde is held; adding Gipfelstürmer is not.
+    expect(row("Mitglieder ansehen: bestimmte Gruppen")).not.toHaveTextContent("hast du nicht");
+    await user.click(screen.getByRole("button", { name: /Gruppen wählen/ }));
+    await user.click(within(document.querySelector(".ms-dropdown") as HTMLElement).getByText("Gipfelstürmer"));
+    expect(row("Mitglieder ansehen: bestimmte Gruppen")).toHaveTextContent("hast du nicht");
+  });
+
   it("shows the refusal of a change on the page, and leaves editing on Abbrechen", async () => {
     roleReturns();
     server.use(http.patch(api("/api/access/roles/1"), () => HttpResponse.json(REFUSAL, { status: 403 })));
@@ -319,11 +337,14 @@ describe("Rollen — holders", () => {
           comment: "",
           permissions: { change: false, delete: false },
         },
+        // An account the caller may not see: the API sends no name.
+        { ...ASSIGNMENT, id: 11, subject: { kind: "user", id: 12, name: null }, source: "oidc", permissions: { change: false, delete: false } },
       ],
     });
     renderRoute("/kompass/roles/1");
     expect(await screen.findByText("Mitglied: Anna Alpin")).toBeInTheDocument();
     expect(screen.getByText("Gruppe: Kletterkobolde")).toBeInTheDocument();
+    expect(screen.getByText("Konto: nicht sichtbar (#12)")).toBeInTheDocument();
     expect(screen.getByText("übernommen")).toBeInTheDocument();
     expect(screen.getByText("von Hand")).toBeInTheDocument();
     // Only the assignment made by hand has actions.

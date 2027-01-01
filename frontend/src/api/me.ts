@@ -131,6 +131,26 @@ export function holds(
 }
 
 /**
+ * Whether `me` may hand out `capability` at `scope` (null for one without
+ * scopes) on `groups`: it holds the capability at `all`, or at the same scope,
+ * and for `groups` at groups including all of `groups`. The role editor's
+ * check (`Grants.covers`, section 2.7), for marking what the API would refuse.
+ */
+export function covers(
+  me: Pick<Me, "grants"> | undefined,
+  capability: CapabilityName,
+  scope: HeldScope["scope"] | null,
+  groups: number[] = [],
+): boolean {
+  const held = me?.grants[capability];
+  if (!held?.length) return false;
+  if (scope === null) return true;
+  return held.some(
+    (g) => g.scope === "all" || (g.scope === scope && (scope !== "groups" || groups.every((id) => g.groups.includes(id)))),
+  );
+}
+
+/**
  * What the user may do, for hiding actions the API would refuse.
  *
  * Purely cosmetic: the API re-checks every request. Each check names the
