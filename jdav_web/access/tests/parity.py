@@ -10,6 +10,7 @@ fixture, and accepts only the differences named in :data:`INTENDED`.
 
 import io
 
+from django.contrib.auth.models import Group as AuthGroup
 from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -91,12 +92,13 @@ def obj_locked(name, obj, user):
 
 
 def label(obj):
-    for attr in ("short_description", "prename", "name", "subject", "title"):
-        if getattr(obj, attr, None):
-            excursion = getattr(obj, "excursion", None) if attr == "short_description" else None
-            suffix = f"@{excursion.name}" if excursion is not None else ""
-            return f"{type(obj).__name__}:{getattr(obj, attr)}{suffix}"
-    raise AssertionError(obj)
+    """A name for ``obj`` that doesn't depend on ids: its first named field."""
+    attr = next(
+        a for a in ("short_description", "prename", "name", "subject", "title") if hasattr(obj, a)
+    )
+    excursion = getattr(obj, "excursion", None) if attr == "short_description" else None
+    suffix = f"@{excursion.name}" if excursion is not None else ""
+    return f"{type(obj).__name__}:{getattr(obj, attr)}{suffix}"
 
 
 class ImportMixin:
@@ -276,6 +278,25 @@ class LudwigsburgImportTestCase(ImportMixin, LudwigsburgFixture, TestCase):
         ):
             holders = set(role.assignments.valid_at(day).values_list("member_id", flat=True))
             self.assertEqual(holders, set(FinanceRole.roles_at(day).get("kassenwart", ())), day)
+
+    def test_names_are_unique(self):
+        # A permission group named like the base role: the one planned later yields.
+        AuthGroup.objects.create(name="Kompass")
+        importer.run()
+        self.assertEqual(Role.objects.get(origin="kompass").name, "Kompass (2)")
+
+    def test_the_text_of_every_section(self):
+        comparison = importer.Comparison(
+            accounts={1: ({"a"}, {"a"})},
+            unknown={},
+            dropped={},
+            finance_lost=["kassenwart: member 1, 2020-01-01 to open"],
+            finance_gained=["kassenwart: member 2, 2020-01-01 to open"],
+        )
+        text = comparison.text()
+        self.assertIn("finance role kassenwart: member 1", text)
+        self.assertIn("finance role kassenwart: member 2", text)
+        self.assertIn("REFUSED", text)
 
     def test_dry_run_command(self):
         state = self.state()

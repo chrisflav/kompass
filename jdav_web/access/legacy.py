@@ -43,7 +43,7 @@ class Old:
     drafts_only: bool = False
 
 
-def scope_queryset(user, queryset, model=None):
+def scope_queryset(user, queryset, model):
     """Restrict ``queryset`` to the objects ``user`` is allowed to list.
 
     The rules the admin's ``FilteredQuerysetAdminMixin.get_queryset`` applied:
@@ -55,8 +55,6 @@ def scope_queryset(user, queryset, model=None):
     * Without ``list_global`` the member-scoped filter is applied; users without a
       linked ``member`` see nothing.
     """
-    if model is None:
-        model = queryset.model
     opts = model._meta
     list_global_perm = "{}.list_global_{}".format(opts.app_label, opts.model_name)
     if user.has_perm(list_global_perm):
