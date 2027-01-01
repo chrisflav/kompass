@@ -11,7 +11,6 @@ led_excursions ``excursions`` an excursion the member leads (directly or
                               through one of its groups)
 own            ``creator``    the member
 self           ``members``    the member
-members(m)     ``members``    a member in ``m``
 ============== ============== ============================================
 
 An adapter names, per model, the field path of each relation it has
@@ -36,7 +35,6 @@ RELATIONS = {
     Scope.LED_EXCURSIONS: "excursions",
     Scope.OWN: "creator",
     Scope.SELF: "members",
-    Scope.MEMBERS: "members",
 }
 
 

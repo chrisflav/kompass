@@ -6,8 +6,11 @@ the time of the check. Nothing derived from them is stored.
 
 Scopes are not a chain. The only order between them is the one the escalation
 check needs (:func:`covers`): ``all`` covers every scope, ``groups(A)`` covers
-``groups(B)`` if ``A ⊇ B`` (the same for ``members``), and every other scope
-covers only itself.
+``groups(B)`` if ``A ⊇ B``, and every other scope covers only itself.
+
+There is no scope naming single members: the member access lists'
+``*_members`` fields it would have replaced were not used on the production
+databases (decision D4), so it was dropped.
 """
 
 from dataclasses import dataclass
@@ -24,26 +27,22 @@ class Scope(models.TextChoices):
     OWN = "own", _("created by me")
     SELF = "self", _("only myself")
     GROUPS = "groups", _("selected groups")
-    MEMBERS = "members", _("selected members")
 
 
-#: The scopes that name their objects in the grant (``groups(H)``, ``members(m)``).
-PARAMETRISED = frozenset({Scope.GROUPS, Scope.MEMBERS})
+#: The scopes that name their objects in the grant (``groups(H)``).
+PARAMETRISED = frozenset({Scope.GROUPS})
 
 
 @dataclass(frozen=True)
 class ScopeGrant:
-    """One grant's scope, with the groups or members it names."""
+    """One grant's scope, with the groups it names."""
 
     scope: Scope
     group_ids: frozenset[int] = field(default_factory=frozenset)
-    member_ids: frozenset[int] = field(default_factory=frozenset)
 
     def __str__(self):
         if self.scope == Scope.GROUPS:
             return "groups({})".format(",".join(map(str, sorted(self.group_ids))))
-        if self.scope == Scope.MEMBERS:
-            return "members({})".format(",".join(map(str, sorted(self.member_ids))))
         return str(self.scope.value)
 
 
@@ -59,6 +58,4 @@ def covers(held, wanted):
         return False
     if held.scope == Scope.GROUPS:
         return held.group_ids >= wanted.group_ids
-    if held.scope == Scope.MEMBERS:
-        return held.member_ids >= wanted.member_ids
     return True

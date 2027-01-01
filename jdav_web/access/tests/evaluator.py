@@ -95,10 +95,10 @@ class GrantsTestCase(AccessFixture, TestCase):
         # The member, and the grants.
         with self.assertNumQueries(2):
             Grants.for_user(user)
-        # And two more when grants name groups or members.
-        named = ("members.edit@groups", [self.group_b], [self.member_a])
+        # The member is loaded now; the grants, and one more when grants name groups.
+        named = ("members.edit@groups", [self.group_b])
         assign(make_role(named, "members.edit@led_groups"), user=self.user)
-        with self.assertNumQueries(3):
+        with self.assertNumQueries(2):
             grants = Grants.for_user(user)
         loaded = Member.objects.prefetch_related("group").filter(
             pk__in=[self.member_a.pk, self.leader.pk]
@@ -195,22 +195,25 @@ class GrantsTestCase(AccessFixture, TestCase):
         self.assertAllowed(grants, "statements.move_excursion", led, Freizeit)
         self.assertAllowed(grants, "statements.view", [self.statement_led], Statement)
 
-    def test_named_groups_and_members(self):
-        grants = self.grants(("members.delete@groups", [self.group_b], [self.member_a]))
+    def test_named_groups(self):
+        grants = self.grants(("members.delete@groups", [self.group_b]))
         self.assertEqual(grants.scopes("members.delete"), {Scope.GROUPS})
         self.assertAllowed(
             grants, "members.delete", [self.member_b, self.member_ab, self.registration_b], Member
         )
-        grants = self.grants(
-            ("registrations.manage@members", [self.group_b], [self.member_a, self.registration_a])
-        )
-        self.assertAllowed(grants, "registrations.manage", [self.registration_a], Member)
+        grants = self.grants(("registrations.manage@groups", [self.group_b]))
+        self.assertAllowed(grants, "registrations.manage", [self.registration_b], Member)
 
     def test_scopes_add_up(self):
         grants = self.grants(
-            "members.view@self", ("members.view@members", [], [self.member_b]), "members.view@own"
+            "members.view@self", ("members.view@groups", [self.group_b]), "members.view@own"
         )
-        self.assertAllowed(grants, "members.view", [self.leader, self.member_b], Member)
+        self.assertAllowed(
+            grants,
+            "members.view",
+            [self.leader, self.member_b, self.member_ab, self.registration_b],
+            Member,
+        )
 
     def test_relation_scopes_need_a_member(self):
         user = make_user("ohne")

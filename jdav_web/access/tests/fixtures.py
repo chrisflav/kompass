@@ -57,17 +57,16 @@ def make_excursion(name, leaders=(), groups=()):
 
 
 def make_role(*grants, name=None, **kwargs):
-    """A role with ``grants``: ``"cap"``, ``"cap@scope"``, or ``("cap@scope", groups,
-    members)`` for the scopes that name them."""
+    """A role with ``grants``: ``"cap"``, ``"cap@scope"``, or ``("cap@groups", groups)``
+    for the scope that names them."""
     role = Role.objects.create(name=name or "Rolle {}".format(Role.objects.count()), **kwargs)
     for grant in grants:
-        groups, members = (), ()
+        groups = ()
         if isinstance(grant, tuple):
-            grant, groups, members = grant
+            grant, groups = grant
         capability, _, scope = grant.partition("@")
         row = Grant.objects.create(role=role, capability=capability, scope=scope)
         row.groups.set(groups)
-        row.members.set(members)
     return role
 
 

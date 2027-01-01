@@ -72,8 +72,7 @@ class Role(models.Model):
 
 class Grant(models.Model):
     """One capability of a role, with its scope (empty for a capability
-    without scopes) and, for ``groups``/``members``, the groups or members it
-    names."""
+    without scopes) and, for ``groups``, the groups it names."""
 
     role = models.ForeignKey(
         Role, verbose_name=_("Role"), on_delete=models.CASCADE, related_name="grants"
@@ -84,9 +83,6 @@ class Grant(models.Model):
     )
     groups = models.ManyToManyField(
         "members.Group", verbose_name=_("Groups"), blank=True, related_name="+"
-    )
-    members = models.ManyToManyField(
-        "members.Member", verbose_name=_("Members"), blank=True, related_name="+"
     )
 
     class Meta:

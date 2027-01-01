@@ -12,8 +12,8 @@
 An account holds the grants of every role assigned, on the day asked about,
 to the account, to its member, or to a member group its member is in.
 Loading them is one query (and one for the account's member, unless it is
-loaded already), plus one each for the groups and the members named by
-``groups(…)``/``members(…)`` grants, where there are any. The groups and
+loaded already), plus one for the groups named by ``groups(…)`` grants,
+where there are any. The groups and
 excursions the member leads are one query each, made the first time a check
 needs them. Everything after that is set logic on the object's loaded fields
 (:mod:`access.adapters`), and ``q`` builds filters from literal id lists.
@@ -90,10 +90,9 @@ class Grants:
         rows = list(Grant.objects.filter(role__in=roles).values_list("pk", "capability", "scope"))
         named = [pk for pk, _capability, scope in rows if scope in PARAMETRISED]
         group_ids = _links(Grant.groups.through, "group_id", named)
-        member_ids = _links(Grant.members.through, "member_id", named)
         held = {}
         for pk, name, scope in rows:
-            grant = _scope_grant(name, scope, group_ids.get(pk, ()), member_ids.get(pk, ()))
+            grant = _scope_grant(name, scope, group_ids.get(pk, ()))
             if grant is not None:
                 held.setdefault(name, set()).add(grant)
         return held
@@ -133,8 +132,6 @@ class Grants:
             return grant.group_ids
         if scope == Scope.LED_EXCURSIONS:
             return self.led_excursion_ids
-        if scope == Scope.MEMBERS:
-            return grant.member_ids
         # own, self
         return frozenset() if self.member is None else frozenset({self.member.pk})
 
@@ -200,7 +197,7 @@ def _links(through, column, grant_ids):
     return links
 
 
-def _scope_grant(name, scope, group_ids, member_ids):
+def _scope_grant(name, scope, group_ids):
     """The grant a row stands for, or ``None`` for a row that doesn't fit the
     registry (an unknown capability, a scope it doesn't take): those grant
     nothing."""
@@ -211,7 +208,7 @@ def _scope_grant(name, scope, group_ids, member_ids):
         return None if scope else EVERYTHING
     if scope not in capability.scopes:
         return None
-    return ScopeGrant(Scope(scope), frozenset(group_ids), frozenset(member_ids))
+    return ScopeGrant(Scope(scope), frozenset(group_ids))
 
 
 def _adapter(capability, model):
