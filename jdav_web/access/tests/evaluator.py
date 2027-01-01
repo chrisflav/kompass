@@ -29,6 +29,7 @@ from ..models import Grant
 from ..models import RoleAssignment
 from ..policy import Grants
 from ..scopes import Scope
+from ..scopes import ScopeGrant
 from .fixtures import AccessFixture
 from .fixtures import assign
 from .fixtures import make_member
@@ -50,6 +51,22 @@ class GrantsTestCase(AccessFixture, TestCase):
         filtered = model._base_manager.filter(grants.q(capability, model))
         self.assertEqual(set(filtered), set(allowed), capability)
         self.assertEqual(filtered.count(), len(set(allowed)), "no duplicate rows")
+
+    def test_covers_asks_for_a_scope_reaching_the_wanted_one(self):
+        named = ("members.view@groups", [self.group_a])
+        assign(make_role(named, "members.edit@led_groups", "members.create"), user=self.user)
+        grants = Grants.for_user(self.user)
+        only_a = ScopeGrant(Scope.GROUPS, frozenset({self.group_a.pk}))
+        both = ScopeGrant(Scope.GROUPS, frozenset({self.group_a.pk, self.group_b.pk}))
+        self.assertTrue(grants.covers("members.view", only_a))
+        self.assertTrue(grants.covers("members.list", only_a))  # view implies list
+        self.assertFalse(grants.covers("members.view", both))
+        # Leading a group is not naming it: leadership changes.
+        self.assertFalse(grants.covers("members.edit", only_a))
+        self.assertFalse(grants.covers("members.delete", only_a))
+        # A capability without scopes is held or not.
+        self.assertTrue(grants.covers("members.create", only_a))
+        self.assertFalse(grants.covers("members.edit_groups", only_a))
 
     def test_nothing_without_roles(self):
         grants = Grants.for_user(self.user)
