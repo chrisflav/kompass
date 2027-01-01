@@ -114,9 +114,15 @@ work. Numbers in parentheses are pull requests on
   of `roles.manage` create and edit roles, optionally from a template, and assign them to
   accounts, members and member groups with a start, an end and a comment. They can end an
   assignment (the row is kept) or remove it. Each of these steps is refused unless the caller
-  holds every right of the role at a scope covering it, and the refusal says what is missing. The
-  roles imported from the permission groups, access lists and finance roles are still edited
-  there. They can be assigned in the editor as well. The API is `/api/access/…`.
+  holds every right of the role at a scope covering it, and the refusal says what is missing. An
+  assignment starts today or later and ends no later than the caller holds those rights itself.
+  The roles imported from the permission groups, access lists and finance roles, and who holds
+  them, are still edited there. Holders are named only to whoever may see the accounts and
+  members. The API is `/api/access/…`.
+- **Adding a member to a group that holds a role** (changing the member, creating one, inviting
+  or promoting a waiting-list entry) takes `roles.manage` and every right of the group's roles,
+  as assigning them does. This is checked for the roles given in the editor as well as for those
+  from the group's access list.
 - `manage.py access_import` re-runs the import (`--dry-run`: only compare). The parity tests
   (`access/tests/parity.py`) rebuild the grants of the Ludwigsburg report and compare the old and
   the new decisions for every account, capability and object.

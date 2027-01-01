@@ -2011,9 +2011,12 @@ steps, in this order:
    *Rollen*): it lists every role with its grants and holders, creates and
    edits roles made in Kompass, and assigns any role but the implicit ones to
    accounts, members and member groups with validity dates, each write only if
-   the caller covers every grant of the role (2.7). The roles the import made
-   stay read-only there, because ``access.sync`` keeps them in step with the
-   old tables, which stay where those rights are edited. So the editor does not
+   the caller covers every grant of the role (2.7), and adding a member to a
+   group holding roles only if the caller covers theirs. An assignment does
+   not start in the past or outlast the caller's own cover. The roles the
+   import made stay read-only there, their holders included, because
+   ``access.sync`` keeps them in step with the old tables, which stay where
+   those rights are edited. So the editor does not
    yet replace the permission-group editor or the ACL inlines, and they are
    kept: they are dropped once the old tables stop being an editing surface
    (with phase 6), together with the "Rechte über diese Gruppe" view of 2.8.

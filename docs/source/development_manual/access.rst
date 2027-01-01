@@ -262,12 +262,35 @@ Reading takes ``roles.view`` or ``roles.manage``. Every write takes
 before and after a change (``access/api/guards.py``), the rule of 2.7 that the
 permission-group editor (``logindata/rights.py``) and the access lists
 (``members/api/acl.py``) apply. A refusal is a 403 naming what the caller
-lacks. The roles the import made are read-only (422), as are the assignments
-it made or OIDC will make; they can still be assigned by hand, and
-``access.sync`` never touches manual assignments or roles without an
-``origin``. The base role and the role of the relations are not assigned,
-and no role made here may grant ``kompass.use``: Kompass access stays on the
-account (2.10, X5 in phase 5).
+lacks. The covering check is ``access/escalation.py``, which adding a member
+to a member group goes through as well (``check_rights_groups``): the member
+then holds every role assigned to the group, whether the import made the
+assignment from the group's access list or the editor did, so the caller must
+cover those roles' grants too (2.7).
+
+The roles the import made are read-only (422), and so is who holds them: the
+import updates their grants in place and deletes them when their source goes,
+so a hand assignment would change or vanish unseen, and the finance rules read
+the finance roles' own assignments. The import names its roles after their
+source, and where a role made here has that name, the first free of
+"X (Import)", "X (Import 2)", …; the editor refuses names ending in
+"(Import)" or starting with "~" (the import's names while renaming). The
+assignments OIDC will make are read-only too. ``access.sync`` never touches
+manual assignments or roles without an ``origin``. The base role and the role
+of the relations are not assigned, and no role made here may grant
+``kompass.use``: Kompass access stays on the account (2.10, X5 in phase 5).
+
+An assignment starts today or later: nothing rewrites past days. It ends no
+later than the caller covers the role's grants itself
+(``escalation.covered_until``, by the caller's assignments through its
+account, member and groups, in force or starting later; none for a
+superuser), so a holder whose rights end cannot hand them out, to itself or
+to someone else, for longer. Bringing an end forward or changing the comment
+needs no more than assigning. Only confirmed members are assigned.
+
+The holders of a role and the picker of ``/subjects`` name an account only to
+whoever holds ``accounts.view`` or ``accounts.manage``, and a member only
+where ``members.list`` reaches it; the others come with ``name: null``.
 
 Not yet switched
 ================

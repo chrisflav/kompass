@@ -40,7 +40,8 @@ sie heute haben. Sehen darf das, wer das Recht *Rollen ansehen* oder *Rollen ver
   Umfang, der gelten soll. Bei *bestimmte Gruppen* wählst du die Gruppen dazu.
 - **Rolle vergeben**: unter *Inhaber\*innen* wählst du, ob ein Konto, ein Mitglied oder eine Gruppe
   die Rolle bekommt, suchst nach dem Namen und gibst, wenn nötig, Beginn, Ende und einen Kommentar
-  an.
+  an. Konten findest du nur, wenn du Konten ansehen darfst, Mitglieder nur, wenn du sie in der
+  Mitgliederliste siehst; die anderen Inhaber\*innen stehen dort als "nicht sichtbar".
 - **Beenden** setzt das Ende einer Zuweisung auf heute; sie bleibt im Verlauf stehen. *Entfernen*
   löscht sie ganz, etwa wenn sie ein Versehen war. *Ändern* passt Beginn, Ende oder Kommentar an.
 
@@ -52,9 +53,16 @@ Was du nicht vergeben kannst
   *alle* reicht für jeden Umfang, *bestimmte Gruppen* für dieselben oder weniger Gruppen. *meine
   Gruppen* reicht nicht für *bestimmte Gruppen*, auch wenn du diese Gruppen gerade leitest. Fehlt
   dir etwas, sagt Kompass, was: "Du kannst keine Rechte vergeben, die du selbst nicht hast:
-  Termine verwalten".
-- **Übernommene Rollen** änderst du nicht im Rollen-Editor, sondern in den Rechtegruppen,
-  Zugriffslisten und Finanzrollen, aus denen sie kommen. Vergeben kannst du sie hier trotzdem.
+  Termine verwalten". Was dir fehlt, ist beim Bearbeiten mit "(hast du nicht)" markiert.
+- **Nicht länger, als du die Rechte selbst hast.** Eine Zuweisung beginnt frühestens heute und
+  endet spätestens an dem Tag, an dem deine eigenen Rechte aus der Rolle enden. Hast du sie nur bis
+  Ende Juni, kannst du sie weder dir noch jemand anderem länger geben.
+- **Gruppen mit Rollen.** Hat eine Gruppe eine Rolle, hat sie jedes Mitglied der Gruppe. Wer ein
+  Mitglied in eine solche Gruppe aufnimmt, braucht deshalb *Rollen verwalten* und jedes Recht
+  dieser Rollen, genau wie beim Vergeben.
+- **Übernommene Rollen** änderst und vergibst du nicht im Rollen-Editor, sondern in den
+  Rechtegruppen, Zugriffslisten und Finanzrollen, aus denen sie kommen. Namen, die auf "(Import)"
+  enden oder mit "~" beginnen, sind für sie reserviert.
 - **Die Rolle Kompass** und die Rechte aus deinen Beziehungen (was du leitest, was du angelegt
   hast) hat man ohne Zuweisung. Sie lassen sich nicht vergeben.
 - **Den Kompass-Zugang selbst** gibt keine Rolle: er wird am Konto gesetzt
