@@ -242,6 +242,33 @@ Where the API sends per-object ``permissions`` flags, those still decide for
 the object. ``capabilities`` (the guards' own answers) and ``permissions`` (the
 old codenames) are still sent; phase 6 removes ``permissions``.
 
+The role editor
+===============
+
+``access/api/router.py`` (mounted at ``/api/access``) is the API of the SPA's
+*Verwaltung* > *Rollen*:
+
+* ``GET /capabilities``: the registry (label, section, scopes), the sections
+  (``capabilities.SECTIONS``), the scope labels, the templates
+  (``role_templates``, without ``kompass.use``) and the member groups;
+* ``GET /roles``, ``GET /roles/{id}``: the roles with their grants, their
+  assignments (subject, validity, source, comment) and per-object flags;
+* ``POST /roles``, ``PATCH /roles/{id}``, ``DELETE /roles/{id}``;
+* ``POST /roles/{id}/assignments``, ``PATCH`` and ``DELETE`` of one;
+* ``GET /subjects?q=``: accounts, members and member groups by name.
+
+Reading takes ``roles.view`` or ``roles.manage``. Every write takes
+``roles.manage`` and covering each grant of the role (``Grants.covers``),
+before and after a change (``access/api/guards.py``), the rule of 2.7 that the
+permission-group editor (``logindata/rights.py``) and the access lists
+(``members/api/acl.py``) apply. A refusal is a 403 naming what the caller
+lacks. The roles the import made are read-only (422), as are the assignments
+it made or OIDC will make; they can still be assigned by hand, and
+``access.sync`` never touches manual assignments or roles without an
+``origin``. The base role and the role of the relations are not assigned,
+and no role made here may grant ``kompass.use``: Kompass access stays on the
+account (2.10, X5 in phase 5).
+
 Not yet switched
 ================
 

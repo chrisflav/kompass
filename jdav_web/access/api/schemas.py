@@ -77,7 +77,7 @@ class CapabilityOut(Schema):
     scopes: list[Scope]
 
 
-class SectionOut(Schema):
+class CapabilitySection(Schema):
     key: str
     label: str
 
@@ -92,10 +92,14 @@ class TemplateOut(Schema):
 
 
 class RegistryOut(Schema):
+    """What the editor offers: the capabilities, the scopes, the templates,
+    and every member group, which a ``groups`` scope may name."""
+
     capabilities: list[CapabilityOut]
-    sections: list[SectionOut]
+    sections: list[CapabilitySection]
     scopes: list[ScopeChoice]
     templates: list[TemplateOut]
+    groups: list["GroupRef"]
 
 
 class GrantIn(Schema):
@@ -107,12 +111,13 @@ class GrantIn(Schema):
     groups: list[int] = []
 
 
-TemplateOut.model_rebuild()
-
-
 class GroupRef(Schema):
     id: int
     name: str
+
+
+TemplateOut.model_rebuild()
+RegistryOut.model_rebuild()
 
 
 class GrantOut(Schema):

@@ -4574,3 +4574,14 @@ a.tab {
   margin: 0;
   font-size: 0.85em;
 }
+
+/* The role editor: one row per capability, a checkbox per scope. */
+.grant-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+}
+.grant-scope {
+  white-space: nowrap;
+}

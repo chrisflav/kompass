@@ -47,8 +47,9 @@ _HELD_BY = {BASE_ROLE: "staff", RELATIONS_ROLE: "everyone"}
 
 @router.get("/capabilities", response=schemas.RegistryOut)
 def registry(request):
-    """Every capability with its label, section and scopes, and the built-in
-    role templates, for the editor: it names no capability itself."""
+    """Every capability with its label, section and scopes, the built-in role
+    templates and the member groups, for the editor: it names no capability
+    itself."""
     guards.guard_view_roles(request)
     return {
         "capabilities": [
@@ -75,6 +76,7 @@ def registry(request):
             }
             for template in role_templates.TEMPLATES
         ],
+        "groups": list(Group.objects.order_by("name").values("id", "name")),
     }
 
 

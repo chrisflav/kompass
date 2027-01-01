@@ -68,6 +68,7 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
         grants = [g for t in body["templates"] for g in t["grants"]]
         self.assertTrue(grants)
         self.assertNotIn("kompass.use", {g["capability"] for g in grants})
+        self.assertEqual([g["name"] for g in body["groups"]], ["A", "B", "C"])
 
     def test_reading_takes_roles_view_or_manage(self):
         for user in (self.viewer, self.editor):

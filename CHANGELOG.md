@@ -111,6 +111,13 @@ work. Numbers in parentheses are pull requests on
   - The *Berechtigungen* tab of a member appears only if the caller may also change the
     member, which reading the access list needs.
   - *2FA zurücksetzen* is no longer offered on a superuser's account to someone who isn't one.
+- **Rollen**: *Verwaltung* > *Rollen* lists every role with its rights and holders. Holders
+  of `roles.manage` create and edit roles, optionally from a template, and assign them to
+  accounts, members and member groups with a start, an end and a comment. They can end an
+  assignment (the row is kept) or remove it. Each of these steps is refused unless the caller
+  holds every right of the role at a scope covering it, and the refusal says what is missing. The
+  roles imported from the permission groups, access lists and finance roles are still edited
+  there. They can be assigned in the editor as well. The API is `/api/access/…`.
 - `manage.py access_import` re-runs the import (`--dry-run`: only compare). The parity tests
   (`access/tests/parity.py`) rebuild the grants of the Ludwigsburg report and compare the old and
   the new decisions for every account, capability and object.
