@@ -32,8 +32,8 @@ from django.utils import translation
 from django.utils.translation import gettext_lazy as _
 from logindata.models import AuthGroup
 from logindata.models import RegistrationPassword
-from logindata.rights import ACCOUNT_ROLES_NOT_HELD
 from logindata.rights import account_refusal
+from logindata.rights import ACCOUNT_ROLES_NOT_HELD
 from logindata.rights import MEMBER_RIGHTS
 from logindata.rights import STRONGER_ACCOUNT
 from mailer.models import EmailAddress

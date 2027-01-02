@@ -725,10 +725,7 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
             def wrapper(*args, **kwargs):
                 sql = [q["sql"] for q in queries.captured_queries]
                 locked.append(
-                    any(
-                        "FOR UPDATE" in q and table in q.split("FOR UPDATE")[0]
-                        for q in sql
-                    )
+                    any("FOR UPDATE" in q and table in q.split("FOR UPDATE")[0] for q in sql)
                 )
                 return check(*args, **kwargs)
 
