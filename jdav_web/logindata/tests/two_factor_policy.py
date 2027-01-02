@@ -5,6 +5,9 @@ import json
 import time
 import uuid
 
+from access.models import RoleAssignment
+from access.tests.fixtures import assign
+from access.tests.fixtures import make_role
 from contrib.api.auth import NO_ACCESS
 from contrib.api.auth import NO_ACCESS_CODE
 from contrib.api.auth import SETUP_REQUIRED
@@ -16,8 +19,10 @@ from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.core import mail
+from django.db import connection
 from django.test import override_settings
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from logindata import login_views
@@ -34,6 +39,7 @@ from logindata.models import UserTwoFactorPolicy
 from logindata.models import WebAuthnCredential
 from logindata.rights import EXEMPT_GROUP
 from logindata.rights import EXEMPT_OWN_ACCOUNT
+from logindata.rights import group_exemption_refusal
 from logindata.rights import MEMBER_RIGHTS
 from logindata.rights import SUPERUSER_ACCOUNT
 from members.models import DIVERSE
@@ -659,6 +665,67 @@ class EditRightsTestCase(TestCase):
         group = group_with("Kasse", None, self.superuser)
         self.assertRefused(self.set_group(group, NOT_REQUIRED), EXEMPT_GROUP)
         self.assertEqual(self.set_group(group, REQUIRED).status_code, 200)
+
+    def test_a_group_with_a_member_rights_holder_is_left_alone(self):
+        # The member's rights (leading a group) are its own, not a role: the
+        # bulk check group_exemption_refusal does for the whole group must
+        # still catch them.
+        lead_a_group(self.subject)
+        group = group_with("Kasse", None, self.subject)
+        self.assertRefused(self.set_group(group, NOT_REQUIRED), EXEMPT_GROUP)
+        self.assertEqual(self.set_group(group, NOT_REQUIRED, self.superuser).status_code, 200)
+
+    def test_a_group_with_an_uncovered_role_is_left_alone(self):
+        assign(make_role("events.manage", name="Termine"), user=self.subject)
+        group = group_with("Kasse", None, self.subject)
+        self.assertRefused(self.set_group(group, NOT_REQUIRED), EXEMPT_GROUP)
+        assign(make_role("events.manage", name="Meine Termine"), user=self.manager)
+        self.assertEqual(self.set_group(group, NOT_REQUIRED).status_code, 200)
+
+    def test_a_group_with_a_role_outlasting_the_callers_cover_is_left_alone(self):
+        today = timezone.localdate()
+        assign(make_role("events.manage", name="Termine"), user=self.subject)
+        assign(make_role("events.manage", name="Befristet"), user=self.manager, valid_to=today)
+        group = group_with("Kasse", None, self.subject)
+        self.assertRefused(self.set_group(group, NOT_REQUIRED), EXEMPT_GROUP)
+        RoleAssignment.objects.filter(user=self.manager).update(valid_to=None)
+        self.assertEqual(self.set_group(group, NOT_REQUIRED).status_code, 200)
+
+    def test_an_empty_group_is_exempted(self):
+        group = group_with("Leer", REQUIRED)
+        self.assertEqual(self.set_group(group, NOT_REQUIRED).status_code, 200)
+
+    def test_exempting_a_group_the_caller_is_a_member_of_is_refused(self):
+        group = group_with("Kasse", None, self.manager)
+        self.assertRefused(self.set_group(group, NOT_REQUIRED), EXEMPT_GROUP)
+
+    def test_a_group_with_a_staff_member_is_left_to_non_staff(self):
+        # Every caller the API itself lets through already has Kompass
+        # access (is_staff), so this only shows in a direct call.
+        plain = User.objects.create_user("ohnezugang", password=PASSWORD)
+        group = AuthGroup.objects.create(name="Kasse")
+        group.user_set.add(self.manager)
+        self.assertEqual(group_exemption_refusal(plain, group), EXEMPT_GROUP)
+
+    def test_a_group_with_a_member_holding_a_permission_the_caller_lacks_is_left_alone(self):
+        self.subject.user_permissions.add(Permission.objects.get(codename="delete_user"))
+        group = group_with("Kasse", None, self.subject)
+        self.assertRefused(self.set_group(group, NOT_REQUIRED), EXEMPT_GROUP)
+        self.assertEqual(self.set_group(group, NOT_REQUIRED, self.superuser).status_code, 200)
+
+    def test_group_exemption_refusal_is_bounded_in_queries(self):
+        # Checking each account of the group on its own (as many queries per
+        # account as a credential change takes, see
+        # ``logindata.rights.account_refusal``) would mean hundreds of
+        # queries for a group this size, and thousands for one the size of
+        # the sign-up group.
+        group = AuthGroup.objects.create(name="Anmeldung")
+        for i in range(50):
+            group.user_set.add(User.objects.create_user("mitglied{}".format(i), password=PASSWORD))
+        with CaptureQueriesContext(connection) as queries:
+            refusal = group_exemption_refusal(self.manager, group)
+        self.assertIsNone(refusal)
+        self.assertLess(len(queries), 15, queries)
 
     def test_a_new_group_takes_any_setting(self):
         r = self.client.post(

@@ -89,6 +89,25 @@ def account_assignments(user):
     return _assignments(subjects)
 
 
+def account_assignments_for(users):
+    """:func:`account_assignments` for every one of ``users`` at once: the
+    assignments that give any of them their role's grants, in one query.
+
+    Lets a caller checking many accounts (``logindata.rights.group_exemption_refusal``)
+    avoid one round of queries per account."""
+    from members.models import Member
+
+    users = list(users)
+    member_ids = [
+        member.pk for member in (getattr(u, "member", None) for u in users) if member is not None
+    ]
+    subjects = Q(user__in=users)
+    if member_ids:
+        groups = Member.group.through.objects.filter(member_id__in=member_ids).values("group_id")
+        subjects |= Q(member_id__in=member_ids) | Q(group_id__in=groups)
+    return _assignments(subjects)
+
+
 def _assignments(subjects):
     return RoleAssignment.objects.filter(
         not_ended(), subjects, role__grants__isnull=False
@@ -125,12 +144,18 @@ def not_held(missing):
     return NOT_HELD % {"rights": not_held_rights(missing)}
 
 
-def covered_until(user, grants):
+def covered_until(user, grants, held=None, cache=None):
     """The last day ``user`` covers every one of ``grants``, by the role
     assignments in force today and those starting later; ``None`` if it
     covers them without an end. Only the day after an assignment ends can
-    take cover away, so those are the days checked, in order."""
-    held = Grants.for_user(user)
+    take cover away, so those are the days checked, in order.
+
+    ``held`` is ``user``'s ``Grants`` of today, if the caller already has it
+    (:meth:`Grants.for_user`); computed here otherwise. ``cache``, a ``dict``
+    the caller keeps across calls, remembers the ``Grants`` of a day once
+    computed for it, since a caller checking several roles or several
+    accounts of the same actor runs into the same days again."""
+    held = held if held is not None else Grants.for_user(user)
     if held.superuser:
         return None
     subjects = Q(user=user)
@@ -145,7 +170,13 @@ def covered_until(user, grants):
     )
     for end in ends:
         after = end + datetime.timedelta(days=1)
-        if uncovered(Grants.for_user(user, after), grants):
+        if cache is not None:
+            if after not in cache:
+                cache[after] = Grants.for_user(user, after)
+            after_grants = cache[after]
+        else:
+            after_grants = Grants.for_user(user, after)
+        if uncovered(after_grants, grants):
             return end
     return None
 
@@ -156,15 +187,18 @@ def ends_by(end, until):
     return until is None or (end is not None and end <= until)
 
 
-def outlasting(user, assignments, grants=None):
+def outlasting(user, assignments, grants=None, held=None, cache=None):
     """``(assignment, until)`` for each of ``assignments`` that ends later
     than ``user`` covers the grants of its role, or ``grants`` if given
-    (:func:`covered_until`), as a new assignment of them may not."""
+    (:func:`covered_until`), as a new assignment of them may not.
+
+    ``held`` and ``cache`` are passed on to :func:`covered_until`, on top of
+    the deduplication by role id this already does."""
     found, untils = [], {}
     for assignment in assignments:
         if assignment.role_id not in untils:
             wanted = grants if grants is not None else grants_of_roles([assignment.role_id])
-            untils[assignment.role_id] = covered_until(user, wanted)
+            untils[assignment.role_id] = covered_until(user, wanted, held=held, cache=cache)
         until = untils[assignment.role_id]
         if not ends_by(assignment.valid_to, until):
             found.append((assignment, until))

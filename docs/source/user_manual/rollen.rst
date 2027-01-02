@@ -70,12 +70,14 @@ Was du nicht vergeben kannst
   die Einladung.
 - **Anmeldung eines Kontos mit Rollen.** Wie sich ein Konto anmeldet, änderst du nur, wenn du
   jedes Recht seiner Rollen selbst hast, so lange, wie das Konto sie hat: die E-Mail-Adressen
-  seines Mitglieds, einen Link zum Zurücksetzen des Passworts, das Passwort selbst und die
-  Zwei-Faktor-Authentifizierung. Dazu zählen die Rollen des Kontos, seines Mitglieds und der
-  Gruppen des Mitglieds, auch bei einem deaktivierten Konto. Dasselbe gilt für das Bearbeiten
-  und Löschen des Kontos und das Löschen seines Mitglieds. Ein Link, den du verschickt hast,
-  gilt nicht mehr, sobald du die Rechte nicht mehr hast. Dein eigenes Konto ist davon
-  ausgenommen.
+  seines Mitglieds, einen Link zum Zurücksetzen des Passworts, das Passwort selbst, seinen
+  Benutzernamen und die Zwei-Faktor-Authentifizierung. Dazu zählen die Rollen des Kontos, seines
+  Mitglieds und der Gruppen des Mitglieds, auch bei einem deaktivierten Konto. Dasselbe gilt für
+  das Bearbeiten und Löschen des Kontos und das Löschen seines Mitglieds. Ein Link, den du
+  verschickt hast, gilt nicht mehr, sobald du die Rechte nicht mehr hast. Für dein eigenes Konto
+  gilt das nicht, bis auf eine Ausnahme: Es von der Zwei-Faktor-Authentifizierung auszunehmen,
+  können nur Administrator\*innen. Deine eigenen Faktoren setzt du hier ohnehin nicht zurück,
+  sondern in deinen Zwei-Faktor-Einstellungen.
 - **Übernommene Rollen** änderst und vergibst du nicht im Rollen-Editor, sondern in den
   Rechtegruppen, Zugriffslisten und Finanzrollen, aus denen sie kommen. Namen, die auf "(Import)"
   enden oder mit "~" beginnen, sind für sie reserviert, gleich in welcher Schreibweise. Namen, die

@@ -21,6 +21,7 @@ from django.core import mail
 from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
+from logindata.rights import _members_with_rights
 from logindata.rights import login_key_member
 from logindata.rights import member_has_rights
 from logindata.rights import MEMBER_RIGHTS
@@ -457,6 +458,34 @@ class MemberRightsTestCase(TestCase):
         )
         excursion.jugendleiter.add(self.member)
         self.assertTrue(member_has_rights(self.member))
+
+    def test_the_bulk_check_matches_the_single_one_for_every_kind_of_right(self):
+        # group_exemption_refusal checks a whole group's members at once
+        # (_members_with_rights); it must agree with member_has_rights,
+        # including the group and excursion leaders it only reaches once the
+        # access lists of the members before them found nothing.
+        PermissionMember.objects.create(member=self.member).change_groups.add(self.group)
+        led = Member.objects.create(
+            prename="Finn", lastname="Leiter", gender=DIVERSE, email="finn@example.org"
+        )
+        self.group.leiters.add(led)
+        excursion = Freizeit.objects.create(
+            name="Tour",
+            date=timezone.localtime(),
+            tour_type=GEMEINSCHAFTS_TOUR,
+            tour_approach=MUSKELKRAFT_ANREISE,
+            difficulty=1,
+        )
+        touring = Member.objects.create(
+            prename="Ali", lastname="Tour", gender=DIVERSE, email="ali@example.org"
+        )
+        excursion.jugendleiter.add(touring)
+        members = [self.member, led, touring, self.other]
+        self.assertEqual(
+            _members_with_rights(members),
+            {m.pk for m in members if member_has_rights(m)},
+        )
+        self.assertEqual(_members_with_rights(members), {self.member.pk, led.pk, touring.pk})
 
 
 @override_settings(ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER=[DOMAIN])

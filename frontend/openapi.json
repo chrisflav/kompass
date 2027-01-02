@@ -15382,7 +15382,7 @@
             }
           }
         },
-        "description": "Update the admin's editable user fields (never the password).",
+        "description": "Update the admin's editable user fields (never the password).\n\nA username change is checked like any other credential change\n(``_guard_account(renaming=True)``), not just as a change to the account.",
         "tags": [
           "logindata"
         ],
