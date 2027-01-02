@@ -128,6 +128,16 @@ class AccountApiSyncTestCase(ApiTestMixin, TestCase):
         self.assertEqual(self.group_role(group).name, f"{base.name} (Import)")
         self.assertEqual(Role.objects.get(origin=BASE_ROLE).name, base.name)
 
+    def test_two_permission_groups_may_swap_names(self):
+        """Neither role holds its name then: the first saved moves the other
+        out of the way until its turn."""
+        AuthGroup.objects.filter(pk=self.read.pk).update(name="~")
+        AuthGroup.objects.filter(pk=self.write.pk).update(name="Kasse lesen")
+        AuthGroup.objects.filter(pk=self.read.pk).update(name="Kasse schreiben")
+        importer.run(strict=False)
+        self.assertEqual(self.group_role(self.read).name, "Kasse schreiben")
+        self.assertEqual(self.group_role(self.write).name, "Kasse lesen")
+
     def test_names_longer_than_a_role_name_are_cut_to_fit(self):
         """Permission group names and usernames take 150 characters, role
         names 100: a name too long is cut, and two cut to the same name are

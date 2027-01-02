@@ -363,6 +363,18 @@ class RoleLinkTestCase(ApiTestMixin, TestCase):
         self.assertEqual(self.target.user, self.account)
         self.assertTrue(grants_of(self.account).can("accounts.manage"))
 
+    def test_relinking_a_member_is_checked_for_the_new_account(self):
+        self.target.group.clear()
+        self.assertEqual(self.link(self.clerk).status_code, 200)
+        self.target.group.add(self.group)
+        other = User.objects.create_user("andere", password="secret")
+        with translation.override("de"):
+            r = self.link(self.clerk, other)
+        self.assertEqual(r.status_code, 403, r.content)
+        self.assertEqual(r.json()["detail"], str(MEMBER_ROLES))
+        self.target.refresh_from_db()
+        self.assertEqual(self.target.user, self.account)
+
     def test_a_role_assigned_to_the_member_counts(self):
         self.target.group.clear()
         self.assertEqual(self.link(self.clerk).status_code, 200)
