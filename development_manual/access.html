@@ -91,6 +91,7 @@
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/finance.html">Finanzen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/training.html">Fortbildungen</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../user_manual/protokoll.html">Protokoll und Verlauf</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../user_manual/rollen.html">Rollen und Rechte</a></li>
 </ul>
 </li>
 </ul>
@@ -350,21 +351,75 @@ one after the other.</p>
 </span></code></pre></div>
 </div>
 </li>
-<li><p><code class="docutils literal notranslate"><span class="pre">leads</span></code>: the groups and excursions the member leads today, which
-<code class="docutils literal notranslate"><span class="pre">led_groups</span></code> and <code class="docutils literal notranslate"><span class="pre">led_excursions</span></code> reach.</p></li>
 </ul>
+<p>Who leads which group or excursion is not sent: the <code class="docutils literal notranslate"><span class="pre">led_*</span></code> scopes are
+answered by the server.</p>
 <p>The capability names are the enum <code class="docutils literal notranslate"><span class="pre">CapabilityName</span></code> of the OpenAPI schema, so
 the SPA’s checks are typed by them. The SPA asks them through one helper,
 <code class="docutils literal notranslate"><span class="pre">frontend/src/api/me.ts</span></code>: <code class="docutils literal notranslate"><span class="pre">usePermissions().has(capability,</span> <span class="pre">target?)</span></code>,
 <code class="docutils literal notranslate"><span class="pre">hasAny(...)</span></code> and <code class="docutils literal notranslate"><span class="pre">useGrant(capability,</span> <span class="pre">target?)</span></code>. Without <code class="docutils literal notranslate"><span class="pre">target</span></code> it is
 any scope; <code class="docutils literal notranslate"><span class="pre">"all"</span></code> is scope <code class="docutils literal notranslate"><span class="pre">all</span></code>, which is what <code class="docutils literal notranslate"><span class="pre">authorize</span></code> without an
-object asks (<code class="docutils literal notranslate"><span class="pre">Grants.can_all</span></code>, for a capability that has <code class="docutils literal notranslate"><span class="pre">all</span></code>); an object
-(<code class="docutils literal notranslate"><span class="pre">{groups,</span> <span class="pre">excursion,</span> <span class="pre">creator,</span> <span class="pre">member}</span></code>) is reached by the scopes as
-<code class="docutils literal notranslate"><span class="pre">Grants.can</span></code> would. Each check names the capability the guard of the
-endpoint behind the button or entry asks for, at the scope it asks for it.
-Where the API sends per-object <code class="docutils literal notranslate"><span class="pre">permissions</span></code> flags, those still decide for
-the object. <code class="docutils literal notranslate"><span class="pre">capabilities</span></code> (the guards‘ own answers) and <code class="docutils literal notranslate"><span class="pre">permissions</span></code> (the
+object asks (<code class="docutils literal notranslate"><span class="pre">Grants.can_all</span></code>, for a capability that has <code class="docutils literal notranslate"><span class="pre">all</span></code>). It does
+not answer for an object: <code class="docutils literal notranslate"><span class="pre">Grants.can</span></code> also refuses objects the capability
+does not apply to and skips scopes that do not apply to the object’s model, so
+the object’s own <code class="docutils literal notranslate"><span class="pre">permissions</span></code> flags (<code class="docutils literal notranslate"><span class="pre">allows</span></code>) decide. Each check names
+the capability the guard of the endpoint behind the button or entry asks for,
+at the scope it asks for it. <code class="docutils literal notranslate"><span class="pre">capabilities</span></code> (the guards‘ own answers) and <code class="docutils literal notranslate"><span class="pre">permissions</span></code> (the
 old codenames) are still sent; phase 6 removes <code class="docutils literal notranslate"><span class="pre">permissions</span></code>.</p>
+</section>
+<section id="the-role-editor">
+<h2>The role editor<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#the-role-editor" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#the-role-editor'">¶</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">access/api/router.py</span></code> (mounted at <code class="docutils literal notranslate"><span class="pre">/api/access</span></code>) is the API of the SPA’s
+<em>Verwaltung</em> &gt; <em>Rollen</em>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/capabilities</span></code>: the registry (label, section, scopes), the sections
+(<code class="docutils literal notranslate"><span class="pre">capabilities.SECTIONS</span></code>), the scope labels, the templates
+(<code class="docutils literal notranslate"><span class="pre">role_templates</span></code>, without <code class="docutils literal notranslate"><span class="pre">kompass.use</span></code>) and the member groups;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/roles</span></code>, <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/roles/{id}</span></code>: the roles with their grants, their
+assignments (subject, validity, source, comment) and per-object flags;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/roles</span></code>, <code class="docutils literal notranslate"><span class="pre">PATCH</span> <span class="pre">/roles/{id}</span></code>, <code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">/roles/{id}</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/roles/{id}/assignments</span></code>, <code class="docutils literal notranslate"><span class="pre">PATCH</span></code> and <code class="docutils literal notranslate"><span class="pre">DELETE</span></code> of one;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/subjects?q=</span></code>: accounts, members and member groups by name.</p></li>
+</ul>
+<p>Reading takes <code class="docutils literal notranslate"><span class="pre">roles.view</span></code> or <code class="docutils literal notranslate"><span class="pre">roles.manage</span></code>. Every write takes
+<code class="docutils literal notranslate"><span class="pre">roles.manage</span></code> and covering each grant of the role (<code class="docutils literal notranslate"><span class="pre">Grants.covers</span></code>),
+before and after a change (<code class="docutils literal notranslate"><span class="pre">access/api/guards.py</span></code>), the rule of 2.7 that the
+permission-group editor (<code class="docutils literal notranslate"><span class="pre">logindata/rights.py</span></code>) and the access lists
+(<code class="docutils literal notranslate"><span class="pre">members/api/acl.py</span></code>) apply. A refusal is a 403 naming what the caller
+lacks. The covering check is <code class="docutils literal notranslate"><span class="pre">access/escalation.py</span></code>, which adding a member
+to a member group goes through as well (<code class="docutils literal notranslate"><span class="pre">check_rights_groups</span></code>): the member
+then holds every role assigned to the group, whether the import made the
+assignment from the group’s access list or the editor did, so the caller must
+cover those roles‘ grants too (2.7).</p>
+<p>The roles the import made are read-only (422), and so is who holds them: the
+import updates their grants in place and deletes them when their source goes,
+so a hand assignment would change or vanish unseen, and the finance rules read
+the finance roles‘ own assignments. The import names its roles after their
+source, and where a role made here has that name, the first free of
+„X (Import)“, „X (Import 2)“, …; the editor refuses names ending in
+„(Import)“ or starting with „~“ (the import’s names while renaming), in any
+case. Whether a name is taken is asked of the database, as the unique
+constraint on <code class="docutils literal notranslate"><span class="pre">Role.name</span></code> decides it: MariaDB’s collation holds names equal
+that differ only in case, accents or trailing spaces. The
+assignments OIDC will make are read-only too. <code class="docutils literal notranslate"><span class="pre">access.sync</span></code> never touches
+manual assignments or roles without an <code class="docutils literal notranslate"><span class="pre">origin</span></code>. The base role and the role
+of the relations are not assigned, and no role made here may grant
+<code class="docutils literal notranslate"><span class="pre">kompass.use</span></code>: Kompass access stays on the account (2.10, X5 in phase 5).</p>
+<p>An assignment starts today or later: nothing rewrites past days. It ends no
+later than the caller covers the role’s grants itself
+(<code class="docutils literal notranslate"><span class="pre">escalation.covered_until</span></code>, by the caller’s assignments through its
+account, member and groups, in force or starting later; none for a
+superuser), so a holder whose rights end cannot hand them out, to itself or
+to someone else, for longer. Bringing an end forward or changing the comment
+needs no more than assigning. Only confirmed members are assigned. The same
+end applies wherever grants reach holders otherwise
+(<code class="docutils literal notranslate"><span class="pre">escalation.outlasting</span></code>): adding grants to a role takes every assignment
+of it in force or starting later to end by the caller’s cover of the new
+grants (the refusal names those assignments), and adding a member to a group
+takes every role assigned to the group to end by the caller’s cover of it.</p>
+<p>The holders of a role and the picker of <code class="docutils literal notranslate"><span class="pre">/subjects</span></code> name an account only to
+whoever holds <code class="docutils literal notranslate"><span class="pre">accounts.view</span></code> or <code class="docutils literal notranslate"><span class="pre">accounts.manage</span></code>, and a member only
+where <code class="docutils literal notranslate"><span class="pre">members.list</span></code> reaches it; the others come with <code class="docutils literal notranslate"><span class="pre">name:</span> <span class="pre">null</span></code>.</p>
 </section>
 <section id="not-yet-switched">
 <h2>Not yet switched<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#not-yet-switched" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#not-yet-switched'">¶</a></h2>
@@ -430,6 +485,7 @@ members only. The parity test compares them on registrations.</p></li>
 <li><a :data-current="activeSection === '#deviations-from-the-proposal'" class="reference internal" href="#deviations-from-the-proposal">Deviations from the proposal</a></li>
 <li><a :data-current="activeSection === '#roles-the-import-makes'" class="reference internal" href="#roles-the-import-makes">Roles the import makes</a></li>
 <li><a :data-current="activeSection === '#what-the-spa-reads'" class="reference internal" href="#what-the-spa-reads">What the SPA reads</a></li>
+<li><a :data-current="activeSection === '#the-role-editor'" class="reference internal" href="#the-role-editor">The role editor</a></li>
 <li><a :data-current="activeSection === '#not-yet-switched'" class="reference internal" href="#not-yet-switched">Not yet switched</a></li>
 <li><a :data-current="activeSection === '#open-points-from-phase-1'" class="reference internal" href="#open-points-from-phase-1">Open points from phase 1</a></li>
 </ul>

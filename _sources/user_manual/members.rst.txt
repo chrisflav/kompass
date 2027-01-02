@@ -110,7 +110,9 @@ Woher kommen meine Rechte?
 Kompass entscheidet jeden Zugriff aus den *Rollen* deines Kontos. Vergeben werden sie wie bisher:
 über die *Rechtegruppen* deines Kontos (*Verwaltung* > *Rechtegruppen*), über die Zugriffslisten im
 Reiter *Berechtigungen* eines Mitglieds oder einer Gruppe, und dadurch, dass du eine Gruppe oder
-Ausfahrt leitest. Jede Änderung dort gilt sofort. Dabei gilt:
+Ausfahrt leitest. Jede Änderung dort gilt sofort. Rollen, die nicht daraus kommen, legt man unter
+*Verwaltung* > *Rollen* an und vergibt sie dort an Konten, Mitglieder und Gruppen (siehe
+:ref:`user_manual/rollen`). Dabei gilt:
 
 - **Rechte, die zusammengehören, gibt es nur zusammen.** Wer in einer Rechtegruppe zum Beispiel
   nur das Anlegen von Terminen, Buchungen oder Kassen bekommt, darf sie auch ansehen, ändern und
