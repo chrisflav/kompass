@@ -13511,7 +13511,7 @@
             }
           }
         },
-        "description": "Rename, describe, or replace the grants: the caller must cover the\ngrants the role has and those it is given.",
+        "description": "Rename, describe, or replace the grants: the caller must cover the\ngrants the role has and those it is given, and grants added must not\nreach the holders for longer than the caller holds them\n(:func:`guards.check_added_grants`).",
         "tags": [
           "access"
         ],

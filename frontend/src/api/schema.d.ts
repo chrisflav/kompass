@@ -5154,7 +5154,9 @@ export interface paths {
         /**
          * Update Role
          * @description Rename, describe, or replace the grants: the caller must cover the
-         *     grants the role has and those it is given.
+         *     grants the role has and those it is given, and grants added must not
+         *     reach the holders for longer than the caller holds them
+         *     (:func:`guards.check_added_grants`).
          */
         patch: operations["access_api_router_update_role"];
         trace?: never;
