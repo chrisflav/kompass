@@ -272,12 +272,15 @@ The roles the import made are read-only (422), and so is who holds them: the
 import updates their grants in place and deletes them when their source goes,
 so a hand assignment would change or vanish unseen, and the finance rules read
 the finance roles' own assignments. The import names its roles after their
-source, and where a role made here has that name, the first free of
-"X (Import)", "X (Import 2)", …; the editor refuses names ending in
-"(Import)" or starting with "~" (the import's names while renaming), in any
-case. Whether a name is taken is asked of the database, as the unique
-constraint on ``Role.name`` decides it: MariaDB's collation holds names equal
-that differ only in case, accents or trailing spaces. The
+source, and where a role made here or another imported role has that name,
+the first free of "X (Import)", "X (Import 2)", …: an imported role that
+already holds the name keeps it, and the newcomer falls back. Names longer
+than the 100 characters of ``Role.name`` (permission groups and usernames
+take 150) are cut and end in "…", before the suffix. The editor refuses
+names ending in "(Import)" or starting with "~" (the import's names while
+renaming), in any case. Whether a name is taken is asked of the database, as
+the unique constraint on ``Role.name`` decides it: MariaDB's collation holds
+names equal that differ only in case, accents or trailing spaces. The
 assignments OIDC will make are read-only too. ``access.sync`` never touches
 manual assignments or roles without an ``origin``. The base role and the role
 of the relations are not assigned, and no role made here may grant

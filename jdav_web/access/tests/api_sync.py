@@ -120,16 +120,46 @@ class AccountApiSyncTestCase(ApiTestMixin, TestCase):
                 r = self.call("delete", f"/api/logindata/permission-groups/{group.pk}")
                 self.assertEqual(r.status_code, 204, r.content)
 
+    def test_a_role_holding_a_name_keeps_it_against_a_newcomer(self):
+        base = Role.objects.get(origin=BASE_ROLE)
+        r = self.call("post", "/api/logindata/permission-groups", {"name": base.name})
+        self.assertEqual(r.status_code, 201, r.content)
+        group = AuthGroup.objects.get(name=base.name)
+        self.assertEqual(self.group_role(group).name, f"{base.name} (Import)")
+        self.assertEqual(Role.objects.get(origin=BASE_ROLE).name, base.name)
+
+    def test_names_longer_than_a_role_name_are_cut_to_fit(self):
+        """Permission group names and usernames take 150 characters, role
+        names 100: a name too long is cut, and two cut to the same name are
+        told apart as any two names that clash."""
+        limit = Role._meta.get_field("name").max_length
+        names = ("A" * 150, "A" * 149 + "B")
+        for name in names:
+            r = self.call("post", "/api/logindata/permission-groups", {"name": name})
+            self.assertEqual(r.status_code, 201, r.content)
+        first, second = (self.group_role(AuthGroup.objects.get(name=name)).name for name in names)
+        self.assertEqual(first, "A" * (limit - 1) + "…")
+        self.assertEqual(second, "A" * (limit - len(" (Import)") - 1) + "… (Import)")
+        r = self.call("patch", f"/api/logindata/users/{self.user.pk}", {"username": "k" * 150})
+        self.assertEqual(r.status_code, 200, r.content)
+        combined = self.combined_roles().get().name
+        self.assertEqual(len(combined), limit)
+        self.assertTrue(combined.endswith("k…"), combined)
+        importer.run(strict=False)
+        self.assertEqual(self.combined_roles().get().name, combined)
+
     def test_names_of_the_import_the_database_holds_equal_are_told_apart(self):
         """A permission group named like the base role but for case: the
-        database holds the two names equal, so one of them falls back."""
+        database holds the two names equal, so the newcomer falls back and
+        the base role keeps its name."""
         base = Role.objects.get(origin=BASE_ROLE)
         r = self.call("post", "/api/logindata/permission-groups", {"name": base.name.lower()})
         self.assertEqual(r.status_code, 201, r.content)
         group = AuthGroup.objects.get(name=base.name.lower())
         if not AuthGroup.objects.filter(pk=group.pk, name=base.name).exists():  # pragma: no cover
             self.skipTest("this database compares names by case")
-        self.assertEqual(self.group_role(group).name, base.name.lower())
-        self.assertEqual(Role.objects.get(origin=BASE_ROLE).name, f"{base.name} (Import)")
+        self.assertEqual(self.group_role(group).name, f"{base.name.lower()} (Import)")
+        self.assertEqual(Role.objects.get(origin=BASE_ROLE).name, base.name)
         importer.run(strict=False)
-        self.assertEqual(Role.objects.get(origin=BASE_ROLE).name, f"{base.name} (Import)")
+        self.assertEqual(self.group_role(group).name, f"{base.name.lower()} (Import)")
+        self.assertEqual(Role.objects.get(origin=BASE_ROLE).name, base.name)

@@ -282,7 +282,6 @@ def plan(snapshot):
     result = Plan()
     with translation.override(_language()):
         _plan(snapshot, result)
-    _unique_names(result)
     return result
 
 
@@ -438,17 +437,6 @@ def _acl_grants(fields):
                 GrantSpec(name, Scope.GROUPS.value, frozenset(ids)) for name in ACL_LEVELS[level]
             }
     return frozenset(grants)
-
-
-def _unique_names(result):
-    seen = set()
-    for spec in result.roles.values():
-        name, n = spec.name, 1
-        while name in seen:
-            n += 1
-            name = f"{spec.name} ({n})"
-        spec.name = name
-        seen.add(name)
 
 
 # --- the comparison -----------------------------------------------------------
@@ -753,8 +741,18 @@ def _apply_roles(Role, Grant, specs, existing):
     moves out of the way (``~origin``) until its turn. The role editor keeps
     the fallback names and ``~…`` for the import
     (``access.api.guards.RESERVED_NAME``), but a role made before may have
-    one, so none of them is assumed free."""
+    one, so none of them is assumed free.
+
+    A name longer than the column takes is cut to fit (:func:`_fit`), the
+    fallback's suffix kept whole; two names cut to the same one are told
+    apart like any other names that clash.
+
+    A role that already holds its name keeps it: those are saved before the
+    others, so a newcomer with the same name (a new permission group called
+    like the base role) is the one that falls back."""
     saved, roles = set(), {}
+    limit = Role._meta.get_field("name").max_length
+    own = {origin: _fit(spec.name, limit) for origin, spec in specs.items()}
 
     def taken(name, role):
         others = Role.objects.filter(name=name).exclude(pk=getattr(role, "pk", None))
@@ -764,7 +762,7 @@ def _apply_roles(Role, Grant, specs, existing):
         spec, role = specs[origin], existing.get(origin)
         blocking = Role.objects.filter(name=name).exclude(origin="").exclude(origin=origin)
         for other in blocking.exclude(pk__in=saved):
-            other.name = f"~{other.origin}"
+            other.name = _fit(f"~{other.origin}", limit)
             other.save(update_fields=["name"])
             if other.origin in existing:
                 existing[other.origin].name = other.name
@@ -784,20 +782,32 @@ def _apply_roles(Role, Grant, specs, existing):
         roles[origin] = role
         _set_grants(Grant, role, spec.grants)
 
+    def holds_its_name(origin):
+        role = existing.get(origin)
+        return role is not None and role.name == own[origin]
+
     clashing = []
-    for origin in sorted(specs):
-        if taken(specs[origin].name, existing.get(origin)):
+    for origin in sorted(specs, key=lambda origin: (not holds_its_name(origin), origin)):
+        if taken(own[origin], existing.get(origin)):
             clashing.append(origin)
         else:
-            save(origin, specs[origin].name)
+            save(origin, own[origin])
     for origin in clashing:
         base, role = specs[origin].name, existing.get(origin)
-        name, count = f"{base} (Import)", 1
+        name, count = _fit(base, limit, " (Import)"), 1
         while taken(name, role):
             count += 1
-            name = f"{base} (Import {count})"
+            name = _fit(base, limit, f" (Import {count})")
         save(origin, name)
     return roles
+
+
+def _fit(name, limit, suffix=""):
+    """``name`` and ``suffix``, at most ``limit`` characters: a name too long
+    is cut, and ends in "…" before the suffix."""
+    if len(name) + len(suffix) <= limit:
+        return name + suffix
+    return name[: limit - len(suffix) - 1].rstrip() + "…" + suffix
 
 
 def _set_grants(Grant, role, wanted):
