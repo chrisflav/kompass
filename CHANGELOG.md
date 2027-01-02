@@ -136,6 +136,11 @@ work. Numbers in parentheses are pull requests on
   them, editing or deleting the account in *Verwaltung* > *Benutzer\*innen*, and deleting its
   member. Before, only the account's permissions and the member access lists counted. Superusers,
   and changes to one's own account, need nothing more.
+- **Renaming an account is checked like the credential changes above, not only as an edit of
+  the account**: it also takes the member rights check (the access lists, and leading groups or
+  excursions), which a plain edit (its Kompass access, its groups, …) does not. With
+  `OIDC_LINK_EXISTING_BY_USERNAME` on, a sign-in through the identity provider under the new
+  username links to the renamed account, taking it over the same way a password change would.
 - `manage.py access_import` re-runs the import (`--dry-run`: only compare). The parity tests
   (`access/tests/parity.py`) rebuild the grants of the Ludwigsburg report and compare the old and
   the new decisions for every account, capability and object.

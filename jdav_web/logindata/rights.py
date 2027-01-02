@@ -7,10 +7,12 @@ not by adding a rights group, and not by taking over an account that holds more.
 
 Taking over an account means deciding who can sign in as it: setting its
 password, resetting its second factors, sending it a login key, linking it to
-a member record, or changing the address its password mails go to. For those,
-rights an account holds through its member record count as well: the member
-access lists, and leading groups or excursions. Changing an account at all
-needs covering the grants of its roles (:func:`account_refusal`).
+a member record, changing the address its password mails go to, or renaming
+it (with ``OIDC_LINK_EXISTING_BY_USERNAME`` on, an identity provider login
+under the new name links to the account). For those, rights an account holds
+through its member record count as well: the member access lists, and
+leading groups or excursions. Changing an account at all needs covering the
+grants of its roles (:func:`account_refusal`).
 """
 
 from functools import reduce
@@ -23,6 +25,7 @@ from django.contrib.auth.models import User
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 from members.models import Freizeit
+from members.models import Group
 from members.models import Member
 from members.models import PermissionGroup
 from members.models import PermissionMember
@@ -92,7 +95,7 @@ def missing_permissions(actor, permissions):
     return sorted(_codenames(permissions) - actor.get_all_permissions())
 
 
-def account_refusal(actor, user):
+def account_refusal(actor, user, held=None, cache=None):
     """Why ``actor`` may not change ``user``'s account, or ``None`` if they may.
 
     The account's permissions are read from the database rather than through
@@ -105,6 +108,11 @@ def account_refusal(actor, user):
     account, to its member and to the member's groups, for an inactive account
     too. What every account holds without an assignment (the base role for
     Kompass access, the relations role) the actor holds as well.
+
+    ``held`` (``actor``'s ``Grants`` of today) and ``cache`` let a caller
+    checking several accounts or roles of the same actor (such as
+    :func:`group_exemption_refusal`) compute those once and reuse them, rather
+    than have every check here recompute them (:func:`_uncovered_roles`).
     """
     if actor.is_superuser:
         return None
@@ -112,8 +120,8 @@ def account_refusal(actor, user):
         return SUPERUSER_ACCOUNT
     if user.is_staff and not actor.is_staff:
         return STRONGER_ACCOUNT
-    held = Permission.objects.filter(Q(user=user) | Q(group__user=user)).distinct()
-    if _codenames(held) - actor.get_all_permissions():
+    permissions = Permission.objects.filter(Q(user=user) | Q(group__user=user)).distinct()
+    if _codenames(permissions) - actor.get_all_permissions():
         return STRONGER_ACCOUNT
     if actor.pk == user.pk:
         return None
@@ -122,6 +130,8 @@ def account_refusal(actor, user):
         escalation.account_assignments(user),
         ACCOUNT_ROLES_NOT_HELD,
         ACCOUNT_ROLES_OUTLAST,
+        held=held,
+        cache=cache,
     )
 
 
@@ -156,6 +166,46 @@ def member_has_rights(member):
     )
 
 
+def _members_with_rights(members):
+    """The subset of ``members`` that :func:`member_has_rights` holds for, in
+    four queries regardless of how many members there are.
+
+    For :func:`group_exemption_refusal`, which otherwise runs that check once
+    per member of the group.
+    """
+    remaining = {member.pk for member in members if member.pk is not None}
+    if not remaining:
+        return set()
+    found = set(
+        PermissionMember.objects.filter(_GRANTS_SOMETHING, member_id__in=remaining).values_list(
+            "member_id", flat=True
+        )
+    )
+    remaining -= found
+    if remaining:
+        granting_groups = PermissionGroup.objects.filter(_GRANTS_SOMETHING).values("group_id")
+        found |= set(
+            Member.group.through.objects.filter(
+                member_id__in=remaining, group_id__in=granting_groups
+            ).values_list("member_id", flat=True)
+        )
+        remaining -= found
+    if remaining:
+        found |= set(
+            Group.leiters.through.objects.filter(member_id__in=remaining).values_list(
+                "member_id", flat=True
+            )
+        )
+        remaining -= found
+    if remaining:
+        found |= set(
+            Freizeit.jugendleiter.through.objects.filter(member_id__in=remaining).values_list(
+                "member_id", flat=True
+            )
+        )
+    return found
+
+
 def role_refusal(actor, member):
     """Why ``actor`` may not give ``member`` an account, or ``None`` if they may.
 
@@ -177,16 +227,21 @@ def role_refusal(actor, member):
     return _uncovered_roles(actor, assignments, MEMBER_ROLES_NOT_HELD, MEMBER_ROLES_OUTLAST)
 
 
-def _uncovered_roles(actor, assignments, not_held, outlast):
+def _uncovered_roles(actor, assignments, not_held, outlast, held=None, cache=None):
     """``not_held`` naming the grants of ``assignments`` that ``actor`` does
     not cover, or ``outlast`` naming those it covers for a shorter time than
-    they last (as ``access.api.guards`` checks assigning a role), or ``None``."""
-    held = Grants.for_user(actor)
+    they last (as ``access.api.guards`` checks assigning a role), or ``None``.
+
+    ``held`` and ``cache`` are as in :func:`account_refusal`."""
+    held = held if held is not None else Grants.for_user(actor)
     missing = escalation.uncovered(held, escalation.grants_of_roles(assignments.values("role_id")))
     if missing:
         return not_held % {"rights": escalation.not_held_rights(missing)}
     outlasting = escalation.outlasting(
-        actor, assignments.select_related("role").order_by("role__name", "pk")
+        actor,
+        assignments.select_related("role").order_by("role__name", "pk"),
+        held=held,
+        cache=cache,
     )
     if outlasting:
         roles = sorted({_outlasting(a.role, until) for a, until in outlasting})
@@ -201,16 +256,19 @@ def _outlasting(role, until):
     }
 
 
-def credential_refusal(actor, user):
+def credential_refusal(actor, user, held=None, cache=None):
     """Why ``actor`` may not take over ``user``'s sign-in, or ``None`` if they may.
 
     The account's Django rights and the grants of its roles as for
     :func:`account_refusal`, and, for anyone else's account, any rights it has
     through its member record. Every change of how an account signs in comes
     here: its password, its second factors, a login key or password reset for
-    its member, and the addresses its member's mails go to.
+    its member, the addresses its member's mails go to, and its username
+    (see the module docstring).
+
+    ``held`` and ``cache`` are as in :func:`account_refusal`.
     """
-    refusal = account_refusal(actor, user)
+    refusal = account_refusal(actor, user, held=held, cache=cache)
     if refusal or actor.is_superuser or actor.pk == user.pk:
         return refusal
     member = getattr(user, "member", None)
@@ -290,32 +348,65 @@ def member_change_refusal(actor, member, changes):
     return None
 
 
-def exemption_refusal(actor, user):
+def exemption_refusal(actor, user, held=None, cache=None):
     """Why ``actor`` may not exempt ``user`` from a second factor, or ``None`` if they may.
 
     Exempting an account weakens its login like resetting its factors does, so
     the same rule applies (:func:`credential_refusal`); and only a superuser
     exempts their own account. Making a second factor mandatory needs no more
     than being allowed to change the account.
+
+    ``held`` and ``cache`` are as in :func:`account_refusal`.
     """
     if actor.is_superuser:
         return None
     if actor.pk == user.pk:
         return EXEMPT_OWN_ACCOUNT
-    return credential_refusal(actor, user)
+    return credential_refusal(actor, user, held=held, cache=cache)
 
 
 def group_exemption_refusal(actor, group):
     """Why ``actor`` may not exempt the members of ``group`` from a second factor, or ``None``.
 
     The group must hold no permission the actor lacks, and the actor must be
-    allowed to exempt each of its members (:func:`exemption_refusal`).
+    allowed to exempt each of its members, which is what this checks -- the
+    same as calling :func:`exemption_refusal` for every one of them, but in a
+    number of queries that does not grow with the size of the group (a
+    sign-up group can hold thousands of accounts): the caller's ``Grants``
+    are loaded once, and what would be one query per member (its Django
+    permissions, its roles, its member record's rights) is one query, or a
+    handful, across all of them instead.
     """
     if actor.is_superuser:
         return None
-    if missing_permissions(actor, group.permissions.all()) or any(
-        exemption_refusal(actor, user) for user in group.user_set.all()
-    ):
+    if missing_permissions(actor, group.permissions.all()):
+        return EXEMPT_GROUP
+    users = list(group.user_set.select_related("member").all())
+    if any(user.pk == actor.pk for user in users):
+        # exemption_refusal refuses the actor's own account outright
+        # (EXEMPT_OWN_ACCOUNT), so the actor being a member refuses the group.
+        return EXEMPT_GROUP
+    if not users:
+        return None
+    if any(user.is_superuser for user in users):
+        return EXEMPT_GROUP
+    if not actor.is_staff and any(user.is_staff for user in users):
+        return EXEMPT_GROUP
+    held_permissions = _codenames(
+        Permission.objects.filter(Q(user__in=users) | Q(group__user__in=users)).distinct()
+    )
+    if held_permissions - actor.get_all_permissions():
+        return EXEMPT_GROUP
+    held = Grants.for_user(actor)
+    cache = {}
+    assignments = escalation.account_assignments_for(users)
+    missing = escalation.uncovered(held, escalation.grants_of_roles(assignments.values("role_id")))
+    if missing:
+        return EXEMPT_GROUP
+    if escalation.outlasting(actor, assignments.select_related("role"), held=held, cache=cache):
+        return EXEMPT_GROUP
+    members = [user.member for user in users if getattr(user, "member", None) is not None]
+    if _members_with_rights(members):
         return EXEMPT_GROUP
     return None
 

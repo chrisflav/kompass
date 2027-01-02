@@ -145,9 +145,19 @@ def _permission_brief(perm):
     }
 
 
-def _guard_account(request, user):
-    """Refuse a change to an account holding rights the caller lacks."""
-    refusal = account_refusal(request.user, user)
+def _guard_account(request, user, renaming=False):
+    """Refuse a change to an account holding rights the caller lacks.
+
+    Renaming an account is checked like any other credential change
+    (``credential_refusal``), not just ``account_refusal``: with
+    ``OIDC_LINK_EXISTING_BY_USERNAME`` on, a sign-in through the identity
+    provider under the new username links to the renamed account, which
+    takes over what signing in as it gives, including rights it has only
+    through its member record.
+    """
+    refusal = (
+        credential_refusal(request.user, user) if renaming else account_refusal(request.user, user)
+    )
     if refusal:
         raise Forbidden(refusal)
 
@@ -217,12 +227,17 @@ def retrieve_user(request, user_id: int):
 
 @router.patch("/users/{user_id}", response=LoginUserOut)
 def update_user(request, user_id: int, payload: LoginUserUpdate):
-    """Update the admin's editable user fields (never the password)."""
+    """Update the admin's editable user fields (never the password).
+
+    A username change is checked like any other credential change
+    (``_guard_account(renaming=True)``), not just as a change to the account.
+    """
     authorize(request, "accounts.manage")
     user = get_object_or_404(LoginDatum, pk=user_id)
-    _guard_account(request, user)
     data = payload.dict(exclude_unset=True)
     # The SPA sends every field back, so only an actual change is checked.
+    renaming = data.get("username") is not None and data["username"] != user.username
+    _guard_account(request, user, renaming=renaming)
     if data.get("is_superuser") not in (None, user.is_superuser):
         if not request.user.is_superuser:
             raise Forbidden(_("Only a superuser may grant or revoke superuser status."))

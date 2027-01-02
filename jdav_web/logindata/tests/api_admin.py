@@ -26,6 +26,7 @@ from contrib.testing import ApiTestMixin
 from contrib.testing import grant_rights as grant
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
+from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
 from django.utils import translation
@@ -561,8 +562,11 @@ class LogindataAdminApiTestCase(ApiTestMixin, TestCase):
             **headers,
         )
 
-    def test_the_password_of_an_account_with_member_rights_is_left_to_superusers(self):
-        # Changing such an account is fine; setting its password hands it over.
+    def test_the_credentials_of_an_account_with_member_rights_are_left_to_superusers(self):
+        # Setting its password hands it over, and so does a rename: with
+        # OIDC_LINK_EXISTING_BY_USERNAME on, a future sign-in through the
+        # identity provider under the new name would link to this account.
+        # A change that is neither, such as is_active, is unaffected.
         self.lead_a_group(self.subject)
         headers = self.as_admin("logindata.change_logindatum")
         self.assertRefused(
@@ -571,10 +575,38 @@ class LogindataAdminApiTestCase(ApiTestMixin, TestCase):
         )
         self.subject.refresh_from_db()
         self.assertTrue(self.subject.check_password("secret"))
-        r = self.patch(self.user_url(self.subject), {"username": "umbenannt"}, **headers)
+        self.assertRefused(
+            self.patch(self.user_url(self.subject), {"username": "umbenannt"}, **headers),
+            MEMBER_RIGHTS,
+        )
+        self.subject.refresh_from_db()
+        self.assertEqual(self.subject.username, "subject")
+        r = self.patch(self.user_url(self.subject), {"is_active": False}, **headers)
+        self.assertEqual(r.status_code, 200, r.content)
+        r = self.patch(
+            self.user_url(self.subject), {"username": "umbenannt"}, **self.auth(self.superuser)
+        )
         self.assertEqual(r.status_code, 200, r.content)
         r = self.set_password(self.subject, self.auth(self.superuser))
         self.assertEqual(r.status_code, 200, r.content)
+
+    def assertRenameRefused(self, headers):
+        # The guard holds either way: whether an OIDC sign-in under the new
+        # name would link to the account is not for the API to guess, and a
+        # deployment can turn the setting on after the account was renamed.
+        self.lead_a_group(self.subject)
+        r = self.patch(self.user_url(self.subject), {"username": "umbenannt"}, **headers)
+        self.assertRefused(r, MEMBER_RIGHTS)
+        self.subject.refresh_from_db()
+        self.assertEqual(self.subject.username, "subject")
+
+    @override_settings(OIDC_LINK_EXISTING_BY_USERNAME=True)
+    def test_renaming_an_account_with_member_rights_is_refused_with_oidc_linking_on(self):
+        self.assertRenameRefused(self.as_admin("logindata.change_logindatum"))
+
+    @override_settings(OIDC_LINK_EXISTING_BY_USERNAME=False)
+    def test_renaming_an_account_with_member_rights_is_refused_with_oidc_linking_off(self):
+        self.assertRenameRefused(self.as_admin("logindata.change_logindatum"))
 
     def test_ones_own_password_may_be_set_despite_member_rights(self):
         self.lead_a_group(self.admin_user)
