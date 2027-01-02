@@ -246,6 +246,37 @@ class RoleAssignedGroupTestCase(ApiTestMixin, TestCase):
         r = self.patch(self.clerk)
         self.assertEqual(r.status_code, 200, r.content)
 
+    def test_the_role_may_not_outlast_the_callers_own_cover(self):
+        """Joining the group holds its roles for as long as the group does:
+        a caller holding their rights until a day may add members only to
+        groups holding the roles no longer."""
+        day = datetime.timedelta(days=1)
+        today = timezone.localdate()
+        limited = make_member_user("befristet")[0]
+        assign(
+            make_role("accounts.manage", name="Konten befristet"),
+            user=limited,
+            valid_to=today + day,
+        )
+        limited = grant(limited, *BASE)
+        until = (today + day).strftime("%d.%m.%Y")
+        for end, shown in (
+            (None, "ohne Ende"),
+            (today + 2 * day, (today + 2 * day).strftime("%d.%m.%Y")),
+        ):
+            RoleAssignment.objects.filter(pk=self.assignment.pk).update(valid_to=end)
+            with translation.override("de"):
+                r = self.patch(limited)
+            self.assertEqual(r.status_code, 422, r.content)
+            message = r.json()["errors"]["group_ids"][0]
+            for part in ("Jugendleitung", "Kontenverwaltung", shown, until):
+                self.assertIn(part, message)
+            self.assertFalse(self.puppet.group.exists())
+        RoleAssignment.objects.filter(pk=self.assignment.pk).update(valid_to=today + day)
+        r = self.patch(limited)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(list(self.puppet.group.all()), [self.group])
+
     def test_a_role_without_grants_needs_nothing_more(self):
         assign(make_role(name="Leer"), group=self.group)
         self.role.grants.all().delete()

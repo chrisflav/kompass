@@ -9,7 +9,10 @@ every role assigned to the group (``members.api.guards.check_rights_groups``).
 
 Validity dates count too: an assignment handed out may not outlast the
 caller's own cover (:func:`covered_until`), or a holder whose rights end could
-make them permanent, for itself or for another account.
+make them permanent, for itself or for another account. The same goes for
+whatever gives the grants of an assignment to a further holder, or further
+grants to its holders: joining a member group the role is assigned to, and
+adding grants to a role that is assigned (:func:`outlasting`).
 """
 
 import datetime
@@ -107,3 +110,24 @@ def covered_until(user, grants):
         if uncovered(Grants.for_user(user, after), grants):
             return end
     return None
+
+
+def ends_by(end, until):
+    """Whether an assignment ending ``end`` ends no later than ``until``
+    (``None``: without an end)."""
+    return until is None or (end is not None and end <= until)
+
+
+def outlasting(user, assignments, grants=None):
+    """``(assignment, until)`` for each of ``assignments`` that ends later
+    than ``user`` covers the grants of its role, or ``grants`` if given
+    (:func:`covered_until`), as a new assignment of them may not."""
+    found, untils = [], {}
+    for assignment in assignments:
+        if assignment.role_id not in untils:
+            wanted = grants if grants is not None else grants_of_roles([assignment.role_id])
+            untils[assignment.role_id] = covered_until(user, wanted)
+        until = untils[assignment.role_id]
+        if not ends_by(assignment.valid_to, until):
+            found.append((assignment, until))
+    return found

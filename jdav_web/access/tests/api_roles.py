@@ -253,7 +253,12 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
 
     def test_the_names_the_import_falls_back_to_are_refused(self):
         role = self.role("ledgers.manage")
-        for name in ("Kasse (Import)", "Kasse (Import 2)", " ~auth.group:3", "~Kasse"):
+        for name in (
+            "Kasse (Import)",
+            "Kasse (Import 2)",
+            " ~auth.group:3",
+            "~Kasse",
+        ):
             response = self.call(self.editor, "post", "/roles", {"name": name})
             self.assertEqual(response.status_code, 422, name)
             self.assertIn("name", response.json()["errors"], name)
@@ -606,6 +611,55 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
             self.call(root, "post", f"/roles/{role.pk}/assignments", {"user_id": self.nobody.pk}),
             201,
         )
+
+    def test_grants_added_to_an_assigned_role_may_not_outlast_the_callers_cover(self):
+        """Assigning a role without grants, then adding grants, hands them
+        out as much as assigning the role with them: each assignment in force
+        or starting later must end by the end of the caller's cover."""
+        day = datetime.timedelta(days=1)
+        holder, _own = self.holder_until(TODAY + day)
+        role = self.role(name="Leer")
+        path = f"/roles/{role.pk}/assignments"
+        self.ok(self.call(holder, "post", path, {"user_id": holder.pk}), 201)
+        self.ok(self.call(holder, "post", path, {"group_id": self.group_c.pk}), 201)
+        self.ok(
+            self.call(holder, "post", path, {"user_id": self.nobody.pk, "valid_to": str(TODAY)}),
+            201,
+        )
+        assign(role, member=self.member_a, valid_from=TODAY - 2 * day, valid_to=TODAY - day)
+        grants = {"grants": [{"capability": "events.manage"}]}
+        response = self.call(holder, "patch", f"/roles/{role.pk}", grants)
+        self.assertEqual(response.status_code, 422)
+        message = str(response.json())
+        # Named as the caller may: the account by its id, the group by its name.
+        for part in ((TODAY + day).strftime("%d.%m.%Y"), f"Konto {holder.pk}", "C (ohne Ende)"):
+            self.assertIn(part, message)
+        self.assertNotIn(f"Konto {self.nobody.pk}", message)
+        self.assertNotIn("Mitglied", message)
+        self.assertFalse(role.grants.exists())
+        # Other changes, and grants the role has already, need no such check.
+        self.ok(self.call(holder, "patch", f"/roles/{role.pk}", {"description": "x", "grants": []}))
+        # Ended by then, the assignments may get the grants.
+        for assignment in RoleAssignment.objects.filter(role=role, valid_to__isnull=True):
+            change = {"valid_to": str(TODAY + day)}
+            self.ok(self.call(holder, "patch", f"{path}/{assignment.pk}", change))
+        self.ok(self.call(holder, "patch", f"/roles/{role.pk}", grants))
+        self.assertEqual(list(role.grants.values_list("capability", flat=True)), ["events.manage"])
+        # Taking grants away reaches no one for longer.
+        RoleAssignment.objects.filter(role=role).update(valid_to=None)
+        self.ok(self.call(holder, "patch", f"/roles/{role.pk}", {"grants": []}))
+
+    def test_grants_added_name_a_member_holding_the_role_as_the_caller_may(self):
+        day = datetime.timedelta(days=1)
+        holder, _own = self.holder_until(TODAY + day)
+        role = self.role(name="Leer")
+        assign(role, member=self.member_a, valid_to=TODAY + 2 * day)
+        response = self.call(
+            holder, "patch", f"/roles/{role.pk}", {"grants": [{"capability": "events.manage"}]}
+        )
+        self.assertEqual(response.status_code, 422)
+        until = (TODAY + 2 * day).strftime("%d.%m.%Y")
+        self.assertIn(f"Mitglied {self.member_a.pk} (bis {until})", str(response.json()))
 
     # --- subjects ----------------------------------------------------------------
 

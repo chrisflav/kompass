@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2027-01-02 00:41+0100\n"
+"POT-Creation-Date: 2027-01-02 01:25+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -172,6 +172,24 @@ msgstr ""
 #, python-format
 msgid "You may not select these groups: %(ids)s"
 msgstr "Diese Gruppen darfst du nicht auswählen: %(ids)s"
+
+#, python-format
+msgid "%(group)s: “%(role)s” %(end)s, yours until %(until)s"
+msgstr "%(group)s: „%(role)s“ %(end)s, deine bis %(until)s"
+
+#, python-format
+msgid "until %(date)s"
+msgstr "bis %(date)s"
+
+msgid "without end"
+msgstr "ohne Ende"
+
+#, python-format
+msgid ""
+"You hold the rights of these roles for a shorter time than the groups hold "
+"them: %(roles)s"
+msgstr ""
+"Du hast die Rechte dieser Rollen kürzer, als die Gruppen sie haben: %(roles)s"
 
 #, python-format
 msgid ""

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2027-01-02 00:41+0100\n"
+"POT-Creation-Date: 2027-01-02 01:23+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -70,6 +70,14 @@ msgstr ""
 "Du hast diese Rechte nur bis %(date)s, also muss die Zuweisung spätestens "
 "dann enden."
 
+#, python-format
+msgid ""
+"You hold these rights only until %(date)s, and these assignments of the role "
+"last longer: %(assignments)s. End them by then first."
+msgstr ""
+"Du hast diese Rechte nur bis %(date)s, und diese Zuweisungen der Rolle "
+"dauern länger: %(assignments)s. Beende sie zuerst bis dahin."
+
 msgid "Unknown capability."
 msgstr "Unbekanntes Recht."
 
@@ -87,6 +95,25 @@ msgstr "Dieses Recht ist zweimal mit demselben Umfang vergeben."
 
 msgid "The end must not be before the start."
 msgstr "Das Ende darf nicht vor dem Beginn liegen."
+
+#, python-format
+msgid "until %(date)s"
+msgstr "bis %(date)s"
+
+msgid "without end"
+msgstr "ohne Ende"
+
+msgctxt "role holder"
+msgid "account"
+msgstr "Konto"
+
+msgctxt "role holder"
+msgid "member"
+msgstr "Mitglied"
+
+msgctxt "role holder"
+msgid "member group"
+msgstr "Gruppe"
 
 msgid "Unknown group."
 msgstr "Unbekannte Gruppe."

@@ -85,6 +85,11 @@ OUTLASTS = gettext_lazy(
     "You hold these rights only until %(date)s, so the assignment must end by then."
 )
 
+HOLDERS_OUTLAST = gettext_lazy(
+    "You hold these rights only until %(date)s, and these assignments of the role last longer: "
+    "%(assignments)s. End them by then first."
+)
+
 
 def guard_view_roles(request, *objects):
     authorize_any(request, "roles.view", "roles.manage")
@@ -180,13 +185,45 @@ def check_validity(request, role, valid_from, valid_to, old=None):
     today = timezone.localdate()
     if valid_from < today and (old is None or valid_from != old.valid_from):
         raise ValidationError({"valid_from": [str(BACKDATED)]})
-    if old is not None and valid_from >= old.valid_from and _not_later(valid_to, old.valid_to):
+    if (
+        old is not None
+        and valid_from >= old.valid_from
+        and escalation.ends_by(valid_to, old.valid_to)
+    ):
         return
     until = escalation.covered_until(request.user, role_grants(role))
-    if until is not None and not _not_later(valid_to, until):
+    if not escalation.ends_by(valid_to, until):
         raise ValidationError({"valid_to": [OUTLASTS % {"date": until.strftime("%d.%m.%Y")}]})
 
 
-def _not_later(end, other):
-    """Whether the end ``end`` is no later than ``other`` (``None``: no end)."""
-    return other is None or (end is not None and end <= other)
+def check_added_grants(request, role, wanted, subject):
+    """Giving ``role`` the grants ``wanted``: if that adds any, each
+    assignment of the role in force or starting later hands the grants out
+    anew, so it must end no later than the caller covers ``wanted``, as a new
+    assignment must (:func:`check_validity`). ``subject`` names the holder of
+    an assignment in the refusal."""
+    if not set(wanted) - set(role_grants(role)):
+        return
+    assignments = RoleAssignment.objects.filter(escalation.not_ended(), role=role).select_related(
+        "user", "group", "member"
+    )
+    outlasting = escalation.outlasting(request.user, assignments.order_by("pk"), wanted)
+    if outlasting:
+        until = outlasting[0][1]
+        raise ValidationError(
+            {
+                "grants": [
+                    HOLDERS_OUTLAST
+                    % {
+                        "date": until.strftime("%d.%m.%Y"),
+                        "assignments": ", ".join(
+                            f"{subject(a)} ({_end(a.valid_to)})" for a, _until in outlasting
+                        ),
+                    }
+                ]
+            }
+        )
+
+
+def _end(day):
+    return _("until %(date)s") % {"date": day.strftime("%d.%m.%Y")} if day else _("without end")

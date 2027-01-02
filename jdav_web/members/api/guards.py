@@ -184,6 +184,18 @@ def check_group_choices(request, field, requested, current=(), scope=visible_gro
         )
 
 
+def _outlasting(assignment, until):
+    end = assignment.valid_to
+    return _("%(group)s: “%(role)s” %(end)s, yours until %(until)s") % {
+        "group": assignment.group.name,
+        "role": assignment.role.name,
+        "end": _("until %(date)s") % {"date": end.strftime("%d.%m.%Y")}
+        if end
+        else _("without end"),
+        "until": until.strftime("%d.%m.%Y"),
+    }
+
+
 def check_rights_groups(request, field, requested, current=()):
     """Refuse adding members to groups that roles are assigned to (422).
 
@@ -195,7 +207,9 @@ def check_rights_groups(request, field, requested, current=()):
     (``roles.manage``), and only if the
     caller covers every grant of those roles
     (:func:`access.escalation.group_grants`), as assigning them takes
-    (section 2.7). Groups in ``current``, those the member already belongs
+    (section 2.7), for as long as the group holds them: membership has no
+    end, so an assignment to the group must end no later than the caller's
+    cover (:func:`access.escalation.outlasting`), as a new one must. Groups in ``current``, those the member already belongs
     to, stay valid, and leaving a group needs nothing more.
     """
     requested = set(requested) - set(current)
@@ -206,6 +220,24 @@ def check_rights_groups(request, field, requested, current=()):
         missing = escalation.uncovered(grants, escalation.group_grants(requested))
         if missing:
             raise ValidationError({field: [escalation.not_held(missing)]})
+        assignments = RoleAssignment.objects.filter(
+            escalation.not_ended(), group__in=requested, role__grants__isnull=False
+        ).distinct()
+        outlasting = escalation.outlasting(
+            request.user, assignments.select_related("group", "role").order_by("group__name", "pk")
+        )
+        if outlasting:
+            raise ValidationError(
+                {
+                    field: [
+                        _(
+                            "You hold the rights of these roles for a shorter time than the "
+                            "groups hold them: %(roles)s"
+                        )
+                        % {"roles": ", ".join(_outlasting(a, until) for a, until in outlasting)}
+                    ]
+                }
+            )
         return
     # An access list naming single members grants no role any more (D4), but
     # is refused as well: it is what the list says it grants.

@@ -25,6 +25,7 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.translation import gettext as _
+from django.utils.translation import pgettext
 from members.models import Group
 from members.models import Member
 from ninja import Router
@@ -141,6 +142,16 @@ class _Names:
         name = assignment.member.name if assignment.member_id in self.members else None
         return {"kind": "member", "id": assignment.member_id, "name": name}
 
+    def label(self, assignment):
+        """The holder for a message: its name, or what it is and its id."""
+        subject = self.subject(assignment)
+        kinds = {
+            "user": pgettext("role holder", "account"),
+            "member": pgettext("role holder", "member"),
+            "group": pgettext("role holder", "member group"),
+        }
+        return subject["name"] or f"{kinds[subject['kind']]} {subject['id']}"
+
 
 def _assignment(assignment, names, may_assign, today):
     """``may_assign``: whether the caller may assign the role, which changing
@@ -242,7 +253,9 @@ def create_role(request, payload: schemas.RoleIn):
 @router.patch("/roles/{role_id}", response=schemas.RoleOut)
 def update_role(request, role_id: int, payload: schemas.RolePatch):
     """Rename, describe, or replace the grants: the caller must cover the
-    grants the role has and those it is given."""
+    grants the role has and those it is given, and grants added must not
+    reach the holders for longer than the caller holds them
+    (:func:`guards.check_added_grants`)."""
     role = get_authorized(request, Role, role_id, guards.guard_change_role)
     data = payload.dict(exclude_unset=True)
     if data.get("name") is not None:
@@ -252,6 +265,8 @@ def update_role(request, role_id: int, payload: schemas.RolePatch):
         wanted = guards.wanted_grants(payload.grants)
         _check_groups(wanted)
         guards.check_covered(request, wanted)
+        assignments = RoleAssignment.objects.filter(role=role).select_related("member")
+        guards.check_added_grants(request, role, wanted, _Names(request, assignments).label)
     with transaction.atomic():
         for field in ("name", "description"):
             if data.get(field) is not None:
