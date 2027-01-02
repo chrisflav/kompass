@@ -57,12 +57,17 @@ Was du nicht vergeben kannst
 - **Nicht länger, als du die Rechte selbst hast.** Eine Zuweisung beginnt frühestens heute und
   endet spätestens an dem Tag, an dem deine eigenen Rechte aus der Rolle enden. Hast du sie nur bis
   Ende Juni, kannst du sie weder dir noch jemand anderem länger geben.
+  Das gilt auch, wenn du einer Rolle Rechte hinzufügst: Jede ihrer Zuweisungen muss dann
+  spätestens enden, wenn deine eigenen neuen Rechte enden. Kompass nennt die Zuweisungen, die
+  länger dauern; beende sie zuerst.
 - **Gruppen mit Rollen.** Hat eine Gruppe eine Rolle, hat sie jedes Mitglied der Gruppe. Wer ein
   Mitglied in eine solche Gruppe aufnimmt, braucht deshalb *Rollen verwalten* und jedes Recht
-  dieser Rollen, genau wie beim Vergeben.
+  dieser Rollen, genau wie beim Vergeben, und zwar so lange, wie die Gruppe die Rolle hat.
 - **Übernommene Rollen** änderst und vergibst du nicht im Rollen-Editor, sondern in den
   Rechtegruppen, Zugriffslisten und Finanzrollen, aus denen sie kommen. Namen, die auf "(Import)"
-  enden oder mit "~" beginnen, sind für sie reserviert.
+  enden oder mit "~" beginnen, sind für sie reserviert, gleich in welcher Schreibweise. Namen, die
+  sich nur in Groß- und Kleinschreibung, Akzenten oder Leerzeichen am Ende unterscheiden, gelten
+  als gleich.
 - **Die Rolle Kompass** und die Rechte aus deinen Beziehungen (was du leitest, was du angelegt
   hast) hat man ohne Zuweisung. Sie lassen sich nicht vergeben.
 - **Den Kompass-Zugang selbst** gibt keine Rolle: er wird am Konto gesetzt

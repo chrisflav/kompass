@@ -274,7 +274,10 @@ so a hand assignment would change or vanish unseen, and the finance rules read
 the finance roles' own assignments. The import names its roles after their
 source, and where a role made here has that name, the first free of
 "X (Import)", "X (Import 2)", …; the editor refuses names ending in
-"(Import)" or starting with "~" (the import's names while renaming). The
+"(Import)" or starting with "~" (the import's names while renaming), in any
+case. Whether a name is taken is asked of the database, as the unique
+constraint on ``Role.name`` decides it: MariaDB's collation holds names equal
+that differ only in case, accents or trailing spaces. The
 assignments OIDC will make are read-only too. ``access.sync`` never touches
 manual assignments or roles without an ``origin``. The base role and the role
 of the relations are not assigned, and no role made here may grant
@@ -286,7 +289,12 @@ later than the caller covers the role's grants itself
 account, member and groups, in force or starting later; none for a
 superuser), so a holder whose rights end cannot hand them out, to itself or
 to someone else, for longer. Bringing an end forward or changing the comment
-needs no more than assigning. Only confirmed members are assigned.
+needs no more than assigning. Only confirmed members are assigned. The same
+end applies wherever grants reach holders otherwise
+(``escalation.outlasting``): adding grants to a role takes every assignment
+of it in force or starting later to end by the caller's cover of the new
+grants (the refusal names those assignments), and adding a member to a group
+takes every role assigned to the group to end by the caller's cover of it.
 
 The holders of a role and the picker of ``/subjects`` name an account only to
 whoever holds ``accounts.view`` or ``accounts.manage``, and a member only
