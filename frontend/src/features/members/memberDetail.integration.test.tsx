@@ -147,7 +147,6 @@ describe("member detail", () => {
           expect.arrayContaining([
             "/api/members/42/emergency-contacts",
             "/api/members/42/documents",
-            "/api/members/42/permission-members",
             // Only this member's trainings, filtered by the server.
             "/api/members/trainings?member=42",
             "/api/members/training-categories",
@@ -155,9 +154,12 @@ describe("member detail", () => {
         ),
       );
       expect(screen.queryByText("anna@example.org")).not.toBeInTheDocument();
+      // The access list also takes changing the member: it waits for its flag.
+      expect(requested).not.toContain("/api/members/42/permission-members");
 
       releaseMember();
       expect(await screen.findByText("anna@example.org")).toBeInTheDocument();
+      await waitFor(() => expect(requested).toContain("/api/members/42/permission-members"));
       // The inlines render from the same cache entries; nobody asks for every
       // member's trainings any more.
       expect(await screen.findByText("Erika")).toBeInTheDocument();

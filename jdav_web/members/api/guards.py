@@ -9,6 +9,8 @@ so the flags cannot drift from the endpoints. See :mod:`contrib.api.flags`.
 from functools import reduce
 from operator import or_
 
+from access import escalation
+from access.models import RoleAssignment
 from access.policy import can_all
 from access.policy import grants_of
 from access.policy import q
@@ -27,9 +29,6 @@ from members.models import Group
 from members.models import PermissionGroup
 from ninja import Schema
 
-from .acl import granted_targets
-from .acl import missing_rights
-from .acl import not_held
 from .documents import authorize_list_members
 from .documents import guard_ljp_documents
 from .documents import guard_ljp_proofs
@@ -185,42 +184,83 @@ def check_group_choices(request, field, requested, current=(), scope=visible_gro
         )
 
 
-def check_rights_groups(request, field, requested, current=()):
-    """Refuse adding members to groups whose access list grants rights (422).
+def _outlasting(assignment, until):
+    end = assignment.valid_to
+    return _("%(group)s: “%(role)s” %(end)s, yours until %(until)s") % {
+        "group": assignment.group.name,
+        "role": assignment.role.name,
+        "end": _("until %(date)s") % {"date": end.strftime("%d.%m.%Y")}
+        if end
+        else _("without end"),
+        "until": until.strftime("%d.%m.%Y"),
+    }
 
-    The members of a group get the rights of its access list
-    (:class:`members.models.PermissionGroup`), so adding a member to a group
-    whose list names any member or group is reserved to who may edit the
-    access lists (``roles.manage``), as for editing the list itself, and, as
-    there, only if the caller holds every right the list grants
-    (:func:`members.api.acl.missing_rights`). Groups in ``current``, those the
-    member already belongs to, stay valid, and leaving a group needs nothing
-    more.
+
+def check_rights_groups(request, field, requested, current=()):
+    """Refuse adding members to groups that roles are assigned to (422).
+
+    The members of a group hold every role assigned to it: the roles the
+    import made from the group's access list
+    (:class:`members.models.PermissionGroup`), and those assigned to it in the
+    role editor. So adding a member to a group holding a role with any grant,
+    or whose access list names anyone, is reserved to who may assign roles
+    (``roles.manage``), and only if the
+    caller covers every grant of those roles
+    (:func:`access.escalation.group_grants`), as assigning them takes
+    (section 2.7), for as long as the group holds them: membership has no
+    end, so an assignment to the group must end no later than the caller's
+    cover (:func:`access.escalation.outlasting`), as a new one must. Groups in ``current``, those the member already belongs
+    to, stay valid, and leaving a group needs nothing more.
     """
     requested = set(requested) - set(current)
     if not requested:
         return
     grants = grants_of(request.user)
     if grants.can_all("roles.manage"):
-        missing = missing_rights(grants, granted_targets(requested))
+        missing = escalation.uncovered(grants, escalation.group_grants(requested))
         if missing:
-            raise ValidationError({field: [not_held(missing)]})
+            raise ValidationError({field: [escalation.not_held(missing)]})
+        assignments = RoleAssignment.objects.filter(
+            escalation.not_ended(), group__in=requested, role__grants__isnull=False
+        ).distinct()
+        outlasting = escalation.outlasting(
+            request.user, assignments.select_related("group", "role").order_by("group__name", "pk")
+        )
+        if outlasting:
+            raise ValidationError(
+                {
+                    field: [
+                        _(
+                            "You hold the rights of these roles for a shorter time than the "
+                            "groups hold them: %(roles)s"
+                        )
+                        % {"roles": ", ".join(_outlasting(a, until) for a, until in outlasting)}
+                    ]
+                }
+            )
         return
-    granting = reduce(
+    # An access list naming single members grants no role any more (D4), but
+    # is refused as well: it is what the list says it grants.
+    listing = reduce(
         or_,
         (
             Q(**{"permissions__{}__isnull".format(f.name): False})
             for f in PermissionGroup._meta.many_to_many
         ),
     )
-    refused = Group.objects.filter(granting, pk__in=requested).values_list("pk", flat=True)
+    refused = set(
+        RoleAssignment.objects.filter(
+            escalation.not_ended(), group__in=requested, role__grants__isnull=False
+        ).values_list("group_id", flat=True)
+    )
+    refused |= set(Group.objects.filter(listing, pk__in=requested).values_list("pk", flat=True))
     if refused:
         raise ValidationError(
             {
                 field: [
                     _(
-                        "Only who may edit the access lists may add members to these groups, "
-                        "which grant rights: %(ids)s"
+                        "Only who may assign roles may add members to these groups, "
+                        "which hold roles that grant rights: %(ids)s"
                     )
                     % {"ids": ", ".join(str(pk) for pk in sorted(set(refused)))}
                 ]

@@ -1,17 +1,36 @@
 import { act, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { holds, useGrant, useHiddenFields, usePermissions, useMe } from "./me";
+import { covers, holds, useGrant, useHiddenFields, usePermissions, useMe } from "./me";
 import type { HeldGrants, HeldScope } from "./me";
 import { renderHookWithApp } from "../test/utils";
 import { api, DEFAULT_ME, http, HttpResponse, server, useMe as mockMe } from "../test/server";
 
 const AT = (scope: HeldScope["scope"], groups: number[] = []): HeldScope => ({ scope, groups });
 
+describe("covers", () => {
+  const me = {
+    grants: {
+      "ledgers.manage": [{ scope: "all", groups: [] }],
+      "members.view": [{ scope: "groups", groups: [3, 4] }],
+      "members.edit": [{ scope: "all", groups: [] }],
+    } as HeldGrants,
+  };
+
+  it("answers as the role editor's check does", () => {
+    expect(covers(me, "ledgers.manage", null)).toBe(true);
+    expect(covers(me, "events.manage", null)).toBe(false);
+    expect(covers(undefined, "ledgers.manage", null)).toBe(false);
+    expect(covers(me, "members.edit", "led_groups")).toBe(true);
+    expect(covers(me, "members.view", "groups", [3])).toBe(true);
+    expect(covers(me, "members.view", "groups", [3, 5])).toBe(false);
+    expect(covers(me, "members.view", "groups")).toBe(true);
+    expect(covers(me, "members.view", "led_groups")).toBe(false);
+  });
+});
+
 describe("holds", () => {
   const me = {
-    member_id: 7,
-    leads: { groups: [3], excursions: [11] },
     grants: {
       "ledgers.manage": [AT("all")],
       "members.view": [AT("led_groups"), AT("groups", [5])],
@@ -28,32 +47,6 @@ describe("holds", () => {
   it("asks for scope `all` with \"all\", as a global codename did", () => {
     expect(holds(me, "ledgers.manage", "all")).toBe(true);
     expect(holds(me, "members.view", "all")).toBe(false);
-  });
-
-  it("reaches an object's groups through `groups` and `led_groups`", () => {
-    expect(holds(me, "members.view", { groups: [5] })).toBe(true);
-    expect(holds(me, "members.view", { groups: [3, 9] })).toBe(true);
-    expect(holds(me, "members.view", { groups: [9] })).toBe(false);
-    expect(holds(me, "members.view", {})).toBe(false);
-  });
-
-  it("reaches the member itself, what it created and the excursions it leads", () => {
-    expect(holds(me, "members.edit", { member: 7 })).toBe(true);
-    expect(holds(me, "members.edit", { member: 8 })).toBe(false);
-    expect(holds(me, "statements.edit", { creator: 7 })).toBe(true);
-    expect(holds(me, "statements.edit", { creator: 8, excursion: 11 })).toBe(true);
-    expect(holds(me, "statements.edit", { creator: 8, excursion: 12 })).toBe(false);
-    expect(holds(me, "statements.edit", { excursion: null })).toBe(false);
-  });
-
-  it("reaches every object with `all`", () => {
-    expect(holds(me, "ledgers.manage", { groups: [] })).toBe(true);
-  });
-
-  it("reaches nothing of one's own without a member", () => {
-    const admin = { ...me, member_id: null };
-    expect(holds(admin, "members.edit", { member: null })).toBe(false);
-    expect(holds(admin, "statements.edit", { creator: null })).toBe(false);
   });
 
   it("holds nothing before /me has answered", () => {
@@ -97,16 +90,16 @@ describe("usePermissions", () => {
 });
 
 describe("useGrant", () => {
-  it("answers one capability, with a target", async () => {
-    mockMe({ member_id: 7, grants: { "members.edit": [AT("self")] } });
+  it("answers one capability, at any scope or at `all`", async () => {
+    mockMe({ grants: { "members.edit": [AT("self")], "ledgers.manage": [AT("all")] } });
     const { captured } = renderHookWithApp(() => ({
       any: useGrant("members.edit"),
-      own: useGrant("members.edit", { member: 7 }),
-      other: useGrant("members.edit", { member: 8 }),
+      all: useGrant("members.edit", "all"),
+      ledgers: useGrant("ledgers.manage", "all"),
     }));
     await waitFor(() => expect(captured.current?.any).toBe(true));
-    expect(captured.current?.own).toBe(true);
-    expect(captured.current?.other).toBe(false);
+    expect(captured.current?.all).toBe(false);
+    expect(captured.current?.ledgers).toBe(true);
   });
 });
 
@@ -130,7 +123,6 @@ describe("useMe fallbacks", () => {
       is_superuser: false,
       permissions: [],
       grants: {},
-      leads: { groups: [], excursions: [] },
       hidden_fields: {},
     });
   });

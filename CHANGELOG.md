@@ -91,8 +91,7 @@ work. Numbers in parentheses are pull requests on
   `view_global_statement` without `list_global_statement` see every statement in the list,
   which each of them could already open.
 - **`GET /api/members/me` says what the caller holds by its roles**: `grants` (every
-  capability with the scopes it is held at) and `leads` (the groups and excursions the
-  `led_*` scopes reach). The member list's rows say whether the caller may change the member
+  capability with the scopes it is held at). The member list's rows say whether the caller may change the member
   (`permissions.change`). `capabilities` and the codenames of `permissions` are still sent.
 - **Kompass shows what the roles allow.** Every menu entry, button, tab and field that
   depended on a Django permission now asks for the capability the API checks for it, so they
@@ -111,6 +110,19 @@ work. Numbers in parentheses are pull requests on
   - The *Berechtigungen* tab of a member appears only if the caller may also change the
     member, which reading the access list needs.
   - *2FA zurücksetzen* is no longer offered on a superuser's account to someone who isn't one.
+- **Rollen**: *Verwaltung* > *Rollen* lists every role with its rights and holders. Holders
+  of `roles.manage` create and edit roles, optionally from a template, and assign them to
+  accounts, members and member groups with a start, an end and a comment. They can end an
+  assignment (the row is kept) or remove it. Each of these steps is refused unless the caller
+  holds every right of the role at a scope covering it, and the refusal says what is missing. An
+  assignment starts today or later and ends no later than the caller holds those rights itself.
+  The roles imported from the permission groups, access lists and finance roles, and who holds
+  them, are still edited there. Holders are named only to whoever may see the accounts and
+  members. The API is `/api/access/…`.
+- **Adding a member to a group that holds a role** (changing the member, creating one, inviting
+  or promoting a waiting-list entry) takes `roles.manage` and every right of the group's roles,
+  as assigning them does. This is checked for the roles given in the editor as well as for those
+  from the group's access list.
 - `manage.py access_import` re-runs the import (`--dry-run`: only compare). The parity tests
   (`access/tests/parity.py`) rebuild the grants of the Ludwigsburg report and compare the old and
   the new decisions for every account, capability and object.

@@ -75,6 +75,7 @@ def ping(request):
 
 def _register_routers():
     """Attach app routers. Imported lazily to avoid app-registry import cycles."""
+    from access.api.router import router as access_router
     from audit.api import router as audit_router
     from equipment.api.router import router as equipment_router
     from feedback.api.router import router as feedback_router
@@ -139,6 +140,7 @@ def _register_routers():
     api.add_router("/startpage", startpage_router, tags=["startpage"])
     # Read-only; the Protokoll for auditors and the Verlauf of an object.
     api.add_router("/audit", audit_router, tags=["audit"])
+    api.add_router("/access", access_router, tags=["access"])
     # Reading is permission-gated inside the router; POST is open to everyone
     # (the feedback button is on the public site too) and attributes the
     # sender when a bearer token is present.

@@ -616,7 +616,7 @@ function MemberBulkActions({ members, onDone }: { members: MemberBrief[]; onDone
             Als Nutzer*in einladen
           </Button>
         )}
-        {capable("create_note_list") && (
+        {capable("create_note_list") && has("notelists.view") && (
           <Button
             type="button"
             variant="ghost"
@@ -1129,7 +1129,7 @@ function MemberDetailPage() {
 
   return (
     <>
-      <MemberInlinesPrefetch memberId={memberId} />
+      <MemberInlinesPrefetch memberId={memberId} mayChange={allows(query.data, "change")} />
       <QueryBoundary query={query}>
         {(member: MemberOut) => <MemberDetailBody member={member} crumbs={crumbs} />}
       </QueryBoundary>
@@ -1140,8 +1140,9 @@ function MemberDetailPage() {
 /** Starts the requests of every inline on the member page alongside the member
  *  itself — they need nothing but the id from the URL — instead of only once
  *  the member has loaded and the inlines mount. Renders nothing; the inlines
- *  read the same cache entries. */
-function MemberInlinesPrefetch({ memberId }: { memberId: number }) {
+ *  read the same cache entries. `mayChange` is the member's own `change` flag,
+ *  false until it has loaded. */
+function MemberInlinesPrefetch({ memberId, mayChange }: { memberId: number; mayChange: boolean }) {
   // A malformed id in the URL leaves the page to report the missing member.
   const opts = { enabled: Number.isFinite(memberId) };
   const { hasAny } = usePermissions();
@@ -1152,10 +1153,11 @@ function MemberInlinesPrefetch({ memberId }: { memberId: number }) {
   );
   useApiQuery(queryKeys.memberDocuments(memberId), () => fetchMemberDocuments(memberId), opts);
   useApiQuery(queryKeys.memberTrainings(memberId), () => fetchMemberTrainings(memberId), opts);
-  // The access list is only readable with `roles.view` or `roles.manage` (and
-  // `members.edit` on the member, which the tab checks once the member is in).
+  // The access list is only readable with `roles.view` or `roles.manage` and
+  // `members.edit` on the member, so it waits for the member's `change` flag
+  // rather than ask and be refused.
   useApiQuery(queryKeys.memberPermissions(memberId), () => fetchPermissionMembers(memberId), {
-    enabled: opts.enabled && hasAny("roles.view", "roles.manage"),
+    enabled: opts.enabled && mayChange && hasAny("roles.view", "roles.manage"),
   });
   useTrainingCategories(opts);
   return null;

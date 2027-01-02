@@ -226,21 +226,79 @@ What the SPA reads
                                  {"scope": "groups", "groups": [17]}],
                 "ledgers.manage": [{"scope": "all", "groups": []}]}
 
-* ``leads``: the groups and excursions the member leads today, which
-  ``led_groups`` and ``led_excursions`` reach.
+Who leads which group or excursion is not sent: the ``led_*`` scopes are
+answered by the server.
 
 The capability names are the enum ``CapabilityName`` of the OpenAPI schema, so
 the SPA's checks are typed by them. The SPA asks them through one helper,
 ``frontend/src/api/me.ts``: ``usePermissions().has(capability, target?)``,
 ``hasAny(...)`` and ``useGrant(capability, target?)``. Without ``target`` it is
 any scope; ``"all"`` is scope ``all``, which is what ``authorize`` without an
-object asks (``Grants.can_all``, for a capability that has ``all``); an object
-(``{groups, excursion, creator, member}``) is reached by the scopes as
-``Grants.can`` would. Each check names the capability the guard of the
-endpoint behind the button or entry asks for, at the scope it asks for it.
-Where the API sends per-object ``permissions`` flags, those still decide for
-the object. ``capabilities`` (the guards' own answers) and ``permissions`` (the
+object asks (``Grants.can_all``, for a capability that has ``all``). It does
+not answer for an object: ``Grants.can`` also refuses objects the capability
+does not apply to and skips scopes that do not apply to the object's model, so
+the object's own ``permissions`` flags (``allows``) decide. Each check names
+the capability the guard of the endpoint behind the button or entry asks for,
+at the scope it asks for it. ``capabilities`` (the guards' own answers) and ``permissions`` (the
 old codenames) are still sent; phase 6 removes ``permissions``.
+
+The role editor
+===============
+
+``access/api/router.py`` (mounted at ``/api/access``) is the API of the SPA's
+*Verwaltung* > *Rollen*:
+
+* ``GET /capabilities``: the registry (label, section, scopes), the sections
+  (``capabilities.SECTIONS``), the scope labels, the templates
+  (``role_templates``, without ``kompass.use``) and the member groups;
+* ``GET /roles``, ``GET /roles/{id}``: the roles with their grants, their
+  assignments (subject, validity, source, comment) and per-object flags;
+* ``POST /roles``, ``PATCH /roles/{id}``, ``DELETE /roles/{id}``;
+* ``POST /roles/{id}/assignments``, ``PATCH`` and ``DELETE`` of one;
+* ``GET /subjects?q=``: accounts, members and member groups by name.
+
+Reading takes ``roles.view`` or ``roles.manage``. Every write takes
+``roles.manage`` and covering each grant of the role (``Grants.covers``),
+before and after a change (``access/api/guards.py``), the rule of 2.7 that the
+permission-group editor (``logindata/rights.py``) and the access lists
+(``members/api/acl.py``) apply. A refusal is a 403 naming what the caller
+lacks. The covering check is ``access/escalation.py``, which adding a member
+to a member group goes through as well (``check_rights_groups``): the member
+then holds every role assigned to the group, whether the import made the
+assignment from the group's access list or the editor did, so the caller must
+cover those roles' grants too (2.7).
+
+The roles the import made are read-only (422), and so is who holds them: the
+import updates their grants in place and deletes them when their source goes,
+so a hand assignment would change or vanish unseen, and the finance rules read
+the finance roles' own assignments. The import names its roles after their
+source, and where a role made here has that name, the first free of
+"X (Import)", "X (Import 2)", …; the editor refuses names ending in
+"(Import)" or starting with "~" (the import's names while renaming), in any
+case. Whether a name is taken is asked of the database, as the unique
+constraint on ``Role.name`` decides it: MariaDB's collation holds names equal
+that differ only in case, accents or trailing spaces. The
+assignments OIDC will make are read-only too. ``access.sync`` never touches
+manual assignments or roles without an ``origin``. The base role and the role
+of the relations are not assigned, and no role made here may grant
+``kompass.use``: Kompass access stays on the account (2.10, X5 in phase 5).
+
+An assignment starts today or later: nothing rewrites past days. It ends no
+later than the caller covers the role's grants itself
+(``escalation.covered_until``, by the caller's assignments through its
+account, member and groups, in force or starting later; none for a
+superuser), so a holder whose rights end cannot hand them out, to itself or
+to someone else, for longer. Bringing an end forward or changing the comment
+needs no more than assigning. Only confirmed members are assigned. The same
+end applies wherever grants reach holders otherwise
+(``escalation.outlasting``): adding grants to a role takes every assignment
+of it in force or starting later to end by the caller's cover of the new
+grants (the refusal names those assignments), and adding a member to a group
+takes every role assigned to the group to end by the caller's cover of it.
+
+The holders of a role and the picker of ``/subjects`` name an account only to
+whoever holds ``accounts.view`` or ``accounts.manage``, and a member only
+where ``members.list`` reaches it; the others come with ``name: null``.
 
 Not yet switched
 ================

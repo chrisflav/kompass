@@ -32,8 +32,6 @@ export interface Me {
   permissions: string[];
   /** What the user holds by their roles: capability → scopes. See `useGrant`. */
   grants: HeldGrants;
-  /** The groups and excursions the scopes `led_groups` / `led_excursions` reach. */
-  leads: { groups: number[]; excursions: number[] };
   /**
    * Each answered by the check of the endpoint it stands for, e.g.
    * `create_statement` by `POST /finance/statements`'s.
@@ -88,7 +86,6 @@ async function fetchMe(): Promise<Me> {
     is_superuser: me.is_superuser ?? false,
     permissions: me.permissions ?? [],
     grants: me.grants ?? {},
-    leads: me.leads ?? { groups: [], excursions: [] },
     capabilities: me.capabilities ?? {},
     hidden_fields: me.hidden_fields ?? {},
   };
@@ -110,55 +107,47 @@ export function useMe() {
 }
 
 /**
- * The object a scoped capability is asked about, as far as its scopes see it:
- * the groups it belongs to (`groups`, `led_groups`), its excursion
- * (`led_excursions`), the member who created it (`own`) and the member it is
- * (`self`). Leave out what the object does not have.
- */
-export interface GrantTarget {
-  groups?: readonly number[];
-  excursion?: number | null;
-  creator?: number | null;
-  member?: number | null;
-}
-
-/**
- * Whether `me` holds `capability`: at any scope without `target`, at scope
- * `all` for `"all"` (what an old global codename meant), or at a scope reaching
- * `target`. A superuser's grants already list every capability at `all`.
+ * Whether `me` holds `capability`: at any scope without `target`, or at scope
+ * `all` for `"all"` (what an old global codename meant, and what a guard
+ * without an object asks). A superuser's grants already list every capability
+ * at `all`.
  *
- * For an object the API sent, prefer its own `permissions` flags (`allows`):
- * they are the endpoint's answer. This is for what has no object yet, or a
- * list of ids the page knows.
+ * It does not answer for an object, on purpose: the backend's `Grants.can`
+ * also refuses objects the capability does not apply to (a registration is an
+ * unconfirmed member only) and skips scopes that do not apply to the object's
+ * model, and it resolves `led_groups` / `led_excursions` from who leads what
+ * today. For an object the API sent, read its own `permissions` flags
+ * (`allows`): they are the endpoint's answer.
  */
 export function holds(
-  me: Pick<Me, "grants" | "leads" | "member_id"> | undefined,
+  me: Pick<Me, "grants"> | undefined,
   capability: CapabilityName,
-  target?: "all" | GrantTarget,
+  target?: "all",
 ): boolean {
   const held = me?.grants[capability];
   if (!held?.length) return false;
   if (target === undefined) return true;
-  if (target === "all") return held.some((g) => g.scope === "all");
-  const inAny = (ids: readonly number[] | undefined, among: readonly number[]) =>
-    (ids ?? []).some((id) => among.includes(id));
-  const self = me?.member_id ?? null;
-  return held.some((grant) => {
-    switch (grant.scope) {
-      case "all":
-        return true;
-      case "groups":
-        return inAny(target.groups, grant.groups);
-      case "led_groups":
-        return inAny(target.groups, me?.leads.groups ?? []);
-      case "led_excursions":
-        return target.excursion != null && (me?.leads.excursions ?? []).includes(target.excursion);
-      case "own":
-        return self !== null && target.creator === self;
-      case "self":
-        return self !== null && target.member === self;
-    }
-  });
+  return held.some((g) => g.scope === "all");
+}
+
+/**
+ * Whether `me` may hand out `capability` at `scope` (null for one without
+ * scopes) on `groups`: it holds the capability at `all`, or at the same scope,
+ * and for `groups` at groups including all of `groups`. The role editor's
+ * check (`Grants.covers`, section 2.7), for marking what the API would refuse.
+ */
+export function covers(
+  me: Pick<Me, "grants"> | undefined,
+  capability: CapabilityName,
+  scope: HeldScope["scope"] | null,
+  groups: number[] = [],
+): boolean {
+  const held = me?.grants[capability];
+  if (!held?.length) return false;
+  if (scope === null) return true;
+  return held.some(
+    (g) => g.scope === "all" || (g.scope === scope && (scope !== "groups" || groups.every((id) => g.groups.includes(id)))),
+  );
 }
 
 /**
@@ -178,7 +167,7 @@ export function usePermissions() {
      */
     capable: (capability: Capability) => capabilities?.[capability] ?? false,
     /** Whether the user holds `capability`; see `holds` for `target`. */
-    has: (capability: CapabilityName, target?: "all" | GrantTarget) =>
+    has: (capability: CapabilityName, target?: "all") =>
       holds(data, capability, target),
     /** Whether the user holds at least one of `capabilities`, at any scope. */
     hasAny: (...names: CapabilityName[]) => names.some((name) => holds(data, name)),
@@ -189,7 +178,7 @@ export function usePermissions() {
 }
 
 /** Whether the user holds `capability` (at `target`, see `holds`). False until `/me` answered. */
-export function useGrant(capability: CapabilityName, target?: "all" | GrantTarget): boolean {
+export function useGrant(capability: CapabilityName, target?: "all"): boolean {
   return holds(useMe().data, capability, target);
 }
 

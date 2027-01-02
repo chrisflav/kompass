@@ -1,5 +1,6 @@
 # ruff: noqa F403
 
+from .api_roles import *
 from .api_sync import *
 from .evaluator import *
 from .me import *

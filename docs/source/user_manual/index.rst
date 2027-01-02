@@ -20,6 +20,7 @@ erste mal hier bist, schau doch mal :ref:`user_manual/getstarted` an.
    finance
    training
    protokoll
+   rollen
 
 
 Was ist der Kompass?

@@ -7,8 +7,9 @@ caller may add only what it holds itself: a group is added to a level only if
 the caller holds each of the level's capabilities at a scope covering that
 group (``all``, or ``groups(…)`` naming it; ``access.scopes.covers``). Taking
 entries away needs no such right. Adding a member to a group hands it the
-rights of the group's access list, so that is checked by the same rule
-(:func:`missing_rights`, used by ``guards.check_rights_groups``).
+roles assigned to the group, the access list's among them, so that is checked
+by the same rule on those roles' grants (``guards.check_rights_groups``,
+:mod:`access.escalation`).
 
 The lists can no longer name single members (``*_member_ids``, decision D4):
 a payload adding one is refused (422).
@@ -24,7 +25,6 @@ from django.core.exceptions import ValidationError
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from members.models import Group
-from members.models import PermissionGroup
 
 #: The payload keys of an ACL row's grantee sets, with their M2M accessors.
 ACL_M2M = {
@@ -68,20 +68,6 @@ def set_acl(request, row, data):
         row.full_clean()
         row.save()
     return set_relations(row, data, ACL_M2M)
-
-
-def granted_targets(groups):
-    """``{level: group ids}``: the groups on whose members the access lists
-    of ``groups`` grant each level of ``ACL_LEVELS``."""
-    rows = PermissionGroup.objects.filter(group__in=groups)
-    return {
-        level: set(
-            rows.filter(**{f"{level}_groups__isnull": False}).values_list(
-                f"{level}_groups", flat=True
-            )
-        )
-        for level in ACL_LEVELS
-    }
 
 
 def missing_rights(grants, targets):

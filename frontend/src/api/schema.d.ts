@@ -289,9 +289,8 @@ export interface paths {
          *     ``Member`` (e.g. a pure administrator login).
          *
          *     ``grants`` is what the caller holds by its roles, capability by capability
-         *     with the scopes (``access.policy.Grants.held``), and ``leads`` the groups
-         *     and excursions the ``led_*`` scopes reach, so the client can tell what it
-         *     may do without a codename. ``permissions`` (the codenames of the old
+         *     with the scopes (``access.policy.Grants.held``), so the client can tell
+         *     what it may do without a codename. ``permissions`` (the codenames of the old
          *     tables) is kept until the client no longer reads it.
          */
         get: operations["members_api_router_retrieve_me"];
@@ -5090,6 +5089,148 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/access/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Registry
+         * @description Every capability with its label, section and scopes, the built-in role
+         *     templates and the member groups, for the editor: it names no capability
+         *     itself.
+         */
+        get: operations["access_api_router_registry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Roles */
+        get: operations["access_api_router_list_roles"];
+        put?: never;
+        /**
+         * Create Role
+         * @description A new role with ``grants``, each of which the caller must cover;
+         *     ``template``, the key of the built-in role it starts from, is recorded.
+         */
+        post: operations["access_api_router_create_role"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access/roles/{role_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Retrieve Role */
+        get: operations["access_api_router_retrieve_role"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Role
+         * @description Delete a role made in Kompass, with its assignments.
+         */
+        delete: operations["access_api_router_delete_role"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Role
+         * @description Rename, describe, or replace the grants: the caller must cover the
+         *     grants the role has and those it is given, and grants added must not
+         *     reach the holders for longer than the caller holds them
+         *     (:func:`guards.check_added_grants`).
+         */
+        patch: operations["access_api_router_update_role"];
+        trace?: never;
+    };
+    "/api/access/roles/{role_id}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Assign Role
+         * @description Give the role to an account, a (confirmed) member or a member group,
+         *     from today or later, and no longer than the caller covers its grants
+         *     (:func:`guards.check_validity`).
+         */
+        post: operations["access_api_router_assign_role"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access/roles/{role_id}/assignments/{assignment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Assignment
+         * @description Delete an assignment made by hand, e.g. by mistake; ending it keeps the history.
+         */
+        delete: operations["access_api_router_delete_assignment"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Assignment
+         * @description Change the validity or the comment of an assignment made by hand;
+         *     ending one sets ``valid_to``. Moving the start or the end out is checked
+         *     as a new assignment is (:func:`guards.check_validity`).
+         */
+        patch: operations["access_api_router_update_assignment"];
+        trace?: never;
+    };
+    "/api/access/subjects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Subjects
+         * @description Accounts, members and member groups whose name contains every word of
+         *     ``q``, for picking whom to assign a role to: the accounts and members
+         *     the caller may name (the module docstring).
+         */
+        get: operations["access_api_router_search_subjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/feedback": {
         parameters: {
             query?: never;
@@ -7491,23 +7632,6 @@ export interface components {
             group: string[];
         };
         /**
-         * LeadsOut
-         * @description The groups and excursions the caller's member leads today: what the
-         *     scopes ``led_groups`` and ``led_excursions`` reach. Empty without a member.
-         */
-        LeadsOut: {
-            /**
-             * Groups
-             * @default []
-             */
-            groups: number[];
-            /**
-             * Excursions
-             * @default []
-             */
-            excursions: number[];
-        };
-        /**
          * MeOut
          * @description The authenticated user's own identity.
          *
@@ -7545,11 +7669,9 @@ export interface components {
              * Grants
              * @description Every capability the caller holds (``access/capabilities.py``), with the scopes it holds it at, e.g. ``{"members.view": [{"scope": "led_groups", "groups": []}, {"scope": "groups", "groups": [17]}]}``. A capability without scopes is held at ``all``; ``list`` includes what ``view`` grants. A superuser holds every capability at ``all`` except ``kompass.use``.
              */
-            grants?: {
+            grants: {
                 [key: string]: components["schemas"]["ScopeOut"][];
             };
-            /** @description The groups and excursions the scopes `led_groups` and `led_excursions` of `grants` reach: those the caller's member leads today. */
-            leads?: components["schemas"]["LeadsOut"];
             /**
              * @default {
              *       "member": [],
@@ -12953,6 +13075,288 @@ export interface components {
             label: string;
             /** Kind */
             kind: string;
+        };
+        /**
+         * CapabilityOut
+         * @description One capability of the registry, as the role editor shows it. ``scopes``
+         *     is empty for a capability without scopes.
+         */
+        CapabilityOut: {
+            name: components["schemas"]["CapabilityName"];
+            /** Label */
+            label: string;
+            /** Section */
+            section: string;
+            /** Scopes */
+            scopes: components["schemas"]["Scope"][];
+        };
+        /** CapabilitySection */
+        CapabilitySection: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /**
+         * GrantIn
+         * @description A capability with its scope (empty for one without scopes) and, for
+         *     ``groups``, the groups it names.
+         */
+        GrantIn: {
+            /** Capability */
+            capability: string;
+            scope?: components["schemas"]["Scope"] | null;
+            /**
+             * Groups
+             * @default []
+             */
+            groups: number[];
+        };
+        /** GroupRef */
+        GroupRef: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+        };
+        /**
+         * RegistryOut
+         * @description What the editor offers: the capabilities, the scopes, the templates,
+         *     and every member group, which a ``groups`` scope may name.
+         */
+        RegistryOut: {
+            /** Capabilities */
+            capabilities: components["schemas"]["CapabilityOut"][];
+            /** Sections */
+            sections: components["schemas"]["CapabilitySection"][];
+            /** Scopes */
+            scopes: components["schemas"]["ScopeChoice"][];
+            /** Templates */
+            templates: components["schemas"]["TemplateOut"][];
+            /** Groups */
+            groups: components["schemas"]["GroupRef"][];
+        };
+        /** ScopeChoice */
+        ScopeChoice: {
+            scope: components["schemas"]["Scope"];
+            /** Label */
+            label: string;
+        };
+        /**
+         * TemplateOut
+         * @description A built-in role (``access/role_templates.py``) a role can start from.
+         */
+        TemplateOut: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Grants */
+            grants: components["schemas"]["GrantIn"][];
+        };
+        /** RoleBrief */
+        RoleBrief: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Imported */
+            imported: boolean;
+            /** Held By */
+            held_by?: string | null;
+            /** Key */
+            key?: string | null;
+            /** Assign On Signup */
+            assign_on_signup: boolean;
+            /** Oidc Groups */
+            oidc_groups: string[];
+            /** Grant Count */
+            grant_count: number;
+            /** Holder Count */
+            holder_count: number;
+        };
+        /** AssignmentOut */
+        AssignmentOut: {
+            /** Id */
+            id: number;
+            subject: components["schemas"]["SubjectOut"];
+            /**
+             * Valid From
+             * Format: date
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to?: string | null;
+            /** Active */
+            active: boolean;
+            /** Source */
+            source: string;
+            /** Comment */
+            comment: string;
+            permissions: components["schemas"]["AssignmentPermissions"];
+        };
+        /** AssignmentPermissions */
+        AssignmentPermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
+        };
+        /** GrantOut */
+        GrantOut: {
+            /** Capability */
+            capability: string;
+            scope?: components["schemas"]["Scope"] | null;
+            /**
+             * Groups
+             * @default []
+             */
+            groups: components["schemas"]["GroupRef"][];
+        };
+        /** RoleOut */
+        RoleOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Imported */
+            imported: boolean;
+            /** Held By */
+            held_by?: string | null;
+            /** Key */
+            key?: string | null;
+            /** Assign On Signup */
+            assign_on_signup: boolean;
+            /** Oidc Groups */
+            oidc_groups: string[];
+            /** Grant Count */
+            grant_count: number;
+            /** Holder Count */
+            holder_count: number;
+            /** Grants */
+            grants: components["schemas"]["GrantOut"][];
+            /** Assignments */
+            assignments: components["schemas"]["AssignmentOut"][];
+            permissions: components["schemas"]["RolePermissions"];
+        };
+        /**
+         * RolePermissions
+         * @description What the caller may do with the role: ``change`` and ``delete`` it
+         *     (made in Kompass, every grant covered), ``assign`` it.
+         */
+        RolePermissions: {
+            /**
+             * Change
+             * @default false
+             */
+            change: boolean;
+            /**
+             * Delete
+             * @default false
+             */
+            delete: boolean;
+            /**
+             * Assign
+             * @default false
+             */
+            assign: boolean;
+        };
+        /**
+         * SubjectOut
+         * @description Who holds an assignment: an account, a member or a member group.
+         */
+        SubjectOut: {
+            /** Kind */
+            kind: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name?: string | null;
+        };
+        /** RoleIn */
+        RoleIn: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Grants
+             * @default []
+             */
+            grants: components["schemas"]["GrantIn"][];
+            /**
+             * Template
+             * @default
+             */
+            template: string;
+        };
+        /** RolePatch */
+        RolePatch: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Grants */
+            grants?: components["schemas"]["GrantIn"][] | null;
+        };
+        /**
+         * AssignmentIn
+         * @description Exactly one of ``user_id``, ``member_id`` and ``group_id``. From today
+         *     and without an end unless given; not from a past day, and not beyond the
+         *     caller's own cover of the role's grants.
+         */
+        AssignmentIn: {
+            /** User Id */
+            user_id?: number | null;
+            /** Member Id */
+            member_id?: number | null;
+            /** Group Id */
+            group_id?: number | null;
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid To */
+            valid_to?: string | null;
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+        };
+        /** AssignmentPatch */
+        AssignmentPatch: {
+            /** Valid From */
+            valid_from?: string | null;
+            /** Valid To */
+            valid_to?: string | null;
+            /** Comment */
+            comment?: string | null;
+        };
+        /**
+         * SubjectsOut
+         * @description The accounts, members and member groups a role can be assigned to.
+         */
+        SubjectsOut: {
+            /** Users */
+            users: components["schemas"]["SubjectOut"][];
+            /** Members */
+            members: components["schemas"]["SubjectOut"][];
+            /** Groups */
+            groups: components["schemas"]["SubjectOut"][];
         };
         /**
          * FeedbackOut
@@ -21910,6 +22314,236 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActionOut"][];
+                };
+            };
+        };
+    };
+    access_api_router_registry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistryOut"];
+                };
+            };
+        };
+    };
+    access_api_router_list_roles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleBrief"][];
+                };
+            };
+        };
+    };
+    access_api_router_create_role: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleOut"];
+                };
+            };
+        };
+    };
+    access_api_router_retrieve_role: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleOut"];
+                };
+            };
+        };
+    };
+    access_api_router_delete_role: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    access_api_router_update_role: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RolePatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleOut"];
+                };
+            };
+        };
+    };
+    access_api_router_assign_role: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignmentIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleOut"];
+                };
+            };
+        };
+    };
+    access_api_router_delete_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: number;
+                assignment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleOut"];
+                };
+            };
+        };
+    };
+    access_api_router_update_assignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                role_id: number;
+                assignment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignmentPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleOut"];
+                };
+            };
+        };
+    };
+    access_api_router_search_subjects: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubjectsOut"];
                 };
             };
         };

@@ -179,6 +179,7 @@ export const ADMIN_NAV: NavArea[] = [
       label: "Benutzer*innen",
       grants: ["accounts.view", "accounts.manage"],
     },
+    { to: "/kompass/roles", label: "Rollen", grants: ["roles.view", "roles.manage"] },
     {
       to: "/kompass/permission-groups",
       label: "Rechtegruppen",

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  ALL_ALLOWED,
   api,
   DEFAULT_ME,
   djangoValidation,
@@ -347,7 +348,7 @@ describe("members list — extras", () => {
   });
 
   it("builds a note list from the selection", async () => {
-    useMe({ grants: grant("notelists.manage") });
+    useMe({ grants: grant("notelists.manage", "notelists.view") });
     membersListReturns();
     const participants: unknown[] = [];
     server.use(
@@ -373,6 +374,19 @@ describe("members list — extras", () => {
       expect(participants).toEqual([{ kind: "note_list", target_id: 77, member_ids: [42] }]),
     );
     expect(await screen.findByText("Notizliste aus der Auswahl angelegt.")).toBeInTheDocument();
+  });
+
+  it("builds no note list for someone who could not open it", async () => {
+    // The list opens once made, and its page takes notelists.view.
+    useMe({ grants: grant("notelists.manage") });
+    membersListReturns();
+    const { user } = renderRoute("/kompass/members");
+    await user.click(await screen.findByLabelText("Zeile auswählen"));
+    await user.click(screen.getByRole("button", { name: /Aktionen/ }));
+    expect(screen.getByRole("button", { name: "Zu Bestehendem hinzufügen" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Notizliste aus Auswahl" }),
+    ).not.toBeInTheDocument();
   });
 
   it("generates a crisis intervention list for the selection", async () => {
@@ -1590,6 +1604,22 @@ describe("member detail — uploads and actions", () => {
     expect(await screen.findByText("Keine Berechtigungen.")).toBeInTheDocument();
   });
 
+  it("asks for the access list only of a member the caller may change", async () => {
+    useMe({ grants: grant("kompass.use", "members.view", "roles.view") });
+    detailReturns({ permissions: { ...ALL_ALLOWED, change: false } });
+    let asked = false;
+    server.use(
+      http.get(api("/api/members/42/permission-members"), () => {
+        asked = true;
+        return HttpResponse.json([]);
+      }),
+    );
+    renderRoute("/kompass/members/42");
+    await screen.findByRole("tab", { name: "Ausbildungen" });
+    expect(screen.queryByRole("tab", { name: "Berechtigungen" })).not.toBeInTheDocument();
+    expect(asked).toBe(false);
+  });
+
   it("adds and removes an emergency contact through the inline", async () => {
     detailReturns();
     let created: Record<string, unknown> | null = null;
@@ -1695,7 +1725,7 @@ describe("members list — remaining paths", () => {
 
   it("reports a failed note-list build and a failed bulk action", async () => {
     useMe({
-      grants: grant("notelists.manage", "members.edit"),
+      grants: grant("notelists.manage", "notelists.view", "members.edit"),
     });
     membersListReturns();
     server.use(

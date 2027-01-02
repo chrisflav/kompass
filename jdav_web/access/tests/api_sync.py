@@ -10,7 +10,10 @@ from django.contrib.auth.models import Group as AuthGroup
 from django.contrib.auth.models import User
 from django.test import TestCase
 
+from .. import importer
+from ..models import BASE_ROLE
 from ..models import Role
+from .fixtures import make_role
 from .fixtures import make_user
 from .ludwigsburg import permission
 from .merges import CASES
@@ -64,3 +67,69 @@ class AccountApiSyncTestCase(ApiTestMixin, TestCase):
         self.assertEqual(r.status_code, 204, r.content)
         self.assertFalse(Role.objects.filter(origin=origin).exists())
         self.assertFalse(self.combined_roles().exists())
+
+    def test_a_taken_name_and_its_fallback_do_not_stop_the_import(self):
+        """Roles made before the editor kept the fallback names could hold
+        "X (Import)" as well as "X": the import then takes the next free one."""
+        make_role(name="Vorstand")
+        make_role(name="Vorstand (Import)")
+        r = self.call("post", "/api/logindata/permission-groups", {"name": "Vorstand"})
+        self.assertEqual(r.status_code, 201, r.content)
+        group = AuthGroup.objects.get(name="Vorstand")
+        self.assertEqual(self.group_role(group).name, "Vorstand (Import 2)")
+        # A later run, and one after freeing the name, go through.
+        importer.run(strict=False)
+        Role.objects.filter(name="Vorstand", origin="").delete()
+        importer.run(strict=False)
+        self.assertEqual(self.group_role(group).name, "Vorstand")
+
+    def test_the_fallback_name_of_one_imported_role_may_be_anothers_own(self):
+        """A role made here holds the name of one permission group, and
+        another permission group is named like the first one's fallback."""
+        r = self.call(
+            "patch",
+            f"/api/logindata/permission-groups/{self.write.pk}",
+            {"name": "Kasse lesen (Import)"},
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        Role.objects.filter(pk=self.group_role(self.read).pk).update(name="~frei")
+        make_role(name="Kasse lesen")
+        importer.run(strict=False)
+        self.assertEqual(self.group_role(self.write).name, "Kasse lesen (Import)")
+        self.assertEqual(self.group_role(self.read).name, "Kasse lesen (Import 2)")
+
+    def test_names_the_database_holds_equal_do_not_stop_the_import(self):
+        """MariaDB compares names regardless of case, accents and trailing
+        spaces: a role made here under such a name takes the name from the
+        permission group's role as much as the same name does. Skipped where
+        the database tells them apart (SQLite)."""
+        for taken in ("vorstand", "Vörstand", "Vorstand "):
+            with self.subTest(taken=taken):
+                manual = make_role(name=taken)
+                if not Role.objects.filter(name="Vorstand").exists():  # pragma: no cover
+                    self.skipTest("this database tells these names apart")
+                r = self.call("post", "/api/logindata/permission-groups", {"name": "Vorstand"})
+                self.assertEqual(r.status_code, 201, r.content)
+                group = AuthGroup.objects.get(name="Vorstand")
+                self.assertEqual(self.group_role(group).name, "Vorstand (Import)")
+                importer.run(strict=False)
+                self.assertEqual(self.group_role(group).name, "Vorstand (Import)")
+                manual.delete()
+                importer.run(strict=False)
+                self.assertEqual(self.group_role(group).name, "Vorstand")
+                r = self.call("delete", f"/api/logindata/permission-groups/{group.pk}")
+                self.assertEqual(r.status_code, 204, r.content)
+
+    def test_names_of_the_import_the_database_holds_equal_are_told_apart(self):
+        """A permission group named like the base role but for case: the
+        database holds the two names equal, so one of them falls back."""
+        base = Role.objects.get(origin=BASE_ROLE)
+        r = self.call("post", "/api/logindata/permission-groups", {"name": base.name.lower()})
+        self.assertEqual(r.status_code, 201, r.content)
+        group = AuthGroup.objects.get(name=base.name.lower())
+        if not AuthGroup.objects.filter(pk=group.pk, name=base.name).exists():  # pragma: no cover
+            self.skipTest("this database compares names by case")
+        self.assertEqual(self.group_role(group).name, base.name.lower())
+        self.assertEqual(Role.objects.get(origin=BASE_ROLE).name, f"{base.name} (Import)")
+        importer.run(strict=False)
+        self.assertEqual(Role.objects.get(origin=BASE_ROLE).name, f"{base.name} (Import)")

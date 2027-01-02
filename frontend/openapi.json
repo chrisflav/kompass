@@ -645,7 +645,7 @@
             }
           }
         },
-        "description": "The authenticated user's own identity (name + linked member, if any).\n\nAny authenticated user may read their own identity — no object permission is\ninvolved. Declared before the greedy single-segment ``/{member_id}`` route so\nit is matched first. ``member_id`` is null when the account has no linked\n``Member`` (e.g. a pure administrator login).\n\n``grants`` is what the caller holds by its roles, capability by capability\nwith the scopes (``access.policy.Grants.held``), and ``leads`` the groups\nand excursions the ``led_*`` scopes reach, so the client can tell what it\nmay do without a codename. ``permissions`` (the codenames of the old\ntables) is kept until the client no longer reads it.",
+        "description": "The authenticated user's own identity (name + linked member, if any).\n\nAny authenticated user may read their own identity — no object permission is\ninvolved. Declared before the greedy single-segment ``/{member_id}`` route so\nit is matched first. ``member_id`` is null when the account has no linked\n``Member`` (e.g. a pure administrator login).\n\n``grants`` is what the caller holds by its roles, capability by capability\nwith the scopes (``access.policy.Grants.held``), so the client can tell\nwhat it may do without a codename. ``permissions`` (the codenames of the old\ntables) is kept until the client no longer reads it.",
         "tags": [
           "members"
         ],
@@ -13354,6 +13354,402 @@
         ]
       }
     },
+    "/api/access/capabilities": {
+      "get": {
+        "operationId": "access_api_router_registry",
+        "summary": "Registry",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistryOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Every capability with its label, section and scopes, the built-in role\ntemplates and the member groups, for the editor: it names no capability\nitself.",
+        "tags": [
+          "access"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/access/roles": {
+      "get": {
+        "operationId": "access_api_router_list_roles",
+        "summary": "List Roles",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RoleBrief"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "access"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "access_api_router_create_role",
+        "summary": "Create Role",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "A new role with ``grants``, each of which the caller must cover;\n``template``, the key of the built-in role it starts from, is recorded.",
+        "tags": [
+          "access"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/access/roles/{role_id}": {
+      "get": {
+        "operationId": "access_api_router_retrieve_role",
+        "summary": "Retrieve Role",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role_id",
+            "schema": {
+              "title": "Role Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleOut"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "access"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "operationId": "access_api_router_update_role",
+        "summary": "Update Role",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role_id",
+            "schema": {
+              "title": "Role Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Rename, describe, or replace the grants: the caller must cover the\ngrants the role has and those it is given, and grants added must not\nreach the holders for longer than the caller holds them\n(:func:`guards.check_added_grants`).",
+        "tags": [
+          "access"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RolePatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "access_api_router_delete_role",
+        "summary": "Delete Role",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role_id",
+            "schema": {
+              "title": "Role Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "description": "Delete a role made in Kompass, with its assignments.",
+        "tags": [
+          "access"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/access/roles/{role_id}/assignments": {
+      "post": {
+        "operationId": "access_api_router_assign_role",
+        "summary": "Assign Role",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role_id",
+            "schema": {
+              "title": "Role Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Give the role to an account, a (confirmed) member or a member group,\nfrom today or later, and no longer than the caller covers its grants\n(:func:`guards.check_validity`).",
+        "tags": [
+          "access"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignmentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/access/roles/{role_id}/assignments/{assignment_id}": {
+      "patch": {
+        "operationId": "access_api_router_update_assignment",
+        "summary": "Update Assignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role_id",
+            "schema": {
+              "title": "Role Id",
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "schema": {
+              "title": "Assignment Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Change the validity or the comment of an assignment made by hand;\nending one sets ``valid_to``. Moving the start or the end out is checked\nas a new assignment is (:func:`guards.check_validity`).",
+        "tags": [
+          "access"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignmentPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "access_api_router_delete_assignment",
+        "summary": "Delete Assignment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "role_id",
+            "schema": {
+              "title": "Role Id",
+              "type": "integer"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "schema": {
+              "title": "Assignment Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Delete an assignment made by hand, e.g. by mistake; ending it keeps the history.",
+        "tags": [
+          "access"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
+    "/api/access/subjects": {
+      "get": {
+        "operationId": "access_api_router_search_subjects",
+        "summary": "Search Subjects",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubjectsOut"
+                }
+              }
+            }
+          }
+        },
+        "description": "Accounts, members and member groups whose name contains every word of\n``q``, for picking whom to assign a role to: the accounts and members\nthe caller may name (the module docstring).",
+        "tags": [
+          "access"
+        ],
+        "security": [
+          {
+            "OAuth2Bearer": []
+          }
+        ]
+      }
+    },
     "/api/feedback": {
       "post": {
         "operationId": "feedback_api_router_create_feedback",
@@ -18886,29 +19282,6 @@
         "title": "HiddenFields",
         "type": "object"
       },
-      "LeadsOut": {
-        "description": "The groups and excursions the caller's member leads today: what the\nscopes ``led_groups`` and ``led_excursions`` reach. Empty without a member.",
-        "properties": {
-          "groups": {
-            "default": [],
-            "items": {
-              "type": "integer"
-            },
-            "title": "Groups",
-            "type": "array"
-          },
-          "excursions": {
-            "default": [],
-            "items": {
-              "type": "integer"
-            },
-            "title": "Excursions",
-            "type": "array"
-          }
-        },
-        "title": "LeadsOut",
-        "type": "object"
-      },
       "MeOut": {
         "description": "The authenticated user's own identity.\n\nDrives the SPA's top bar (name → profile link) and the personal (\"Meine …\")\nviews. ``member_id`` is null for accounts without a linked ``Member``; the\nfrontend then falls back to the username for display and hides the personal\nsection.",
         "properties": {
@@ -18970,14 +19343,6 @@
             "title": "Grants",
             "type": "object"
           },
-          "leads": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/LeadsOut"
-              }
-            ],
-            "description": "The groups and excursions the scopes `led_groups` and `led_excursions` of `grants` reach: those the caller's member leads today."
-          },
           "hidden_fields": {
             "allOf": [
               {
@@ -18995,7 +19360,8 @@
           "user_id",
           "username",
           "name",
-          "capabilities"
+          "capabilities",
+          "grants"
         ],
         "title": "MeOut",
         "type": "object"
@@ -31983,6 +32349,738 @@
           "kind"
         ],
         "title": "ActionOut",
+        "type": "object"
+      },
+      "CapabilityOut": {
+        "description": "One capability of the registry, as the role editor shows it. ``scopes``\nis empty for a capability without scopes.",
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/CapabilityName"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "section": {
+            "title": "Section",
+            "type": "string"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/Scope"
+            },
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "section",
+          "scopes"
+        ],
+        "title": "CapabilityOut",
+        "type": "object"
+      },
+      "CapabilitySection": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "CapabilitySection",
+        "type": "object"
+      },
+      "GrantIn": {
+        "description": "A capability with its scope (empty for one without scopes) and, for\n``groups``, the groups it names.",
+        "properties": {
+          "capability": {
+            "title": "Capability",
+            "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Scope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "groups": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Groups",
+            "type": "array"
+          }
+        },
+        "required": [
+          "capability"
+        ],
+        "title": "GrantIn",
+        "type": "object"
+      },
+      "GroupRef": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "GroupRef",
+        "type": "object"
+      },
+      "RegistryOut": {
+        "description": "What the editor offers: the capabilities, the scopes, the templates,\nand every member group, which a ``groups`` scope may name.",
+        "properties": {
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilityOut"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/CapabilitySection"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeChoice"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateOut"
+            },
+            "title": "Templates",
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupRef"
+            },
+            "title": "Groups",
+            "type": "array"
+          }
+        },
+        "required": [
+          "capabilities",
+          "sections",
+          "scopes",
+          "templates",
+          "groups"
+        ],
+        "title": "RegistryOut",
+        "type": "object"
+      },
+      "ScopeChoice": {
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "label"
+        ],
+        "title": "ScopeChoice",
+        "type": "object"
+      },
+      "TemplateOut": {
+        "description": "A built-in role (``access/role_templates.py``) a role can start from.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/GrantIn"
+            },
+            "title": "Grants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "description",
+          "grants"
+        ],
+        "title": "TemplateOut",
+        "type": "object"
+      },
+      "RoleBrief": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "imported": {
+            "title": "Imported",
+            "type": "boolean"
+          },
+          "held_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Held By"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "assign_on_signup": {
+            "title": "Assign On Signup",
+            "type": "boolean"
+          },
+          "oidc_groups": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Oidc Groups",
+            "type": "array"
+          },
+          "grant_count": {
+            "title": "Grant Count",
+            "type": "integer"
+          },
+          "holder_count": {
+            "title": "Holder Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "imported",
+          "assign_on_signup",
+          "oidc_groups",
+          "grant_count",
+          "holder_count"
+        ],
+        "title": "RoleBrief",
+        "type": "object"
+      },
+      "AssignmentOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/SubjectOut"
+          },
+          "valid_from": {
+            "format": "date",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "comment": {
+            "title": "Comment",
+            "type": "string"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/AssignmentPermissions"
+          }
+        },
+        "required": [
+          "id",
+          "subject",
+          "valid_from",
+          "active",
+          "source",
+          "comment",
+          "permissions"
+        ],
+        "title": "AssignmentOut",
+        "type": "object"
+      },
+      "AssignmentPermissions": {
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          }
+        },
+        "title": "AssignmentPermissions",
+        "type": "object"
+      },
+      "GrantOut": {
+        "properties": {
+          "capability": {
+            "title": "Capability",
+            "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Scope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "groups": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/GroupRef"
+            },
+            "title": "Groups",
+            "type": "array"
+          }
+        },
+        "required": [
+          "capability"
+        ],
+        "title": "GrantOut",
+        "type": "object"
+      },
+      "RoleOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "imported": {
+            "title": "Imported",
+            "type": "boolean"
+          },
+          "held_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Held By"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "assign_on_signup": {
+            "title": "Assign On Signup",
+            "type": "boolean"
+          },
+          "oidc_groups": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Oidc Groups",
+            "type": "array"
+          },
+          "grant_count": {
+            "title": "Grant Count",
+            "type": "integer"
+          },
+          "holder_count": {
+            "title": "Holder Count",
+            "type": "integer"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/GrantOut"
+            },
+            "title": "Grants",
+            "type": "array"
+          },
+          "assignments": {
+            "items": {
+              "$ref": "#/components/schemas/AssignmentOut"
+            },
+            "title": "Assignments",
+            "type": "array"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/RolePermissions"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "imported",
+          "assign_on_signup",
+          "oidc_groups",
+          "grant_count",
+          "holder_count",
+          "grants",
+          "assignments",
+          "permissions"
+        ],
+        "title": "RoleOut",
+        "type": "object"
+      },
+      "RolePermissions": {
+        "description": "What the caller may do with the role: ``change`` and ``delete`` it\n(made in Kompass, every grant covered), ``assign`` it.",
+        "properties": {
+          "change": {
+            "default": false,
+            "title": "Change",
+            "type": "boolean"
+          },
+          "delete": {
+            "default": false,
+            "title": "Delete",
+            "type": "boolean"
+          },
+          "assign": {
+            "default": false,
+            "title": "Assign",
+            "type": "boolean"
+          }
+        },
+        "title": "RolePermissions",
+        "type": "object"
+      },
+      "SubjectOut": {
+        "description": "Who holds an assignment: an account, a member or a member group.",
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "SubjectOut",
+        "type": "object"
+      },
+      "RoleIn": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "grants": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/GrantIn"
+            },
+            "title": "Grants",
+            "type": "array"
+          },
+          "template": {
+            "default": "",
+            "title": "Template",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "RoleIn",
+        "type": "object"
+      },
+      "RolePatch": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "grants": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/GrantIn"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grants"
+          }
+        },
+        "title": "RolePatch",
+        "type": "object"
+      },
+      "AssignmentIn": {
+        "description": "Exactly one of ``user_id``, ``member_id`` and ``group_id``. From today\nand without an end unless given; not from a past day, and not beyond the\ncaller's own cover of the role's grants.",
+        "properties": {
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "comment": {
+            "default": "",
+            "title": "Comment",
+            "type": "string"
+          }
+        },
+        "title": "AssignmentIn",
+        "type": "object"
+      },
+      "AssignmentPatch": {
+        "properties": {
+          "valid_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "title": "AssignmentPatch",
+        "type": "object"
+      },
+      "SubjectsOut": {
+        "description": "The accounts, members and member groups a role can be assigned to.",
+        "properties": {
+          "users": {
+            "items": {
+              "$ref": "#/components/schemas/SubjectOut"
+            },
+            "title": "Users",
+            "type": "array"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/SubjectOut"
+            },
+            "title": "Members",
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/SubjectOut"
+            },
+            "title": "Groups",
+            "type": "array"
+          }
+        },
+        "required": [
+          "users",
+          "members",
+          "groups"
+        ],
+        "title": "SubjectsOut",
         "type": "object"
       },
       "FeedbackOut": {

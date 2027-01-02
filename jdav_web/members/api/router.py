@@ -3,7 +3,6 @@
 import datetime
 
 from access.api.schemas import grants_out
-from access.api.schemas import leads_out
 from access.policy import can_all
 from access.policy import grants_of
 from access.policy import q
@@ -411,9 +410,8 @@ def retrieve_me(request):
     ``Member`` (e.g. a pure administrator login).
 
     ``grants`` is what the caller holds by its roles, capability by capability
-    with the scopes (``access.policy.Grants.held``), and ``leads`` the groups
-    and excursions the ``led_*`` scopes reach, so the client can tell what it
-    may do without a codename. ``permissions`` (the codenames of the old
+    with the scopes (``access.policy.Grants.held``), so the client can tell
+    what it may do without a codename. ``permissions`` (the codenames of the old
     tables) is kept until the client no longer reads it.
     """
     user = request.user
@@ -432,7 +430,6 @@ def retrieve_me(request):
         "permissions": [] if user.is_superuser else sorted(user.get_all_permissions()),
         "capabilities": capabilities(request),
         "grants": grants_out(grants),
-        "leads": leads_out(grants),
         "hidden_fields": {key: excluded_fields(key) for key in FIELD_CONFIG_MODELS},
     }
 

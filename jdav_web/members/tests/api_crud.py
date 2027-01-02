@@ -747,7 +747,7 @@ class MembersCrudApiTestCase(ApiTestMixin, TestCase):
         # Editing the access lists is not enough: the list grants ``members.list``.
         r = self.promote(waiter, rights, *codenames, "change_permissiongroup")
         self.assertEqual(r.status_code, 422, r.content)
-        self.assertIn("members.list", r.json()["errors"]["group_id"][0])
+        self.assertIn("Mitglieder auflisten", r.json()["errors"]["group_id"][0])
         r = self.promote(waiter, rights, *codenames, "change_permissiongroup", "list_global_member")
         self.assertEqual(r.status_code, 201, r.content)
 
