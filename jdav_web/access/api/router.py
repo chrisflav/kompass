@@ -201,6 +201,21 @@ def _detail(request, pk):
     }
 
 
+def _locked(request):
+    """The roles, their rows locked until the transaction ends: the writes
+    that check a role's grants against its assignments (:func:`update_role`,
+    :func:`assign_role`, :func:`update_assignment`) lock the role first, so
+    that two at once run one after the other, the second checking what the
+    first wrote, instead of each passing on the state before the other.
+    Only who may change roles (``roles.manage``) gets to lock one.
+
+    The lock is on the role written to only: the caller's own cover through
+    its other roles is read as it stands, so one of those ending at the same
+    time, in another request, is not waited for."""
+    authorize(request, "roles.manage")
+    return Role.objects.select_for_update()
+
+
 @router.get("/roles", response=list[schemas.RoleBrief])
 def list_roles(request):
     guards.guard_view_roles(request)
@@ -256,18 +271,18 @@ def update_role(request, role_id: int, payload: schemas.RolePatch):
     grants the role has and those it is given, and grants added must not
     reach the holders for longer than the caller holds them
     (:func:`guards.check_added_grants`)."""
-    role = get_authorized(request, Role, role_id, guards.guard_change_role)
     data = payload.dict(exclude_unset=True)
-    if data.get("name") is not None:
-        guards.check_name(data["name"])
-    wanted = None
-    if data.get("grants") is not None:
-        wanted = guards.wanted_grants(payload.grants)
-        _check_groups(wanted)
-        guards.check_covered(request, wanted)
-        assignments = RoleAssignment.objects.filter(role=role).select_related("member")
-        guards.check_added_grants(request, role, wanted, _Names(request, assignments).label)
     with transaction.atomic():
+        role = get_authorized(request, _locked(request), role_id, guards.guard_change_role)
+        if data.get("name") is not None:
+            guards.check_name(data["name"])
+        wanted = None
+        if data.get("grants") is not None:
+            wanted = guards.wanted_grants(payload.grants)
+            _check_groups(wanted)
+            guards.check_covered(request, wanted)
+            assignments = RoleAssignment.objects.filter(role=role).select_related("member")
+            guards.check_added_grants(request, role, wanted, _Names(request, assignments).label)
         for field in ("name", "description"):
             if data.get(field) is not None:
                 setattr(role, field, data[field])
@@ -290,7 +305,13 @@ def assign_role(request, role_id: int, payload: schemas.AssignmentIn):
     """Give the role to an account, a (confirmed) member or a member group,
     from today or later, and no longer than the caller covers its grants
     (:func:`guards.check_validity`)."""
-    role = get_authorized(request, Role, role_id, guards.guard_assign_role)
+    with transaction.atomic():
+        role = get_authorized(request, _locked(request), role_id, guards.guard_assign_role)
+        _assign(request, role, payload)
+    return 201, _detail(request, role.pk)
+
+
+def _assign(request, role, payload):
     subjects = {
         "user": (payload.user_id, User.objects),
         "member": (payload.member_id, Member.objects),
@@ -312,10 +333,11 @@ def assign_role(request, role_id: int, payload: schemas.AssignmentIn):
         source=RoleAssignment.MANUAL,
         **{f"{kind}_id": pk},
     )
-    return 201, _detail(request, role.pk)
 
 
 def _assignment_of(request, role_id, assignment_id):
+    """The assignment, its role locked (:func:`_locked`): to be called in a transaction."""
+    get_object_or_404(_locked(request), pk=role_id)
     assignment = get_object_or_404(
         RoleAssignment.objects.select_related("role"), pk=assignment_id, role_id=role_id
     )
@@ -328,25 +350,27 @@ def update_assignment(request, role_id: int, assignment_id: int, payload: schema
     """Change the validity or the comment of an assignment made by hand;
     ending one sets ``valid_to``. Moving the start or the end out is checked
     as a new assignment is (:func:`guards.check_validity`)."""
-    assignment = _assignment_of(request, role_id, assignment_id)
     data = payload.dict(exclude_unset=True)
-    valid_from, valid_to = assignment.valid_from, assignment.valid_to
-    if "valid_from" in data:
-        valid_from = data["valid_from"] or timezone.localdate()
-    if "valid_to" in data:
-        valid_to = data["valid_to"]
-    guards.check_validity(request, assignment.role, valid_from, valid_to, old=assignment)
-    assignment.valid_from, assignment.valid_to = valid_from, valid_to
-    if data.get("comment") is not None:
-        assignment.comment = data["comment"]
-    assignment.save()
+    with transaction.atomic():
+        assignment = _assignment_of(request, role_id, assignment_id)
+        valid_from, valid_to = assignment.valid_from, assignment.valid_to
+        if "valid_from" in data:
+            valid_from = data["valid_from"] or timezone.localdate()
+        if "valid_to" in data:
+            valid_to = data["valid_to"]
+        guards.check_validity(request, assignment.role, valid_from, valid_to, old=assignment)
+        assignment.valid_from, assignment.valid_to = valid_from, valid_to
+        if data.get("comment") is not None:
+            assignment.comment = data["comment"]
+        assignment.save()
     return _detail(request, role_id)
 
 
 @router.delete("/roles/{role_id}/assignments/{assignment_id}", response=schemas.RoleOut)
 def delete_assignment(request, role_id: int, assignment_id: int):
     """Delete an assignment made by hand, e.g. by mistake; ending it keeps the history."""
-    _assignment_of(request, role_id, assignment_id).delete()
+    with transaction.atomic():
+        _assignment_of(request, role_id, assignment_id).delete()
     return _detail(request, role_id)
 
 

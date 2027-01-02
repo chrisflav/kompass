@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2027-01-02 01:23+0100\n"
+"POT-Creation-Date: 2027-01-02 03:19+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1201,6 +1201,42 @@ msgstr ""
 "ausnehmen: Sie oder eines ihrer Mitglieder hat Rechte, die du selbst nicht "
 "hast."
 
+msgid ""
+"Only who may assign roles may give an account to this member: the member or "
+"one of its groups holds roles that grant rights."
+msgstr ""
+"Nur wer Rollen vergeben darf, kann diesem Mitglied ein Konto geben: Das "
+"Mitglied oder eine seiner Gruppen hat Rollen, die Rechte geben."
+
+#, python-format
+msgid ""
+"The member or one of its groups holds roles with rights you do not hold "
+"yourself: %(rights)s"
+msgstr ""
+"Das Mitglied oder eine seiner Gruppen hat Rollen mit Rechten, die du selbst "
+"nicht hast: %(rights)s"
+
+#, python-format
+msgid ""
+"You hold the rights of these roles of the member for a shorter time than it "
+"holds them: %(roles)s"
+msgstr ""
+"Du hast die Rechte dieser Rollen des Mitglieds kürzer, als das Mitglied sie "
+"hat: %(roles)s"
+
+#, python-format
+msgid ""
+"The account holds roles with rights you do not hold yourself: %(rights)s"
+msgstr "Das Konto hat Rollen mit Rechten, die du selbst nicht hast: %(rights)s"
+
+#, python-format
+msgid ""
+"You hold the rights of these roles of the account for a shorter time than it "
+"holds them: %(roles)s"
+msgstr ""
+"Du hast die Rechte dieser Rollen des Kontos kürzer, als das Konto sie hat: "
+"%(roles)s"
+
 #, python-format
 msgid ""
 "Every new account joins the permission group “%(name)s” at sign-up. You "
@@ -1220,6 +1256,10 @@ msgstr ""
 "Jedes neu registrierte Konto tritt der Berechtigungsgruppe „%(name)s“ bei, "
 "ohne sie kann sich niemand registrieren. Du kannst sie nicht löschen: Sie "
 "hat Rechte, die du selbst nicht hast: %(permissions)s"
+
+#, python-format
+msgid "“%(role)s”, yours until %(date)s"
+msgstr "„%(role)s“, deine bis %(date)s"
 
 msgid "Your Kompass login was locked"
 msgstr "Die Anmeldung in deinem Kompass-Konto wurde gesperrt"

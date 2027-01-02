@@ -204,13 +204,13 @@ def check_rights_groups(request, field, requested, current=()):
     (:class:`members.models.PermissionGroup`), and those assigned to it in the
     role editor. So adding a member to a group holding a role with any grant,
     or whose access list names anyone, is reserved to who may assign roles
-    (``roles.manage``), and only if the
-    caller covers every grant of those roles
-    (:func:`access.escalation.group_grants`), as assigning them takes
+    (``roles.manage``), and only if the caller covers every grant of those
+    roles (:func:`access.escalation.group_grants`), as assigning them takes
     (section 2.7), for as long as the group holds them: membership has no
     end, so an assignment to the group must end no later than the caller's
-    cover (:func:`access.escalation.outlasting`), as a new one must. Groups in ``current``, those the member already belongs
-    to, stay valid, and leaving a group needs nothing more.
+    cover (:func:`access.escalation.outlasting`), as a new one must. Groups
+    in ``current``, those the member already belongs to, stay valid, and
+    leaving a group needs nothing more.
     """
     requested = set(requested) - set(current)
     if not requested:

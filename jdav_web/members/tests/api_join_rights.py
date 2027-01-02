@@ -22,9 +22,15 @@ from contrib.testing import ApiTestMixin
 from contrib.testing import grant_rights
 from contrib.testing import make_member_user
 from django.conf import settings
+from django.contrib.auth.models import User
+from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
 from django.utils import translation
+from logindata.rights import ACCOUNT_ROLES_NOT_HELD
+from logindata.rights import login_key_member
+from logindata.rights import MEMBER_ROLES
+from logindata.rights import role_refusal
 from members.models import DIVERSE
 from members.models import Group
 from members.models import InvitationToGroup
@@ -295,3 +301,238 @@ class RoleAssignedGroupTestCase(ApiTestMixin, TestCase):
         )
         self.assertEqual(r.status_code, 422, r.content)
         self.assertFalse(Member.objects.filter(prename="Neue").exists())
+
+
+INVITE_DOMAIN = "test-organization.org"
+
+
+@override_settings(ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER=[INVITE_DOMAIN])
+class RoleLinkTestCase(ApiTestMixin, TestCase):
+    """Linking an account to a member gives it the roles of the member and
+    of its groups, so it is checked as assigning them is; so is inviting a
+    member without an account, which makes one. A member registered into a
+    group, or added to it, without an account holds nothing until then."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.group = Group.objects.create(name="Jugendleitung")
+        cls.role = make_role("accounts.manage", name="Kontenverwaltung")
+        cls.assignment = assign(cls.role, group=cls.group)
+        cls.target = Member.objects.create(
+            prename="Ohne", lastname="Konto", gender=DIVERSE, email=f"ohne@{INVITE_DOMAIN}"
+        )
+        cls.target.group.add(cls.group)
+        cls.account = User.objects.create_user("frei", password="secret")
+        logins = ("change_global_member", "view_global_member", "may_set_auth_user")
+        # Manages logins, but assigns no roles.
+        cls.clerk = grant(make_member_user("clerk")[0], *logins, "may_invite_as_user")
+        cls.manager = grant(make_member_user("manager")[0], *logins, *BASE)
+        admin = make_member_user("admin")[0]
+        assign(make_role("accounts.manage", name="Konten"), user=admin)
+        cls.admin = grant(admin, *logins, *BASE)
+
+    def link(self, user, account=None):
+        with translation.override("de"):
+            return self.client.patch(
+                f"/api/members/{self.target.pk}",
+                data={"user_id": (account or self.account).pk},
+                content_type="application/json",
+                **self.auth(user),
+            )
+
+    def assertRefused(self, r, *parts):
+        self.assertEqual(r.status_code, 403, r.content)
+        for part in parts:
+            self.assertIn(part, r.json()["detail"])
+        self.target.refresh_from_db()
+        self.assertIsNone(self.target.user)
+
+    def test_who_assigns_no_roles_may_not_link(self):
+        with translation.override("de"):
+            self.assertRefused(self.link(self.clerk), str(MEMBER_ROLES))
+        # Not the caller's own account either: that is how it would gain them.
+        self.target.group.add(Group.objects.create(name="Leer"))
+        self.assertRefused(self.link(self.clerk, self.clerk))
+        self.assertFalse(grants_of(self.clerk).can("accounts.manage"))
+
+    def test_who_assigns_roles_must_cover_them(self):
+        self.assertRefused(self.link(self.manager), label("accounts.manage"))
+        r = self.link(self.admin)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.target.refresh_from_db()
+        self.assertEqual(self.target.user, self.account)
+        self.assertTrue(grants_of(self.account).can("accounts.manage"))
+
+    def test_relinking_a_member_is_checked_for_the_new_account(self):
+        self.target.group.clear()
+        self.assertEqual(self.link(self.clerk).status_code, 200)
+        self.target.group.add(self.group)
+        # The clerk covers the account's roles, so may change how it signs
+        # in, but not give them to another account.
+        assign(make_role("accounts.manage", name="Konten des Sachbearbeiters"), user=self.clerk)
+        other = User.objects.create_user("andere", password="secret")
+        with translation.override("de"):
+            r = self.link(self.clerk, other)
+        self.assertEqual(r.status_code, 403, r.content)
+        self.assertEqual(r.json()["detail"], str(MEMBER_ROLES))
+        self.target.refresh_from_db()
+        self.assertEqual(self.target.user, self.account)
+
+    def test_a_role_assigned_to_the_member_counts(self):
+        self.target.group.clear()
+        self.assertEqual(self.link(self.clerk).status_code, 200)
+        self.target.user = None
+        self.target.save()
+        assign(make_role("events.manage", name="Termine"), member=self.target)
+        self.assertRefused(self.link(self.admin), label("events.manage"))
+
+    def test_ended_roles_and_roles_without_grants_need_nothing_more(self):
+        day = datetime.timedelta(days=1)
+        today = timezone.localdate()
+        RoleAssignment.objects.filter(pk=self.assignment.pk).update(
+            valid_from=today - 2 * day, valid_to=today - day
+        )
+        assign(make_role(name="Leer"), group=self.group)
+        r = self.link(self.clerk)
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_the_roles_may_not_outlast_the_callers_own_cover(self):
+        today = timezone.localdate()
+        limited = make_member_user("befristet")[0]
+        assign(make_role("accounts.manage", name="Konten befristet"), user=limited, valid_to=today)
+        limited = grant(
+            limited, "change_global_member", "view_global_member", "may_set_auth_user", *BASE
+        )
+        self.assertRefused(self.link(limited), "Kontenverwaltung", today.strftime("%d.%m.%Y"))
+        RoleAssignment.objects.filter(pk=self.assignment.pk).update(valid_to=today)
+        r = self.link(limited)
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_an_invitation_is_checked_as_a_link(self):
+        r = self.client.post(
+            f"/api/members/{self.target.pk}/invite-as-user", **self.auth(self.clerk)
+        )
+        self.assertEqual(r.status_code, 403, r.content)
+        # A key sent while the roles granted nothing is of no use once they do.
+        self.role.grants.all().delete()
+        r = self.client.post(
+            f"/api/members/{self.target.pk}/invite-as-user", **self.auth(self.clerk)
+        )
+        self.assertEqual(r.status_code, 204, r.content)
+        self.target.refresh_from_db()
+        key = self.target.invite_as_user_key
+        self.assertEqual(login_key_member(key), self.target)
+        assign(make_role("events.manage", name="Termine"), group=self.group)
+        self.assertIsNone(login_key_member(key))
+
+    def test_a_superuser_and_a_new_record_need_nothing_more(self):
+        root = User.objects.create_superuser("root", password="secret")
+        self.assertIsNone(role_refusal(root, self.target))
+        self.assertIsNone(role_refusal(self.clerk, Member(prename="Neu")))
+
+
+class LinkedAccountRolesTestCase(ApiTestMixin, TestCase):
+    """A member that has an account: changing how the account signs in (the
+    address its reset mails go to, a password reset, the key it sends) needs
+    covering the grants of the account's roles, for as long as it holds
+    them, whether they are assigned to its group, its member or itself."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.group = Group.objects.create(name="Kontengruppe")
+        cls.role = make_role("accounts.manage", name="Kontenverwaltung")
+        cls.assignment = assign(cls.role, group=cls.group)
+        cls.account, cls.target = make_member_user("verwaltet")
+        cls.target.email = f"verwaltet@{INVITE_DOMAIN}"
+        cls.target.save()
+        cls.target.group.add(cls.group)
+        logins = ("change_global_member", "view_global_member", "may_set_auth_user")
+        # Edits members and their logins, but holds none of the account's roles.
+        cls.clerk = grant(make_member_user("clerk")[0], *logins, "may_invite_as_user")
+
+    def patch_email(self, user, email=None):
+        with translation.override("de"):
+            return self.client.patch(
+                f"/api/members/{self.target.pk}",
+                data={"email": email or f"meins@{INVITE_DOMAIN}"},
+                content_type="application/json",
+                **self.auth(user),
+            )
+
+    def reset(self, user):
+        with translation.override("de"):
+            return self.client.post(
+                f"/api/members/{self.target.pk}/request-password-reset", **self.auth(user)
+            )
+
+    def assertRefused(self, r, *parts):
+        self.assertEqual(r.status_code, 403, r.content)
+        for part in parts:
+            self.assertIn(part, r.json()["detail"])
+
+    def assertTakenOver(self, user):
+        self.assertEqual(self.patch_email(user).status_code, 200)
+        self.assertEqual(self.reset(user).status_code, 204)
+        self.target.refresh_from_db()
+        self.assertEqual(login_key_member(self.target.invite_as_user_key), self.target)
+
+    def test_who_does_not_cover_the_roles_may_not_take_the_account_over(self):
+        with translation.override("de"):
+            held = str(ACCOUNT_ROLES_NOT_HELD).split("%")[0]
+        self.assertRefused(self.patch_email(self.clerk), held, label("accounts.manage"))
+        self.assertRefused(self.reset(self.clerk), held)
+        self.target.refresh_from_db()
+        self.assertEqual(self.target.email, f"verwaltet@{INVITE_DOMAIN}")
+        self.assertIsNone(self.target.invite_as_user_key_expire)
+        # Other fields stay editable.
+        r = self.client.patch(
+            f"/api/members/{self.target.pk}",
+            data={"comments": "Notiz"},
+            content_type="application/json",
+            **self.auth(self.clerk),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_roles_of_the_member_and_of_the_account_count(self):
+        self.target.group.clear()
+        self.assertTakenOver(self.clerk)
+        assign(make_role("events.manage", name="Termine"), member=self.target)
+        self.assertRefused(self.reset(self.clerk), label("events.manage"))
+        RoleAssignment.objects.filter(member=self.target).delete()
+        assign(make_role("ledgers.manage", name="Konten"), user=self.account)
+        self.assertRefused(self.reset(self.clerk), label("ledgers.manage"))
+
+    def test_an_inactive_account_counts_its_roles(self):
+        self.account.is_active = False
+        self.account.save()
+        self.assertRefused(self.reset(self.clerk), label("accounts.manage"))
+
+    def test_who_covers_the_roles_may(self):
+        assign(make_role("accounts.manage", name="Konten des Sachbearbeiters"), user=self.clerk)
+        self.assertTakenOver(self.clerk)
+
+    def test_the_cover_must_last_as_long_as_the_roles(self):
+        today = timezone.localdate()
+        assign(make_role("accounts.manage", name="Befristet"), user=self.clerk, valid_to=today)
+        self.assertRefused(self.reset(self.clerk), "Kontenverwaltung", today.strftime("%d.%m.%Y"))
+        RoleAssignment.objects.filter(pk=self.assignment.pk).update(valid_to=today)
+        self.assertTakenOver(self.clerk)
+
+    def test_a_key_is_checked_again_when_it_is_used(self):
+        self.target.group.clear()
+        self.assertTakenOver(self.clerk)
+        self.target.group.add(self.group)
+        self.assertIsNone(login_key_member(self.target.invite_as_user_key))
+
+    def test_a_superuser_and_the_own_account_need_nothing_more(self):
+        root = User.objects.create_superuser("root", password="secret")
+        self.assertTakenOver(root)
+        r = self.client.patch(
+            f"/api/members/{self.target.pk}",
+            data={"email": f"eigene@{INVITE_DOMAIN}"},
+            content_type="application/json",
+            **self.auth(grant(self.account, "change_global_member", "view_global_member")),
+        )
+        self.assertEqual(r.status_code, 200, r.content)

@@ -328,10 +328,11 @@ class LudwigsburgImportTestCase(ImportMixin, LudwigsburgFixture, TestCase):
             self.assertEqual(holders, set(FinanceRole.roles_at(day).get("kassenwart", ())), day)
 
     def test_names_are_unique(self):
-        # A permission group named like the base role: the one planned later yields.
-        AuthGroup.objects.create(name="Kompass")
+        # A permission group named like the base role: the base role keeps its name.
+        group = AuthGroup.objects.create(name="Kompass")
         importer.run()
-        self.assertEqual(Role.objects.get(origin="kompass").name, "Kompass (2)")
+        self.assertEqual(Role.objects.get(origin="kompass").name, "Kompass")
+        self.assertEqual(Role.objects.get(origin=f"auth.group:{group.pk}").name, "Kompass (Import)")
 
     def test_the_text_of_every_section(self):
         comparison = importer.Comparison(

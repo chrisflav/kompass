@@ -17,16 +17,23 @@ superuser flag are left to superusers, and a permission (directly or through a
 rights group) can only be handed out by someone who holds it.
 """
 
+from access import capabilities
+from access.models import RoleAssignment
+from access.tests.fixtures import assign
+from access.tests.fixtures import make_role
 from contrib.api.auth import NO_ACCESS
 from contrib.testing import ApiTestMixin
 from contrib.testing import grant_rights as grant
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.test import TestCase
+from django.utils import timezone
+from django.utils import translation
 from django.utils.translation import gettext_lazy as _
 from logindata.models import AuthGroup
 from logindata.models import RegistrationPassword
 from logindata.rights import account_refusal
+from logindata.rights import ACCOUNT_ROLES_NOT_HELD
 from logindata.rights import MEMBER_RIGHTS
 from logindata.rights import STRONGER_ACCOUNT
 from mailer.models import EmailAddress
@@ -596,6 +603,70 @@ class LogindataAdminApiTestCase(ApiTestMixin, TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         r = self.client.delete(self.user_url(self.subject), **headers)
         self.assertEqual(r.status_code, 204, r.content)
+
+    def assertRolesRefused(self, user, headers, rights):
+        with translation.override("de"):
+            held = str(ACCOUNT_ROLES_NOT_HELD).split("%")[0]
+            for response in (
+                self.patch(self.user_url(user), {"username": "x"}, **headers),
+                self.set_password(user, headers),
+                self.post(self.user_url(user, "/reset-two-factor"), {}, **headers),
+                self.client.delete(self.user_url(user), **headers),
+            ):
+                self.assertEqual(response.status_code, 403, response.content)
+                self.assertIn(held, response.json()["detail"])
+                self.assertIn(rights, response.json()["detail"])
+        user.refresh_from_db()
+        self.assertNotEqual(user.username, "x")
+        self.assertTrue(user.check_password("secret"))
+
+    def test_an_account_with_roles_the_caller_does_not_cover_is_refused(self):
+        headers = self.as_admin("logindata.change_logindatum", "logindata.delete_logindatum")
+        assign(make_role("events.manage", name="Termine"), user=self.subject)
+        with translation.override("de"):
+            events = str(capabilities.get("events.manage").label)
+        self.assertRolesRefused(self.subject, headers, events)
+        # Inactive, it holds them again once it is reactivated.
+        self.subject.is_active = False
+        self.subject.save()
+        self.assertRolesRefused(self.subject, headers, events)
+        self.subject.is_active = True
+        self.subject.save()
+        # Through its member's group too.
+        RoleAssignment.objects.filter(user=self.subject).delete()
+        self.lead_a_group(self.subject)
+        self.subject.member.leited_groups.clear()
+        group = MemberGroup.objects.create(name="Rollengruppe")
+        self.subject.member.group.add(group)
+        assign(make_role("ledgers.manage", name="Konten"), group=group)
+        with translation.override("de"):
+            ledgers = str(capabilities.get("ledgers.manage").label)
+        self.assertRolesRefused(self.subject, headers, ledgers)
+
+    def test_an_account_whose_roles_the_caller_covers_may_be_changed(self):
+        headers = self.as_admin("logindata.change_logindatum", "logindata.delete_logindatum")
+        assign(make_role("events.manage", name="Termine"), user=self.subject)
+        assign(make_role("events.manage", name="Meine Termine"), user=self.admin_user)
+        self.assertEqual(self.set_password(self.subject, headers).status_code, 200)
+        r = self.post(self.user_url(self.subject, "/reset-two-factor"), {}, **headers)
+        self.assertEqual(r.status_code, 200, r.content)
+        r = self.patch(self.user_url(self.subject), {"username": "umbenannt"}, **headers)
+        self.assertEqual(r.status_code, 200, r.content)
+        r = self.client.delete(self.user_url(self.subject), **headers)
+        self.assertEqual(r.status_code, 204, r.content)
+
+    def test_the_cover_of_an_accounts_roles_must_last_as_long_as_they_do(self):
+        today = timezone.localdate()
+        headers = self.as_admin("logindata.change_logindatum")
+        assign(make_role("events.manage", name="Termine"), user=self.subject)
+        assign(make_role("events.manage", name="Befristet"), user=self.admin_user, valid_to=today)
+        with translation.override("de"):
+            r = self.set_password(self.subject, headers)
+        self.assertEqual(r.status_code, 403, r.content)
+        self.assertIn("Termine", r.json()["detail"])
+        self.assertIn(today.strftime("%d.%m.%Y"), r.json()["detail"])
+        RoleAssignment.objects.filter(user=self.subject).update(valid_to=today)
+        self.assertEqual(self.set_password(self.subject, headers).status_code, 200)
 
     def test_a_superuser_may_change_a_stronger_account(self):
         self.subject.user_permissions.add(self._some_permission())

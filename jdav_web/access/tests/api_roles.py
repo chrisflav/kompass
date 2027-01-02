@@ -2,13 +2,17 @@
 deployment's language."""
 
 import datetime
+from unittest import mock
 
 from contrib.testing import ApiTestMixin
 from django.contrib.auth.models import User
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from .. import capabilities
+from ..api import guards
 from ..models import BASE_ROLE
 from ..models import RELATIONS_ROLE
 from ..models import Role
@@ -678,6 +682,71 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
         self.assertEqual(response.status_code, 422)
         until = (TODAY + 2 * day).strftime("%d.%m.%Y")
         self.assertIn(f"Mitglied {self.member_a.pk} (bis {until})", str(response.json()))
+
+    def test_grants_added_are_checked_not_those_the_role_keeps(self):
+        """A role with a grant the caller holds for a while only, assigned
+        without an end: a grant the caller holds without an end may be added,
+        one it holds for a while only may not."""
+        day = datetime.timedelta(days=1)
+        holder, _own = self.holder_until(TODAY + day)
+        assign(make_role("ledgers.manage", name="Konten dauerhaft"), user=holder)
+        role = self.role("events.manage", name="Termine verteilen")
+        assign(role, user=self.nobody)
+        kept = {"capability": "events.manage"}
+        added = {"grants": [kept, {"capability": "ledgers.manage"}]}
+        self.ok(self.call(holder, "patch", f"/roles/{role.pk}", added))
+        self.assertEqual(
+            sorted(role.grants.values_list("capability", flat=True)),
+            ["events.manage", "ledgers.manage"],
+        )
+        other = self.role("ledgers.manage", name="Konten verteilen")
+        assign(other, user=self.nobody)
+        response = self.call(
+            holder,
+            "patch",
+            f"/roles/{other.pk}",
+            {"grants": [kept, {"capability": "ledgers.manage"}]},
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn((TODAY + day).strftime("%d.%m.%Y"), str(response.json()))
+
+    def test_writes_lock_the_role_before_checking_it(self):
+        """Two writes to a role at once, say assigning it without an end and
+        adding grants, each check the role's grants against its assignments:
+        the role's row is locked before the checks, so the second waits for
+        the first and checks what it wrote."""
+        if not connection.features.has_select_for_update:  # pragma: no cover
+            self.skipTest("this database locks no rows")
+        role = self.role("ledgers.manage", name="Gesperrt")
+        mine = assign(role, user=self.nobody)
+        locked, table = [], connection.ops.quote_name(Role._meta.db_table)
+
+        def checking(check):
+            def wrapper(*args, **kwargs):
+                sql = [q["sql"] for q in queries.captured_queries]
+                locked.append(
+                    any("FOR UPDATE" in q and table in q.split("FOR UPDATE")[0] for q in sql)
+                )
+                return check(*args, **kwargs)
+
+            return wrapper
+
+        writes = (
+            ("patch", f"/roles/{role.pk}", {"grants": [{"capability": "ledgers.manage"}]}, 200),
+            ("post", f"/roles/{role.pk}/assignments", {"user_id": self.viewer.pk}, 201),
+            ("patch", f"/roles/{role.pk}/assignments/{mine.pk}", {"valid_to": str(TODAY)}, 200),
+            ("delete", f"/roles/{role.pk}/assignments/{mine.pk}", None, 200),
+        )
+        for method, path, payload, status in writes:
+            with self.subTest(method=method, path=path):
+                locked.clear()
+                with (
+                    CaptureQueriesContext(connection) as queries,
+                    mock.patch.object(guards, "check_covered", checking(guards.check_covered)),
+                ):
+                    self.ok(self.call(self.editor, method, path, payload), status)
+                self.assertTrue(locked)
+                self.assertTrue(all(locked), locked)
 
     # --- subjects ----------------------------------------------------------------
 

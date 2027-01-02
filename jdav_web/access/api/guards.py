@@ -197,17 +197,21 @@ def check_validity(request, role, valid_from, valid_to, old=None):
 
 
 def check_added_grants(request, role, wanted, subject):
-    """Giving ``role`` the grants ``wanted``: if that adds any, each
-    assignment of the role in force or starting later hands the grants out
-    anew, so it must end no later than the caller covers ``wanted``, as a new
-    assignment must (:func:`check_validity`). ``subject`` names the holder of
-    an assignment in the refusal."""
-    if not set(wanted) - set(role_grants(role)):
+    """Giving ``role`` the grants ``wanted``: each assignment of the role in
+    force or starting later hands the grants ``wanted`` adds out anew, so it
+    must end no later than the caller covers those, as a new assignment of
+    them must (:func:`check_validity`). The grants the role keeps are not
+    checked again: they were handed out already, and the caller may hold one
+    of them for a while only and still add one it holds without an end.
+    ``subject`` names the holder of an assignment in the refusal."""
+    old = set(role_grants(role))
+    added = [grant for grant in wanted if grant not in old]
+    if not added:
         return
     assignments = RoleAssignment.objects.filter(escalation.not_ended(), role=role).select_related(
         "user", "group", "member"
     )
-    outlasting = escalation.outlasting(request.user, assignments.order_by("pk"), wanted)
+    outlasting = escalation.outlasting(request.user, assignments.order_by("pk"), added)
     if outlasting:
         until = outlasting[0][1]
         raise ValidationError(
