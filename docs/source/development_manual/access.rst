@@ -275,6 +275,20 @@ group is not checked for the group's roles beyond ``check_rights_groups``,
 and a public registration into a group, which makes a member without an
 account, not at all: the check runs when the account comes.
 
+Deciding how an account signs in hands out its grants as well. So every
+change of that, and every other change to someone else's account, requires
+covering the grants of the account's roles for as long as it holds them
+(``logindata.rights.account_refusal``, with the assignments of
+``escalation.account_assignments``): to the account, to its member and to the
+member's groups, in force or starting later, whether the account is active or
+not. ``credential_refusal`` adds the member access lists and leading groups or
+excursions, and every path that changes how an account signs in goes through
+it: the member's email addresses, a password reset, the login key (checked
+again against its issuer when it is used, ``login_key_member``), setting the
+password, resetting or exempting from the second factors, and deleting the
+member. Unlike linking, this takes no ``roles.manage``: the account keeps the
+roles it holds. Superusers, and a change to one's own account, are exempt.
+
 The roles the import made are read-only (422), and so is who holds them: the
 import updates their grants in place and deletes them when their source goes,
 so a hand assignment would change or vanish unseen, and the finance rules read

@@ -63,6 +63,19 @@ Was du nicht vergeben kannst
 - **Gruppen mit Rollen.** Hat eine Gruppe eine Rolle, hat sie jedes Mitglied der Gruppe. Wer ein
   Mitglied in eine solche Gruppe aufnimmt, braucht deshalb *Rollen verwalten* und jedes Recht
   dieser Rollen, genau wie beim Vergeben, und zwar so lange, wie die Gruppe die Rolle hat.
+- **Konten mit Rollen.** Wer ein Konto mit einem Mitglied verknüpft oder ein Mitglied ohne Konto
+  einlädt, gibt dem Konto die Rollen des Mitglieds und seiner Gruppen. Das braucht deshalb
+  *Rollen verwalten* und jedes Recht dieser Rollen, so lange, wie das Mitglied sie hat. Dasselbe
+  gilt für das Ändern der E-Mail-Adresse eines solchen Mitglieds ohne Konto, denn dorthin geht
+  die Einladung.
+- **Anmeldung eines Kontos mit Rollen.** Wie sich ein Konto anmeldet, änderst du nur, wenn du
+  jedes Recht seiner Rollen selbst hast, so lange, wie das Konto sie hat: die E-Mail-Adressen
+  seines Mitglieds, einen Link zum Zurücksetzen des Passworts, das Passwort selbst und die
+  Zwei-Faktor-Authentifizierung. Dazu zählen die Rollen des Kontos, seines Mitglieds und der
+  Gruppen des Mitglieds, auch bei einem deaktivierten Konto. Dasselbe gilt für das Bearbeiten
+  und Löschen des Kontos und das Löschen seines Mitglieds. Ein Link, den du verschickt hast,
+  gilt nicht mehr, sobald du die Rechte nicht mehr hast. Dein eigenes Konto ist davon
+  ausgenommen.
 - **Übernommene Rollen** änderst und vergibst du nicht im Rollen-Editor, sondern in den
   Rechtegruppen, Zugriffslisten und Finanzrollen, aus denen sie kommen. Namen, die auf "(Import)"
   enden oder mit "~" beginnen, sind für sie reserviert, gleich in welcher Schreibweise. Namen, die

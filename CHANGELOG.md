@@ -123,6 +123,19 @@ work. Numbers in parentheses are pull requests on
   or promoting a waiting-list entry) takes `roles.manage` and every right of the group's roles,
   as assigning them does. This is checked for the roles given in the editor as well as for those
   from the group's access list.
+- **Linking an account to a member, and inviting a member without one,** take `roles.manage` and
+  every right of the roles of the member and of its groups, for as long as the member holds them:
+  the account gets those roles. So does changing the email address of a member without an
+  account that holds such a role, as the invitation goes there. Superusers need nothing more.
+- **Changing how an account signs in needs the rights it holds.** Each of these now takes
+  covering every right of the account's roles (assigned to the account, to its member or to the
+  member's groups, in force or starting later, also while the account is inactive), for as long
+  as the account holds them: changing the email addresses of a member with an account,
+  requesting a password reset, inviting or resetting through a login key (checked again when the
+  key is used), setting the password, resetting the second factors or exempting the account from
+  them, editing or deleting the account in *Verwaltung* > *Benutzer\*innen*, and deleting its
+  member. Before, only the account's permissions and the member access lists counted. Superusers,
+  and changes to one's own account, need nothing more.
 - `manage.py access_import` re-runs the import (`--dry-run`: only compare). The parity tests
   (`access/tests/parity.py`) rebuild the grants of the Ludwigsburg report and compare the old and
   the new decisions for every account, capability and object.
