@@ -6,9 +6,11 @@ way to more rights than the caller already holds: not by granting a permission,
 not by adding a rights group, and not by taking over an account that holds more.
 
 Taking over an account means deciding who can sign in as it: setting its
-password, linking it to a member record, or changing the address its password
-mails go to. For those, rights an account holds through its member record count
-as well: the member access lists, and leading groups or excursions.
+password, resetting its second factors, sending it a login key, linking it to
+a member record, or changing the address its password mails go to. For those,
+rights an account holds through its member record count as well: the member
+access lists, and leading groups or excursions. Changing an account at all
+needs covering the grants of its roles (:func:`account_refusal`).
 """
 
 from functools import reduce
@@ -56,6 +58,13 @@ MEMBER_ROLES_OUTLAST = _(
     "You hold the rights of these roles of the member for a shorter time than it holds them: "
     "%(roles)s"
 )
+ACCOUNT_ROLES_NOT_HELD = _(
+    "The account holds roles with rights you do not hold yourself: %(rights)s"
+)
+ACCOUNT_ROLES_OUTLAST = _(
+    "You hold the rights of these roles of the account for a shorter time than it holds them: "
+    "%(roles)s"
+)
 
 SIGNUP_GROUP_RENAME = _(
     "Every new account joins the permission group “%(name)s” at sign-up. You cannot rename a "
@@ -89,6 +98,13 @@ def account_refusal(actor, user):
     The account's permissions are read from the database rather than through
     ``get_all_permissions``, which reports none for an inactive account: one
     that is reactivated after its password was set would otherwise be a way in.
+
+    For anyone else's account, the actor must also cover the grants of the
+    account's roles, for as long as it holds them, as assigning those roles
+    takes (:func:`access.escalation.account_assignments`): those to the
+    account, to its member and to the member's groups, for an inactive account
+    too. What every account holds without an assignment (the base role for
+    Kompass access, the relations role) the actor holds as well.
     """
     if actor.is_superuser:
         return None
@@ -99,7 +115,14 @@ def account_refusal(actor, user):
     held = Permission.objects.filter(Q(user=user) | Q(group__user=user)).distinct()
     if _codenames(held) - actor.get_all_permissions():
         return STRONGER_ACCOUNT
-    return None
+    if actor.pk == user.pk:
+        return None
+    return _uncovered_roles(
+        actor,
+        escalation.account_assignments(user),
+        ACCOUNT_ROLES_NOT_HELD,
+        ACCOUNT_ROLES_OUTLAST,
+    )
 
 
 _ACL_FIELDS = (
@@ -149,18 +172,25 @@ def role_refusal(actor, member):
     assignments = escalation.member_assignments(member)
     if not assignments.exists():
         return None
-    held = Grants.for_user(actor)
-    if not held.can_all("roles.manage"):
+    if not Grants.for_user(actor).can_all("roles.manage"):
         return MEMBER_ROLES
+    return _uncovered_roles(actor, assignments, MEMBER_ROLES_NOT_HELD, MEMBER_ROLES_OUTLAST)
+
+
+def _uncovered_roles(actor, assignments, not_held, outlast):
+    """``not_held`` naming the grants of ``assignments`` that ``actor`` does
+    not cover, or ``outlast`` naming those it covers for a shorter time than
+    they last (as ``access.api.guards`` checks assigning a role), or ``None``."""
+    held = Grants.for_user(actor)
     missing = escalation.uncovered(held, escalation.grants_of_roles(assignments.values("role_id")))
     if missing:
-        return MEMBER_ROLES_NOT_HELD % {"rights": escalation.not_held_rights(missing)}
+        return not_held % {"rights": escalation.not_held_rights(missing)}
     outlasting = escalation.outlasting(
         actor, assignments.select_related("role").order_by("role__name", "pk")
     )
     if outlasting:
         roles = sorted({_outlasting(a.role, until) for a, until in outlasting})
-        return MEMBER_ROLES_OUTLAST % {"roles": ", ".join(roles)}
+        return outlast % {"roles": ", ".join(roles)}
     return None
 
 
@@ -174,8 +204,11 @@ def _outlasting(role, until):
 def credential_refusal(actor, user):
     """Why ``actor`` may not take over ``user``'s sign-in, or ``None`` if they may.
 
-    The account's Django rights as for :func:`account_refusal`, and, for anyone
-    else's account, any rights it has through its member record.
+    The account's Django rights and the grants of its roles as for
+    :func:`account_refusal`, and, for anyone else's account, any rights it has
+    through its member record. Every change of how an account signs in comes
+    here: its password, its second factors, a login key or password reset for
+    its member, and the addresses its member's mails go to.
     """
     refusal = account_refusal(actor, user)
     if refusal or actor.is_superuser or actor.pk == user.pk:
@@ -242,11 +275,15 @@ def member_change_refusal(actor, member, changes):
                 refusal = credential_refusal(actor, user)
                 if refusal:
                     return refusal
-                if member_has_rights(member):
-                    return MEMBER_RIGHTS
-                refusal = role_refusal(actor, member)
-                if refusal:
-                    return refusal
+                # Without an account, ``login_refusal`` checked what the
+                # member gives one; with one, it checked that account, which
+                # may be the actor's own.
+                if member.user_id:
+                    if member_has_rights(member):
+                        return MEMBER_RIGHTS
+                    refusal = role_refusal(actor, member)
+                    if refusal:
+                        return refusal
     for field in _EMAIL_FIELDS:
         if field in changes and (changes[field] or None) != (getattr(member, field) or None):
             return login_refusal(actor, member)

@@ -27,6 +27,7 @@ from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
 from django.utils import translation
+from logindata.rights import ACCOUNT_ROLES_NOT_HELD
 from logindata.rights import login_key_member
 from logindata.rights import MEMBER_ROLES
 from logindata.rights import role_refusal
@@ -367,6 +368,9 @@ class RoleLinkTestCase(ApiTestMixin, TestCase):
         self.target.group.clear()
         self.assertEqual(self.link(self.clerk).status_code, 200)
         self.target.group.add(self.group)
+        # The clerk covers the account's roles, so may change how it signs
+        # in, but not give them to another account.
+        assign(make_role("accounts.manage", name="Konten des Sachbearbeiters"), user=self.clerk)
         other = User.objects.create_user("andere", password="secret")
         with translation.override("de"):
             r = self.link(self.clerk, other)
@@ -426,3 +430,109 @@ class RoleLinkTestCase(ApiTestMixin, TestCase):
         root = User.objects.create_superuser("root", password="secret")
         self.assertIsNone(role_refusal(root, self.target))
         self.assertIsNone(role_refusal(self.clerk, Member(prename="Neu")))
+
+
+class LinkedAccountRolesTestCase(ApiTestMixin, TestCase):
+    """A member that has an account: changing how the account signs in (the
+    address its reset mails go to, a password reset, the key it sends) needs
+    covering the grants of the account's roles, for as long as it holds
+    them, whether they are assigned to its group, its member or itself."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.group = Group.objects.create(name="Kontengruppe")
+        cls.role = make_role("accounts.manage", name="Kontenverwaltung")
+        cls.assignment = assign(cls.role, group=cls.group)
+        cls.account, cls.target = make_member_user("verwaltet")
+        cls.target.email = f"verwaltet@{INVITE_DOMAIN}"
+        cls.target.save()
+        cls.target.group.add(cls.group)
+        logins = ("change_global_member", "view_global_member", "may_set_auth_user")
+        # Edits members and their logins, but holds none of the account's roles.
+        cls.clerk = grant(make_member_user("clerk")[0], *logins, "may_invite_as_user")
+
+    def patch_email(self, user, email=None):
+        with translation.override("de"):
+            return self.client.patch(
+                f"/api/members/{self.target.pk}",
+                data={"email": email or f"meins@{INVITE_DOMAIN}"},
+                content_type="application/json",
+                **self.auth(user),
+            )
+
+    def reset(self, user):
+        with translation.override("de"):
+            return self.client.post(
+                f"/api/members/{self.target.pk}/request-password-reset", **self.auth(user)
+            )
+
+    def assertRefused(self, r, *parts):
+        self.assertEqual(r.status_code, 403, r.content)
+        for part in parts:
+            self.assertIn(part, r.json()["detail"])
+
+    def assertTakenOver(self, user):
+        self.assertEqual(self.patch_email(user).status_code, 200)
+        self.assertEqual(self.reset(user).status_code, 204)
+        self.target.refresh_from_db()
+        self.assertEqual(login_key_member(self.target.invite_as_user_key), self.target)
+
+    def test_who_does_not_cover_the_roles_may_not_take_the_account_over(self):
+        with translation.override("de"):
+            held = str(ACCOUNT_ROLES_NOT_HELD).split("%")[0]
+        self.assertRefused(self.patch_email(self.clerk), held, label("accounts.manage"))
+        self.assertRefused(self.reset(self.clerk), held)
+        self.target.refresh_from_db()
+        self.assertEqual(self.target.email, f"verwaltet@{INVITE_DOMAIN}")
+        self.assertIsNone(self.target.invite_as_user_key_expire)
+        # Other fields stay editable.
+        r = self.client.patch(
+            f"/api/members/{self.target.pk}",
+            data={"comments": "Notiz"},
+            content_type="application/json",
+            **self.auth(self.clerk),
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_roles_of_the_member_and_of_the_account_count(self):
+        self.target.group.clear()
+        self.assertTakenOver(self.clerk)
+        assign(make_role("events.manage", name="Termine"), member=self.target)
+        self.assertRefused(self.reset(self.clerk), label("events.manage"))
+        RoleAssignment.objects.filter(member=self.target).delete()
+        assign(make_role("ledgers.manage", name="Konten"), user=self.account)
+        self.assertRefused(self.reset(self.clerk), label("ledgers.manage"))
+
+    def test_an_inactive_account_counts_its_roles(self):
+        self.account.is_active = False
+        self.account.save()
+        self.assertRefused(self.reset(self.clerk), label("accounts.manage"))
+
+    def test_who_covers_the_roles_may(self):
+        assign(make_role("accounts.manage", name="Konten des Sachbearbeiters"), user=self.clerk)
+        self.assertTakenOver(self.clerk)
+
+    def test_the_cover_must_last_as_long_as_the_roles(self):
+        today = timezone.localdate()
+        assign(make_role("accounts.manage", name="Befristet"), user=self.clerk, valid_to=today)
+        self.assertRefused(self.reset(self.clerk), "Kontenverwaltung", today.strftime("%d.%m.%Y"))
+        RoleAssignment.objects.filter(pk=self.assignment.pk).update(valid_to=today)
+        self.assertTakenOver(self.clerk)
+
+    def test_a_key_is_checked_again_when_it_is_used(self):
+        self.target.group.clear()
+        self.assertTakenOver(self.clerk)
+        self.target.group.add(self.group)
+        self.assertIsNone(login_key_member(self.target.invite_as_user_key))
+
+    def test_a_superuser_and_the_own_account_need_nothing_more(self):
+        root = User.objects.create_superuser("root", password="secret")
+        self.assertTakenOver(root)
+        r = self.client.patch(
+            f"/api/members/{self.target.pk}",
+            data={"email": f"eigene@{INVITE_DOMAIN}"},
+            content_type="application/json",
+            **self.auth(grant(self.account, "change_global_member", "view_global_member")),
+        )
+        self.assertEqual(r.status_code, 200, r.content)

@@ -15,6 +15,12 @@ grants to its holders: joining a member group the role is assigned to, and
 adding grants to a role that is assigned (:func:`outlasting`), and linking
 an account to a member, which gives it the roles of the member and of its
 groups (:func:`member_assignments`, ``logindata.rights.role_refusal``).
+
+Deciding who signs in as an account hands out its grants as well: changing
+how it signs in (its password, second factors, login key, or the address
+its reset mails go to) needs covering the grants of its roles for as long
+as it holds them (:func:`account_assignments`,
+``logindata.rights.account_refusal``).
 """
 
 import datetime
@@ -67,7 +73,23 @@ def member_assignments(member):
     """The assignments that give the account linked to ``member`` the
     grants of their role: to the member or to one of its groups, in force or
     starting later, of a role with grants."""
-    subjects = Q(member=member) | Q(group__in=member.group.all())
+    return _assignments(Q(member=member) | Q(group__in=member.group.all()))
+
+
+def account_assignments(user):
+    """The assignments that give ``user`` the grants of their role, as
+    :meth:`Grants.for_user` reads them: to the account, to its member or to
+    one of the member's groups, in force or starting later, of a role with
+    grants. Also for an inactive account, which holds them again once it is
+    reactivated."""
+    subjects = Q(user=user)
+    member = getattr(user, "member", None)
+    if member is not None:
+        subjects |= Q(member=member) | Q(group__in=member.group.all())
+    return _assignments(subjects)
+
+
+def _assignments(subjects):
     return RoleAssignment.objects.filter(
         not_ended(), subjects, role__grants__isnull=False
     ).distinct()
