@@ -5,6 +5,7 @@ import json
 import time
 import uuid
 
+from access.models import RoleAssignment
 from access.tests.fixtures import assign
 from access.tests.fixtures import make_role
 from contrib.api.auth import NO_ACCESS
@@ -680,6 +681,37 @@ class EditRightsTestCase(TestCase):
         self.assertRefused(self.set_group(group, NOT_REQUIRED), EXEMPT_GROUP)
         assign(make_role("events.manage", name="Meine Termine"), user=self.manager)
         self.assertEqual(self.set_group(group, NOT_REQUIRED).status_code, 200)
+
+    def test_a_group_with_a_role_outlasting_the_callers_cover_is_left_alone(self):
+        today = timezone.localdate()
+        assign(make_role("events.manage", name="Termine"), user=self.subject)
+        assign(make_role("events.manage", name="Befristet"), user=self.manager, valid_to=today)
+        group = group_with("Kasse", None, self.subject)
+        self.assertRefused(self.set_group(group, NOT_REQUIRED), EXEMPT_GROUP)
+        RoleAssignment.objects.filter(user=self.manager).update(valid_to=None)
+        self.assertEqual(self.set_group(group, NOT_REQUIRED).status_code, 200)
+
+    def test_an_empty_group_is_exempted(self):
+        group = group_with("Leer", REQUIRED)
+        self.assertEqual(self.set_group(group, NOT_REQUIRED).status_code, 200)
+
+    def test_exempting_a_group_the_caller_is_a_member_of_is_refused(self):
+        group = group_with("Kasse", None, self.manager)
+        self.assertRefused(self.set_group(group, NOT_REQUIRED), EXEMPT_GROUP)
+
+    def test_a_group_with_a_staff_member_is_left_to_non_staff(self):
+        # Every caller the API itself lets through already has Kompass
+        # access (is_staff), so this only shows in a direct call.
+        plain = User.objects.create_user("ohnezugang", password=PASSWORD)
+        group = AuthGroup.objects.create(name="Kasse")
+        group.user_set.add(self.manager)
+        self.assertEqual(group_exemption_refusal(plain, group), EXEMPT_GROUP)
+
+    def test_a_group_with_a_member_holding_a_permission_the_caller_lacks_is_left_alone(self):
+        self.subject.user_permissions.add(Permission.objects.get(codename="delete_user"))
+        group = group_with("Kasse", None, self.subject)
+        self.assertRefused(self.set_group(group, NOT_REQUIRED), EXEMPT_GROUP)
+        self.assertEqual(self.set_group(group, NOT_REQUIRED, self.superuser).status_code, 200)
 
     def test_group_exemption_refusal_is_bounded_in_queries(self):
         # Checking each account of the group on its own (as many queries per
