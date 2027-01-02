@@ -387,7 +387,7 @@ class ApiGapsTestCase(ApiTestMixin, TestCase):
             path, data=payload, content_type="application/json", **self.auth(editor)
         )
         self.assertEqual(r.status_code, 422, r.content)
-        self.assertIn("members.list", r.json()["errors"]["group_id"][0])
+        self.assertIn("Mitglieder auflisten", r.json()["errors"]["group_id"][0])
         editor = grant(editor, "list_global_member")
         r = self.client.post(
             path, data=payload, content_type="application/json", **self.auth(editor)

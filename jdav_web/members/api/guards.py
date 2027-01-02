@@ -6,6 +6,9 @@ Each ``guard_*`` raises what its endpoint answers before it changes anything
 so the flags cannot drift from the endpoints. See :mod:`contrib.api.flags`.
 """
 
+from functools import reduce
+from operator import or_
+
 from access import escalation
 from access.models import RoleAssignment
 from access.policy import can_all
@@ -23,6 +26,7 @@ from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 from logindata.rights import login_refusal
 from members.models import Group
+from members.models import PermissionGroup
 from ninja import Schema
 
 from .documents import authorize_list_members
@@ -186,8 +190,9 @@ def check_rights_groups(request, field, requested, current=()):
     The members of a group hold every role assigned to it: the roles the
     import made from the group's access list
     (:class:`members.models.PermissionGroup`), and those assigned to it in the
-    role editor. So adding a member to a group holding a role with any grant
-    is reserved to who may assign roles (``roles.manage``), and only if the
+    role editor. So adding a member to a group holding a role with any grant,
+    or whose access list names anyone, is reserved to who may assign roles
+    (``roles.manage``), and only if the
     caller covers every grant of those roles
     (:func:`access.escalation.group_grants`), as assigning them takes
     (section 2.7). Groups in ``current``, those the member already belongs
@@ -202,9 +207,21 @@ def check_rights_groups(request, field, requested, current=()):
         if missing:
             raise ValidationError({field: [escalation.not_held(missing)]})
         return
-    refused = RoleAssignment.objects.filter(
-        escalation.not_ended(), group__in=requested, role__grants__isnull=False
-    ).values_list("group_id", flat=True)
+    # An access list naming single members grants no role any more (D4), but
+    # is refused as well: it is what the list says it grants.
+    listing = reduce(
+        or_,
+        (
+            Q(**{"permissions__{}__isnull".format(f.name): False})
+            for f in PermissionGroup._meta.many_to_many
+        ),
+    )
+    refused = set(
+        RoleAssignment.objects.filter(
+            escalation.not_ended(), group__in=requested, role__grants__isnull=False
+        ).values_list("group_id", flat=True)
+    )
+    refused |= set(Group.objects.filter(listing, pk__in=requested).values_list("pk", flat=True))
     if refused:
         raise ValidationError(
             {
