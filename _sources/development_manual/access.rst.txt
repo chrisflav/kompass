@@ -266,18 +266,42 @@ lacks. The covering check is ``access/escalation.py``, which adding a member
 to a member group goes through as well (``check_rights_groups``): the member
 then holds every role assigned to the group, whether the import made the
 assignment from the group's access list or the editor did, so the caller must
-cover those roles' grants too (2.7).
+cover those roles' grants too (2.7). Linking an account to a member, and
+inviting a member without one, gives the account the roles of the member and
+of its groups, and is checked the same way (``logindata.rights.role_refusal``):
+it takes ``roles.manage`` and covering their grants for as long as the member
+holds them. A member without an account holds nothing, so adding one to a
+group is not checked for the group's roles beyond ``check_rights_groups``,
+and a public registration into a group, which makes a member without an
+account, not at all: the check runs when the account comes.
+
+Deciding how an account signs in hands out its grants as well. So every
+change of that, and every other change to someone else's account, requires
+covering the grants of the account's roles for as long as it holds them
+(``logindata.rights.account_refusal``, with the assignments of
+``escalation.account_assignments``): to the account, to its member and to the
+member's groups, in force or starting later, whether the account is active or
+not. ``credential_refusal`` adds the member access lists and leading groups or
+excursions, and every path that changes how an account signs in goes through
+it: the member's email addresses, a password reset, the login key (checked
+again against its issuer when it is used, ``login_key_member``), setting the
+password, resetting or exempting from the second factors, and deleting the
+member. Unlike linking, this takes no ``roles.manage``: the account keeps the
+roles it holds. Superusers, and a change to one's own account, are exempt.
 
 The roles the import made are read-only (422), and so is who holds them: the
 import updates their grants in place and deletes them when their source goes,
 so a hand assignment would change or vanish unseen, and the finance rules read
 the finance roles' own assignments. The import names its roles after their
-source, and where a role made here has that name, the first free of
-"X (Import)", "X (Import 2)", …; the editor refuses names ending in
-"(Import)" or starting with "~" (the import's names while renaming), in any
-case. Whether a name is taken is asked of the database, as the unique
-constraint on ``Role.name`` decides it: MariaDB's collation holds names equal
-that differ only in case, accents or trailing spaces. The
+source, and where a role made here or another imported role has that name,
+the first free of "X (Import)", "X (Import 2)", …: an imported role that
+already holds the name keeps it, and the newcomer falls back. Names longer
+than the 100 characters of ``Role.name`` (permission groups and usernames
+take 150) are cut and end in "…", before the suffix. The editor refuses
+names ending in "(Import)" or starting with "~" (the import's names while
+renaming), in any case. Whether a name is taken is asked of the database, as
+the unique constraint on ``Role.name`` decides it: MariaDB's collation holds
+names equal that differ only in case, accents or trailing spaces. The
 assignments OIDC will make are read-only too. ``access.sync`` never touches
 manual assignments or roles without an ``origin``. The base role and the role
 of the relations are not assigned, and no role made here may grant
