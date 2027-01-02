@@ -128,6 +128,28 @@ class AccountApiSyncTestCase(ApiTestMixin, TestCase):
         self.assertEqual(self.group_role(group).name, f"{base.name} (Import)")
         self.assertEqual(Role.objects.get(origin=BASE_ROLE).name, base.name)
 
+    def test_a_role_holding_its_fallback_name_keeps_it_against_a_newcomer(self):
+        """A role made here holds a permission group's name, so its role is
+        "X (Import)"; a new permission group named "X (Import)" falls back
+        itself rather than renaming that role."""
+        make_role(name="Vorstand")
+        r = self.call("post", "/api/logindata/permission-groups", {"name": "Vorstand"})
+        self.assertEqual(r.status_code, 201, r.content)
+        first = AuthGroup.objects.get(name="Vorstand")
+        self.assertEqual(self.group_role(first).name, "Vorstand (Import)")
+        r = self.call("post", "/api/logindata/permission-groups", {"name": "Vorstand (Import)"})
+        self.assertEqual(r.status_code, 201, r.content)
+        second = AuthGroup.objects.get(name="Vorstand (Import)")
+        for _run in range(2):
+            self.assertEqual(self.group_role(first).name, "Vorstand (Import)")
+            self.assertEqual(self.group_role(second).name, "Vorstand (Import) (Import)")
+            importer.run(strict=False)
+        # Once its own name is free, it takes that back.
+        Role.objects.filter(name="Vorstand", origin="").delete()
+        importer.run(strict=False)
+        self.assertEqual(self.group_role(first).name, "Vorstand")
+        self.assertEqual(self.group_role(second).name, "Vorstand (Import)")
+
     def test_two_permission_groups_may_swap_names(self):
         """Neither role holds its name then: the first saved moves the other
         out of the way until its turn."""

@@ -719,14 +719,14 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
             self.skipTest("this database locks no rows")
         role = self.role("ledgers.manage", name="Gesperrt")
         mine = assign(role, user=self.nobody)
-        locked = []
+        locked, table = [], connection.ops.quote_name(Role._meta.db_table)
 
         def checking(check):
             def wrapper(*args, **kwargs):
                 sql = [q["sql"] for q in queries.captured_queries]
                 locked.append(
                     any(
-                        "FOR UPDATE" in q and "`access_role`" in q.split("FOR UPDATE")[0]
+                        "FOR UPDATE" in q and table in q.split("FOR UPDATE")[0]
                         for q in sql
                     )
                 )

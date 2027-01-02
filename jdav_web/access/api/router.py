@@ -201,12 +201,18 @@ def _detail(request, pk):
     }
 
 
-def _locked():
+def _locked(request):
     """The roles, their rows locked until the transaction ends: the writes
     that check a role's grants against its assignments (:func:`update_role`,
     :func:`assign_role`, :func:`update_assignment`) lock the role first, so
     that two at once run one after the other, the second checking what the
-    first wrote, instead of each passing on the state before the other."""
+    first wrote, instead of each passing on the state before the other.
+    Only who may change roles (``roles.manage``) gets to lock one.
+
+    The lock is on the role written to only: the caller's own cover through
+    its other roles is read as it stands, so one of those ending at the same
+    time, in another request, is not waited for."""
+    authorize(request, "roles.manage")
     return Role.objects.select_for_update()
 
 
@@ -267,7 +273,7 @@ def update_role(request, role_id: int, payload: schemas.RolePatch):
     (:func:`guards.check_added_grants`)."""
     data = payload.dict(exclude_unset=True)
     with transaction.atomic():
-        role = get_authorized(request, _locked(), role_id, guards.guard_change_role)
+        role = get_authorized(request, _locked(request), role_id, guards.guard_change_role)
         if data.get("name") is not None:
             guards.check_name(data["name"])
         wanted = None
@@ -300,7 +306,7 @@ def assign_role(request, role_id: int, payload: schemas.AssignmentIn):
     from today or later, and no longer than the caller covers its grants
     (:func:`guards.check_validity`)."""
     with transaction.atomic():
-        role = get_authorized(request, _locked(), role_id, guards.guard_assign_role)
+        role = get_authorized(request, _locked(request), role_id, guards.guard_assign_role)
         _assign(request, role, payload)
     return 201, _detail(request, role.pk)
 
@@ -331,7 +337,7 @@ def _assign(request, role, payload):
 
 def _assignment_of(request, role_id, assignment_id):
     """The assignment, its role locked (:func:`_locked`): to be called in a transaction."""
-    get_object_or_404(_locked(), pk=role_id)
+    get_object_or_404(_locked(request), pk=role_id)
     assignment = get_object_or_404(
         RoleAssignment.objects.select_related("role"), pk=assignment_id, role_id=role_id
     )

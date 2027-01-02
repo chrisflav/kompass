@@ -54,6 +54,7 @@ The finance roles are compared per row, by member and dates.
 """
 
 import logging
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 from dataclasses import field
@@ -749,7 +750,9 @@ def _apply_roles(Role, Grant, specs, existing):
 
     A role that already holds its name keeps it: those are saved before the
     others, so a newcomer with the same name (a new permission group called
-    like the base role) is the one that falls back."""
+    like the base role) is the one that falls back. So does a role that holds
+    one of its fallback names while its own name is still taken: a newcomer
+    named like that fallback falls back instead of renaming it."""
     saved, roles = set(), {}
     limit = Role._meta.get_field("name").max_length
     own = {origin: _fit(spec.name, limit) for origin, spec in specs.items()}
@@ -782,24 +785,51 @@ def _apply_roles(Role, Grant, specs, existing):
         roles[origin] = role
         _set_grants(Grant, role, spec.grants)
 
+    def fallback(origin, count):
+        suffix = " (Import)" if count == 1 else f" (Import {count})"
+        return _fit(specs[origin].name, limit, suffix)
+
+    def held_fallback(origin):
+        """The fallback name the role of ``origin`` holds, or ``None``."""
+        role = existing.get(origin)
+        found = role and _FALLBACK.search(role.name)
+        if not found:
+            return None
+        count = int(found.group(1) or 1)
+        return role.name if role.name == fallback(origin, count) else None
+
     def holds_its_name(origin):
         role = existing.get(origin)
         return role is not None and role.name == own[origin]
 
-    clashing = []
-    for origin in sorted(specs, key=lambda origin: (not holds_its_name(origin), origin)):
-        if taken(own[origin], existing.get(origin)):
-            clashing.append(origin)
+    def save_own(origins):
+        for origin in origins:
+            if taken(own[origin], existing.get(origin)):
+                clashing.append(origin)
+            else:
+                save(origin, own[origin])
+
+    holding = sorted(o for o in specs if holds_its_name(o))
+    keeping = sorted(o for o in specs if o not in holding and held_fallback(o))
+    clashing, rest = [], sorted(set(specs) - set(holding) - set(keeping))
+    save_own(holding)
+    for origin in keeping:
+        role, kept = existing.get(origin), held_fallback(origin)
+        if taken(own[origin], role) and not taken(kept, role):
+            save(origin, kept)
         else:
-            save(origin, own[origin])
+            rest.append(origin)
+    save_own(sorted(rest))
     for origin in clashing:
-        base, role = specs[origin].name, existing.get(origin)
-        name, count = _fit(base, limit, " (Import)"), 1
-        while taken(name, role):
+        role, count = existing.get(origin), 1
+        while taken(fallback(origin, count), role):
             count += 1
-            name = _fit(base, limit, f" (Import {count})")
-        save(origin, name)
+        save(origin, fallback(origin, count))
     return roles
+
+
+#: The suffix of a fallback name: "(Import)", "(Import 2)", ….
+_FALLBACK = re.compile(r" \(Import(?: ([2-9]|[1-9][0-9]+))?\)$")
 
 
 def _fit(name, limit, suffix=""):
