@@ -22,9 +22,14 @@ from contrib.testing import ApiTestMixin
 from contrib.testing import grant_rights
 from contrib.testing import make_member_user
 from django.conf import settings
+from django.contrib.auth.models import User
+from django.test import override_settings
 from django.test import TestCase
 from django.utils import timezone
 from django.utils import translation
+from logindata.rights import login_key_member
+from logindata.rights import MEMBER_ROLES
+from logindata.rights import role_refusal
 from members.models import DIVERSE
 from members.models import Group
 from members.models import InvitationToGroup
@@ -295,3 +300,117 @@ class RoleAssignedGroupTestCase(ApiTestMixin, TestCase):
         )
         self.assertEqual(r.status_code, 422, r.content)
         self.assertFalse(Member.objects.filter(prename="Neue").exists())
+
+
+INVITE_DOMAIN = "test-organization.org"
+
+
+@override_settings(ALLOWED_EMAIL_DOMAINS_FOR_INVITE_AS_USER=[INVITE_DOMAIN])
+class RoleLinkTestCase(ApiTestMixin, TestCase):
+    """Linking an account to a member gives it the roles of the member and
+    of its groups, so it is checked as assigning them is; so is inviting a
+    member without an account, which makes one. A member registered into a
+    group, or added to it, without an account holds nothing until then."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.group = Group.objects.create(name="Jugendleitung")
+        cls.role = make_role("accounts.manage", name="Kontenverwaltung")
+        cls.assignment = assign(cls.role, group=cls.group)
+        cls.target = Member.objects.create(
+            prename="Ohne", lastname="Konto", gender=DIVERSE, email=f"ohne@{INVITE_DOMAIN}"
+        )
+        cls.target.group.add(cls.group)
+        cls.account = User.objects.create_user("frei", password="secret")
+        logins = ("change_global_member", "view_global_member", "may_set_auth_user")
+        # Manages logins, but assigns no roles.
+        cls.clerk = grant(make_member_user("clerk")[0], *logins, "may_invite_as_user")
+        cls.manager = grant(make_member_user("manager")[0], *logins, *BASE)
+        admin = make_member_user("admin")[0]
+        assign(make_role("accounts.manage", name="Konten"), user=admin)
+        cls.admin = grant(admin, *logins, *BASE)
+
+    def link(self, user, account=None):
+        with translation.override("de"):
+            return self.client.patch(
+                f"/api/members/{self.target.pk}",
+                data={"user_id": (account or self.account).pk},
+                content_type="application/json",
+                **self.auth(user),
+            )
+
+    def assertRefused(self, r, *parts):
+        self.assertEqual(r.status_code, 403, r.content)
+        for part in parts:
+            self.assertIn(part, r.json()["detail"])
+        self.target.refresh_from_db()
+        self.assertIsNone(self.target.user)
+
+    def test_who_assigns_no_roles_may_not_link(self):
+        with translation.override("de"):
+            self.assertRefused(self.link(self.clerk), str(MEMBER_ROLES))
+        # Not the caller's own account either: that is how it would gain them.
+        self.target.group.add(Group.objects.create(name="Leer"))
+        self.assertRefused(self.link(self.clerk, self.clerk))
+        self.assertFalse(grants_of(self.clerk).can("accounts.manage"))
+
+    def test_who_assigns_roles_must_cover_them(self):
+        self.assertRefused(self.link(self.manager), label("accounts.manage"))
+        r = self.link(self.admin)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.target.refresh_from_db()
+        self.assertEqual(self.target.user, self.account)
+        self.assertTrue(grants_of(self.account).can("accounts.manage"))
+
+    def test_a_role_assigned_to_the_member_counts(self):
+        self.target.group.clear()
+        self.assertEqual(self.link(self.clerk).status_code, 200)
+        self.target.user = None
+        self.target.save()
+        assign(make_role("events.manage", name="Termine"), member=self.target)
+        self.assertRefused(self.link(self.admin), label("events.manage"))
+
+    def test_ended_roles_and_roles_without_grants_need_nothing_more(self):
+        day = datetime.timedelta(days=1)
+        today = timezone.localdate()
+        RoleAssignment.objects.filter(pk=self.assignment.pk).update(
+            valid_from=today - 2 * day, valid_to=today - day
+        )
+        assign(make_role(name="Leer"), group=self.group)
+        r = self.link(self.clerk)
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_the_roles_may_not_outlast_the_callers_own_cover(self):
+        today = timezone.localdate()
+        limited = make_member_user("befristet")[0]
+        assign(make_role("accounts.manage", name="Konten befristet"), user=limited, valid_to=today)
+        limited = grant(
+            limited, "change_global_member", "view_global_member", "may_set_auth_user", *BASE
+        )
+        self.assertRefused(self.link(limited), "Kontenverwaltung", today.strftime("%d.%m.%Y"))
+        RoleAssignment.objects.filter(pk=self.assignment.pk).update(valid_to=today)
+        r = self.link(limited)
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_an_invitation_is_checked_as_a_link(self):
+        r = self.client.post(
+            f"/api/members/{self.target.pk}/invite-as-user", **self.auth(self.clerk)
+        )
+        self.assertEqual(r.status_code, 403, r.content)
+        # A key sent while the roles granted nothing is of no use once they do.
+        self.role.grants.all().delete()
+        r = self.client.post(
+            f"/api/members/{self.target.pk}/invite-as-user", **self.auth(self.clerk)
+        )
+        self.assertEqual(r.status_code, 204, r.content)
+        self.target.refresh_from_db()
+        key = self.target.invite_as_user_key
+        self.assertEqual(login_key_member(key), self.target)
+        assign(make_role("events.manage", name="Termine"), group=self.group)
+        self.assertIsNone(login_key_member(key))
+
+    def test_a_superuser_and_a_new_record_need_nothing_more(self):
+        root = User.objects.create_superuser("root", password="secret")
+        self.assertIsNone(role_refusal(root, self.target))
+        self.assertIsNone(role_refusal(self.clerk, Member(prename="Neu")))

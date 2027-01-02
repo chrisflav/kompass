@@ -702,7 +702,10 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
         other = self.role("ledgers.manage", name="Konten verteilen")
         assign(other, user=self.nobody)
         response = self.call(
-            holder, "patch", f"/roles/{other.pk}", {"grants": [kept, {"capability": "ledgers.manage"}]}
+            holder,
+            "patch",
+            f"/roles/{other.pk}",
+            {"grants": [kept, {"capability": "ledgers.manage"}]},
         )
         self.assertEqual(response.status_code, 422)
         self.assertIn((TODAY + day).strftime("%d.%m.%Y"), str(response.json()))
@@ -722,7 +725,10 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
             def wrapper(*args, **kwargs):
                 sql = [q["sql"] for q in queries.captured_queries]
                 locked.append(
-                    any("FOR UPDATE" in q and "`access_role`" in q.split("FOR UPDATE")[0] for q in sql)
+                    any(
+                        "FOR UPDATE" in q and "`access_role`" in q.split("FOR UPDATE")[0]
+                        for q in sql
+                    )
                 )
                 return check(*args, **kwargs)
 

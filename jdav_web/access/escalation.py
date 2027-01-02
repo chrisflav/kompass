@@ -12,7 +12,9 @@ caller's own cover (:func:`covered_until`), or a holder whose rights end could
 make them permanent, for itself or for another account. The same goes for
 whatever gives the grants of an assignment to a further holder, or further
 grants to its holders: joining a member group the role is assigned to, and
-adding grants to a role that is assigned (:func:`outlasting`).
+adding grants to a role that is assigned (:func:`outlasting`), and linking
+an account to a member, which gives it the roles of the member and of its
+groups (:func:`member_assignments`, ``logindata.rights.role_refusal``).
 """
 
 import datetime
@@ -61,6 +63,16 @@ def group_grants(groups):
     return grants_of_roles(assigned)
 
 
+def member_assignments(member):
+    """The assignments that give the account linked to ``member`` the
+    grants of their role: to the member or to one of its groups, in force or
+    starting later, of a role with grants."""
+    subjects = Q(member=member) | Q(group__in=member.group.all())
+    return RoleAssignment.objects.filter(
+        not_ended(), subjects, role__grants__isnull=False
+    ).distinct()
+
+
 def uncovered(held, grants):
     """The pairs of ``grants`` that ``held`` (:class:`Grants`) does not cover."""
     return [(name, grant) for name, grant in grants if not held.covers(name, grant)]
@@ -81,10 +93,14 @@ def describe(name, grant):
     return f"{label} ({grant.scope.label})"
 
 
+def not_held_rights(missing):
+    """The grants of ``missing`` (:func:`uncovered`) for a refusal, sorted."""
+    return ", ".join(sorted({describe(name, grant) for name, grant in missing}))
+
+
 def not_held(missing):
     """The refusal naming the grants of ``missing`` (:func:`uncovered`)."""
-    rights = sorted({describe(name, grant) for name, grant in missing})
-    return NOT_HELD % {"rights": ", ".join(rights)}
+    return NOT_HELD % {"rights": not_held_rights(missing)}
 
 
 def covered_until(user, grants):

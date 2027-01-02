@@ -266,7 +266,14 @@ lacks. The covering check is ``access/escalation.py``, which adding a member
 to a member group goes through as well (``check_rights_groups``): the member
 then holds every role assigned to the group, whether the import made the
 assignment from the group's access list or the editor did, so the caller must
-cover those roles' grants too (2.7).
+cover those roles' grants too (2.7). Linking an account to a member, and
+inviting a member without one, gives the account the roles of the member and
+of its groups, and is checked the same way (``logindata.rights.role_refusal``):
+it takes ``roles.manage`` and covering their grants for as long as the member
+holds them. A member without an account holds nothing, so adding one to a
+group is not checked for the group's roles beyond ``check_rights_groups``,
+and a public registration into a group, which makes a member without an
+account, not at all: the check runs when the account comes.
 
 The roles the import made are read-only (422), and so is who holds them: the
 import updates their grants in place and deletes them when their source goes,

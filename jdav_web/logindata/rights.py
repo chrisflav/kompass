@@ -14,6 +14,8 @@ as well: the member access lists, and leading groups or excursions.
 from functools import reduce
 from operator import or_
 
+from access import escalation
+from access.policy import Grants
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.db.models import Q
@@ -41,6 +43,18 @@ EXEMPT_OWN_ACCOUNT = _(
 EXEMPT_GROUP = _(
     "You cannot exempt this permission group from two-factor authentication: it or one of its "
     "members has rights you do not hold yourself."
+)
+
+MEMBER_ROLES = _(
+    "Only who may assign roles may give an account to this member: the member or one of its "
+    "groups holds roles that grant rights."
+)
+MEMBER_ROLES_NOT_HELD = _(
+    "The member or one of its groups holds roles with rights you do not hold yourself: %(rights)s"
+)
+MEMBER_ROLES_OUTLAST = _(
+    "You hold the rights of these roles of the member for a shorter time than it holds them: "
+    "%(roles)s"
 )
 
 SIGNUP_GROUP_RENAME = _(
@@ -119,6 +133,44 @@ def member_has_rights(member):
     )
 
 
+def role_refusal(actor, member):
+    """Why ``actor`` may not give ``member`` an account, or ``None`` if they may.
+
+    The account gets every role assigned to the member or to one of its
+    groups (:func:`access.escalation.member_assignments`), so this is checked
+    as assigning those roles is (``access.api.guards``): it takes
+    ``roles.manage`` and covering each of their grants, for as long as the
+    member holds them. Adding a member without an account to a group, and a
+    public registration, which makes one, are not checked for the roles of
+    the group: this is, once an account is linked or an invitation sent.
+    """
+    if actor.is_superuser or member.pk is None:
+        return None
+    assignments = escalation.member_assignments(member)
+    if not assignments.exists():
+        return None
+    held = Grants.for_user(actor)
+    if not held.can_all("roles.manage"):
+        return MEMBER_ROLES
+    missing = escalation.uncovered(held, escalation.grants_of_roles(assignments.values("role_id")))
+    if missing:
+        return MEMBER_ROLES_NOT_HELD % {"rights": escalation.not_held_rights(missing)}
+    outlasting = escalation.outlasting(
+        actor, assignments.select_related("role").order_by("role__name", "pk")
+    )
+    if outlasting:
+        roles = sorted({_outlasting(a.role, until) for a, until in outlasting})
+        return MEMBER_ROLES_OUTLAST % {"roles": ", ".join(roles)}
+    return None
+
+
+def _outlasting(role, until):
+    return _("“%(role)s”, yours until %(date)s") % {
+        "role": role.name,
+        "date": until.strftime("%d.%m.%Y"),
+    }
+
+
 def credential_refusal(actor, user):
     """Why ``actor`` may not take over ``user``'s sign-in, or ``None`` if they may.
 
@@ -138,13 +190,14 @@ def login_refusal(actor, member):
     """Why ``actor`` may not decide who signs in as ``member``, or ``None``.
 
     That is the member's linked account or, for a member without one, the
-    account an invitation would create -- which gets the member's rights.
+    account an invitation would create -- which gets the member's rights,
+    and the roles of the member and its groups (:func:`role_refusal`).
     """
     if member.user_id:
         return credential_refusal(actor, member.user)
     if not actor.is_superuser and member_has_rights(member):
         return MEMBER_RIGHTS
-    return None
+    return role_refusal(actor, member)
 
 
 def login_key_member(key):
@@ -191,6 +244,9 @@ def member_change_refusal(actor, member, changes):
                     return refusal
                 if member_has_rights(member):
                     return MEMBER_RIGHTS
+                refusal = role_refusal(actor, member)
+                if refusal:
+                    return refusal
     for field in _EMAIL_FIELDS:
         if field in changes and (changes[field] or None) != (getattr(member, field) or None):
             return login_refusal(actor, member)
