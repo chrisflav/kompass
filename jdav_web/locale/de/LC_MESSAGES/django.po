@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2027-01-02 01:23+0100\n"
+"POT-Creation-Date: 2027-01-02 03:19+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1223,6 +1223,19 @@ msgid ""
 msgstr ""
 "Du hast die Rechte dieser Rollen des Mitglieds kürzer, als das Mitglied sie "
 "hat: %(roles)s"
+
+#, python-format
+msgid ""
+"The account holds roles with rights you do not hold yourself: %(rights)s"
+msgstr "Das Konto hat Rollen mit Rechten, die du selbst nicht hast: %(rights)s"
+
+#, python-format
+msgid ""
+"You hold the rights of these roles of the account for a shorter time than it "
+"holds them: %(roles)s"
+msgstr ""
+"Du hast die Rechte dieser Rollen des Kontos kürzer, als das Konto sie hat: "
+"%(roles)s"
 
 #, python-format
 msgid ""
