@@ -251,11 +251,29 @@ class RolesApiTestCase(AccessFixture, ApiTestMixin, TestCase):
         response = self.call(self.editor, "post", "/roles", {"name": "Zugang"})
         self.assertEqual(response.status_code, 422)
 
+    def test_names_the_database_holds_equal_are_taken(self):
+        """Decided by the database, as for the import: on MariaDB regardless
+        of case, accents and trailing spaces. Skipped where the database tells
+        them apart (SQLite)."""
+        role = self.role("ledgers.manage")
+        for name in ("zugang", "Zügang", "Zugang "):
+            with self.subTest(name=name):
+                if not Role.objects.filter(name=name).exists():  # pragma: no cover
+                    self.skipTest("this database tells these names apart")
+                response = self.call(self.editor, "post", "/roles", {"name": name})
+                self.assertEqual(response.status_code, 422, response.content)
+                self.assertIn("name", response.json()["errors"])
+                response = self.call(self.editor, "patch", f"/roles/{role.pk}", {"name": name})
+                self.assertEqual(response.status_code, 422, response.content)
+        self.assertEqual(Role.objects.get(pk=role.pk).name, "Kasse")
+
     def test_the_names_the_import_falls_back_to_are_refused(self):
         role = self.role("ledgers.manage")
         for name in (
             "Kasse (Import)",
             "Kasse (Import 2)",
+            "kasse (import)",
+            "Kasse (IMPORT 3)",
             " ~auth.group:3",
             "~Kasse",
         ):

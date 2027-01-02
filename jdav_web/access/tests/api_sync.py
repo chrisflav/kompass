@@ -11,6 +11,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 
 from .. import importer
+from ..models import BASE_ROLE
 from ..models import Role
 from .fixtures import make_role
 from .fixtures import make_user
@@ -96,3 +97,39 @@ class AccountApiSyncTestCase(ApiTestMixin, TestCase):
         importer.run(strict=False)
         self.assertEqual(self.group_role(self.write).name, "Kasse lesen (Import)")
         self.assertEqual(self.group_role(self.read).name, "Kasse lesen (Import 2)")
+
+    def test_names_the_database_holds_equal_do_not_stop_the_import(self):
+        """MariaDB compares names regardless of case, accents and trailing
+        spaces: a role made here under such a name takes the name from the
+        permission group's role as much as the same name does. Skipped where
+        the database tells them apart (SQLite)."""
+        for taken in ("vorstand", "Vörstand", "Vorstand "):
+            with self.subTest(taken=taken):
+                manual = make_role(name=taken)
+                if not Role.objects.filter(name="Vorstand").exists():  # pragma: no cover
+                    self.skipTest("this database tells these names apart")
+                r = self.call("post", "/api/logindata/permission-groups", {"name": "Vorstand"})
+                self.assertEqual(r.status_code, 201, r.content)
+                group = AuthGroup.objects.get(name="Vorstand")
+                self.assertEqual(self.group_role(group).name, "Vorstand (Import)")
+                importer.run(strict=False)
+                self.assertEqual(self.group_role(group).name, "Vorstand (Import)")
+                manual.delete()
+                importer.run(strict=False)
+                self.assertEqual(self.group_role(group).name, "Vorstand")
+                r = self.call("delete", f"/api/logindata/permission-groups/{group.pk}")
+                self.assertEqual(r.status_code, 204, r.content)
+
+    def test_names_of_the_import_the_database_holds_equal_are_told_apart(self):
+        """A permission group named like the base role but for case: the
+        database holds the two names equal, so one of them falls back."""
+        base = Role.objects.get(origin=BASE_ROLE)
+        r = self.call("post", "/api/logindata/permission-groups", {"name": base.name.lower()})
+        self.assertEqual(r.status_code, 201, r.content)
+        group = AuthGroup.objects.get(name=base.name.lower())
+        if not AuthGroup.objects.filter(pk=group.pk, name=base.name).exists():  # pragma: no cover
+            self.skipTest("this database compares names by case")
+        self.assertEqual(self.group_role(group).name, base.name.lower())
+        self.assertEqual(Role.objects.get(origin=BASE_ROLE).name, f"{base.name} (Import)")
+        importer.run(strict=False)
+        self.assertEqual(Role.objects.get(origin=BASE_ROLE).name, f"{base.name} (Import)")

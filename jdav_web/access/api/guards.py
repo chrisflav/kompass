@@ -56,8 +56,8 @@ from ..scopes import ScopeGrant
 IMPLICIT = (BASE_ROLE, RELATIONS_ROLE)
 
 #: The names the import gives its roles when the plain name is taken
-#: (``access.importer._names``), and while renaming them.
-RESERVED_NAME = re.compile(r"^~|\(Import( \d+)?\)$")
+#: (``access.importer._apply_roles``), and while renaming them.
+RESERVED_NAME = re.compile(r"^~|\(Import( \d+)?\)$", re.IGNORECASE)
 
 IMPORTED = gettext_lazy(
     "This role is kept in step with the permission groups, member access lists and finance "

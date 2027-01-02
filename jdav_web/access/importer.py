@@ -60,6 +60,7 @@ from dataclasses import field
 
 from django.apps import apps as global_apps
 from django.db import transaction
+from django.db.models import Q
 from django.utils import translation
 from django.utils.translation import gettext as _
 from logindata.models import SIGNUP_GROUP
@@ -713,34 +714,7 @@ def apply(the_plan, apps=global_apps):
     with transaction.atomic():
         existing = {role.origin: role for role in Role.objects.exclude(origin="")}
         Role.objects.filter(origin__in=set(existing) - set(the_plan.roles)).delete()
-        taken = set(Role.objects.filter(origin="").values_list("name", flat=True))
-        names = _names(the_plan.roles, taken)
-        # Out of the way first, so that two roles may swap names.
-        renamed = [
-            role
-            for origin, role in existing.items()
-            if origin in the_plan.roles and role.name != names[origin]
-        ]
-        for role in renamed:
-            role.name = f"~{role.origin}"
-            role.save(update_fields=["name"])
-        roles = {}
-        for origin, spec in the_plan.roles.items():
-            values = {
-                "name": names[origin],
-                "key": spec.key,
-                "assign_on_signup": spec.assign_on_signup,
-                "description": spec.description,
-            }
-            role = existing.get(origin)
-            if role is None:
-                role = Role.objects.create(origin=origin, **values)
-            elif any(getattr(role, k) != v for k, v in values.items()):
-                for k, v in values.items():
-                    setattr(role, k, v)
-                role.save()
-            roles[origin] = role
-            _set_grants(Grant, role, spec.grants)
+        roles = _apply_roles(Role, Grant, the_plan.roles, existing)
         current = {row.origin: row for row in RoleAssignment.objects.filter(source=MIGRATION)}
         RoleAssignment.objects.filter(
             source=MIGRATION, origin__in=set(current) - set(the_plan.assignments)
@@ -765,30 +739,65 @@ def apply(the_plan, apps=global_apps):
                 row.save()
 
 
-def _names(specs, taken):
-    """``{origin: name}`` for the roles of ``specs``: each its own name,
-    unless a role made in Kompass (``taken``) or another role of the plan has
-    it, and then the first free of "name (Import)", "name (Import 2)", ….
-    The role editor keeps those names and ``~…`` (the names while renaming)
-    for the import (``access.api.guards.RESERVED_NAME``), but a role made
-    before may have one, so none of them is assumed free."""
-    used = set(taken)
-    names, clashing = {}, []
-    for origin, spec in sorted(specs.items()):
-        if spec.name in used:
+def _apply_roles(Role, Grant, specs, existing):
+    """Make the roles of ``specs`` (``existing``: the imported roles by
+    origin), each named its own name, unless a role made in Kompass or
+    another role of the plan has it, and then the first free of
+    "name (Import)", "name (Import 2)", ….
+
+    Whether a name is free is asked of the database, which compares names
+    with the column's collation (on MariaDB regardless of case, accents and
+    trailing spaces): two names that differ in Python may still be the same
+    name there. So the roles are saved one by one, those keeping their own
+    name first, and an imported role not yet saved that has the name taken
+    moves out of the way (``~origin``) until its turn. The role editor keeps
+    the fallback names and ``~…`` for the import
+    (``access.api.guards.RESERVED_NAME``), but a role made before may have
+    one, so none of them is assumed free."""
+    saved, roles = set(), {}
+
+    def taken(name, role):
+        others = Role.objects.filter(name=name).exclude(pk=getattr(role, "pk", None))
+        return others.filter(Q(origin="") | Q(pk__in=saved)).exists()
+
+    def save(origin, name):
+        spec, role = specs[origin], existing.get(origin)
+        blocking = Role.objects.filter(name=name).exclude(origin="").exclude(origin=origin)
+        for other in blocking.exclude(pk__in=saved):
+            other.name = f"~{other.origin}"
+            other.save(update_fields=["name"])
+            if other.origin in existing:
+                existing[other.origin].name = other.name
+        values = {
+            "name": name,
+            "key": spec.key,
+            "assign_on_signup": spec.assign_on_signup,
+            "description": spec.description,
+        }
+        if role is None:
+            role = Role.objects.create(origin=origin, **values)
+        elif any(getattr(role, k) != v for k, v in values.items()):
+            for k, v in values.items():
+                setattr(role, k, v)
+            role.save()
+        saved.add(role.pk)
+        roles[origin] = role
+        _set_grants(Grant, role, spec.grants)
+
+    clashing = []
+    for origin in sorted(specs):
+        if taken(specs[origin].name, existing.get(origin)):
             clashing.append(origin)
         else:
-            used.add(spec.name)
-            names[origin] = spec.name
+            save(origin, specs[origin].name)
     for origin in clashing:
-        base = specs[origin].name
+        base, role = specs[origin].name, existing.get(origin)
         name, count = f"{base} (Import)", 1
-        while name in used:
+        while taken(name, role):
             count += 1
             name = f"{base} (Import {count})"
-        used.add(name)
-        names[origin] = name
-    return names
+        save(origin, name)
+    return roles
 
 
 def _set_grants(Grant, role, wanted):
